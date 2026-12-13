@@ -21,7 +21,9 @@ def test_guides_are_built_without_private_assets(monkeypatch, tmp_path):
     for route in ("unirse", "coordinar"):
         html = (root / route / "index.html").read_text()
         assert html.count("<li>") == 3
-        assert html.count('<div class="screen">' + "<i></i>" * 12 + "</div>") == 2
+        assert html.count('<div class="screen">') == 2
+        assert "12 capas" not in html and "por igual" not in html
+        assert "coordinador" in html.lower() and "mide" in html
         assert f'href="/{route}/" aria-current="page"' in html
         assert "Nexo-A.zip" in html and "Tailscale" in html
         assert all(s not in html for s in ("@@", "/connect.js", "127.0.0.1", "<input", "type=password"))
@@ -41,3 +43,12 @@ def test_production_entry_points():
     assert "Nexo Nodo" in hosted and "Aportar a Nexo.command" in hosted
     home = cloud.transform("index.html", (cloud.WEB / "index.html").read_text())
     assert 'src="/connect.js"' in home and 'value="github"' not in home
+
+
+def test_invitation_leaves_the_cut_to_the_coordinator():
+    kit = Path(cloud.__file__).parents[1] / "Preparar-Nexo.command"
+    source = kit.read_text()
+    assert "--max-layers" not in source
+    assert 'calibration("B", args.max_layers)' in source
+    assert "12 capas" not in source
+    assert "12 capas" not in Path(cloud.__file__).with_name("guide.js").read_text()

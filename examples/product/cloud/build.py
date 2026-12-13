@@ -101,9 +101,9 @@ def build(destination):
     template = asset(cloud, "guide.html").decode()
     for route, role, title, heading, idea in (
         ("unirse", "guest", "Aportar mi Mac", "Sumá tu Mac.",
-         "Entrená un modelo de IA con otra persona. Tu Mac procesa las primeras 12 capas y la otra se encarga de las 12 restantes."),
+         "Entrená un modelo de IA en equipo. El coordinador mide la velocidad de cada Mac y de la red para decidir cómo repartir las capas."),
         ("coordinar", "host", "Coordinar la prueba", "Conectá dos Macs.",
-         "Repartí un modelo de IA entre dos computadoras. Cada Mac procesa 12 capas y la tuya coordina el entrenamiento."),
+         "Tu Mac mide el rendimiento de ambos equipos y la conexión. Después elige cómo repartir las capas del modelo de IA."),
     ):
         data = template
         slots = {
@@ -113,7 +113,6 @@ def build(destination):
             "HOST": 'aria-current="page"' if role == "host" else "",
             "A": "Tu Mac" if role == "guest" else "Mac invitada",
             "B": "Coordinadora" if role == "guest" else "Tu Mac",
-            "STACK": "<i></i>" * 12,
         }
         for field, value in slots.items():
             data = data.replace("@@" + field + "@@", value)

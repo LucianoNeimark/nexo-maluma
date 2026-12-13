@@ -49,8 +49,8 @@ set -eu
 cd "$(dirname "$0")/lib"
 unset PYTHONHOME PYTHONPATH VIRTUAL_ENV NEXO_TOKEN
 export PYTHONNOUSERSITE=1 HF_HUB_OFFLINE=1 HF_HUB_DISABLE_TELEMETRY=1 DO_NOT_TRACK=1
-echo "Nexo A · 12 capas. Pegá la clave temporal cuando se pida. No se verá al escribir."
-exec ./runtime/bin/python3.12 -I -B -u -c 'import os,sys,runpy; sys.path.insert(0,os.getcwd()); runpy.run_module("examples.product.lab",run_name="__main__")' join A @HOST@ --port 8778 --max-layers 12
+echo "Nexo A · Asignación automática de capas. Pegá la clave temporal cuando se pida. No se verá al escribir."
+exec ./runtime/bin/python3.12 -I -B -u -c 'import os,sys,runpy; sys.path.insert(0,os.getcwd()); runpy.run_module("examples.product.lab",run_name="__main__")' join A @HOST@ --port 8778
 GUEST
 cat > "$guest/LEEME.txt" <<'README'
 Nexo A · Prueba privada entre dos Macs de confianza
@@ -59,7 +59,8 @@ Conectá Tailscale y verificá que tengas acceso a la Mac B. Descomprimí todo.
 Cuando B esté lista, abrí Conectar.command y pegá la clave privada en Terminal.
 Si macOS bloquea el paquete sin notarización, avisale a quien lo preparó.
 Dejá la Mac despierta durante las dos corridas de dos pasos. Control+C para salir.
-A procesa 12 capas y conserva una réplica local en lib/runs. B recibe tensores,
+B mide la conexión y decide qué capas procesa cada Mac antes de entrenar.
+A conserva una réplica local en lib/runs. B recibe tensores,
 estado del entrenamiento, mediciones de memoria y velocidad y un identificador
 temporal del equipo. Se usan ejemplos sintéticos. No publiques el ZIP ni la clave.
 Licencias en lib/licenses y lib/runtime.
@@ -78,12 +79,12 @@ from nexo.weights import ROOT, ready
 ip = tailnet_host()
 if ip != "@HOST@" or not ready():
     sys.exit("Cambió la IP o el modelo. Volvé a preparar el paquete.")
-args = arguments(["host", "--workers", "A", "--max-layers", "12", "--port", "8778", "--wait", "900", "--benchmark"])
+args = arguments(["host", "--workers", "A", "--port", "8778", "--wait", "900", "--benchmark"])
 if sys.argv[1:] == ["--check"]:
     sys.exit(0)
 if not sys.stdout.isatty():
     sys.exit("Abrí Coordinar-B.command en Terminal.")
-local = calibration("B", 12)
+local = calibration("B", args.max_layers)
 folder = ROOT / "runs" / "wan-lab" / (time.strftime("%Y%m%d-%H%M%S-") + secrets.token_hex(4))
 folder.mkdir(mode=0o700, parents=True, exist_ok=False)
 token = secrets.token_urlsafe(24)

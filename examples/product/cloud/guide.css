@@ -26,8 +26,8 @@ figure:before{content:"";position:absolute;inset:-10px -18px 48px;z-index:-1;bac
 .computer,figcaption>span{width:var(--size);text-align:center}
 .computer{--tone:#a8b0bc;--surface:#f9fafb;--edge:#667382}
 .guest .a,.host .b{--tone:#1977e9;--edge:#136ce1;--surface:#f1f7ff}
-.screen{aspect-ratio:1.54;width:86%;margin:auto;border:1.5px solid var(--edge);border-radius:7px 7px 2px 2px;box-shadow:0 0 0 3px white inset,0 0 0 4px #909eb222 inset;background:var(--surface);display:flex;align-items:center;justify-content:space-between;padding:9% 12%}
-.screen i{width:5.25%;height:87%;background:var(--tone);border-radius:1px;transform:skewY(-15deg)}
+.screen{aspect-ratio:1.54;width:86%;margin:auto;border:1.5px solid var(--edge);border-radius:7px 7px 2px 2px;box-shadow:0 0 0 3px white inset,0 0 0 4px #909eb222 inset;background:var(--surface);display:flex;align-items:center;justify-content:center;padding:7% 12%}
+.screen svg{width:100%;height:100%;stroke:var(--edge);fill:none;stroke-linejoin:round;stroke-linecap:round;stroke-width:1.8}
 .base{border:1.4px solid var(--edge);height:6px;margin-top:1px;border-radius:1px 1px 6px 6px;background:white}
 .wire{width:26%;display:grid;gap:10px}
 .wire i{display:block;position:relative;border-top:1px dashed #9cb8da}
@@ -36,7 +36,7 @@ figure:before{content:"";position:absolute;inset:-10px -18px 48px;z-index:-1;bac
 .wire i+i:after{animation-delay:-1.5s}
 @keyframes pass{0%,100%{opacity:0}10%,45%{opacity:1}0%{left:0}50%,100%{left:95%}53%{opacity:0}}
 figcaption{margin-top:13px;font-size:14px;font-weight:540}
-figcaption small{display:block;font:12px var(--mono);color:var(--muted);margin-top:3px}
+
 details{margin-top:12px;font-size:14px}
 summary{list-style:none;cursor:pointer;color:#4d5664;font-weight:500;width:fit-content}
 summary::-webkit-details-marker{display:none}
@@ -74,7 +74,7 @@ textarea{width:100%;margin-top:16px;padding:10px;font:16px Geist,sans-serif;resi
   nav a{min-width:0;font-size:13px;padding-inline:12px;min-height:32px}.share span{display:none}.share{width:37px}.share svg{width:19px;height:19px}
   main{display:block;padding:36px 0}.intro h1{font-size:clamp(32px,8vw,42px);text-align:center}.intro>p{margin:12px auto 0;text-align:center;font-size:16px}
   figure:before{inset:0 -8px 38px}figure{margin:10px auto 0;max-width:340px;padding:16px 6% 0}.wire{width:23%}.base{height:4px}.screen{border-radius:5px 5px 1px 1px}
-  figcaption{margin-top:8px;font-size:13px}figcaption small{font-size:11px}.learn{margin-top:17px}.steps{margin-top:36px}
+  figcaption{margin-top:8px;font-size:13px}.learn{margin-top:17px}.steps{margin-top:36px}
   li{padding:20px 0 22px 40px}li:before{top:19px;width:26px;height:26px}.steps p.requirements{font-size:12px}footer{min-height:55px;font-size:12px}
 }
 @media(max-width:375px){header{grid-template-columns:auto 1fr auto}.brand{font-size:0;gap:0}nav{justify-self:center}.share{width:29px}li{padding-left:35px}}

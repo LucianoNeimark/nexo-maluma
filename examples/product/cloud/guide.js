@@ -2,7 +2,7 @@
 const link = new URL("/unirse/", location.origin).href
 const messages = {
   link,
-  invite: "¿Me ayudás a entrenar un modelo de IA entre dos Macs? Cada una procesa 12 capas. Seguí la guía en " + link + " Te paso por privado la invitación de Tailscale, el ZIP y la clave temporal.",
+  invite: "¿Me ayudás a entrenar un modelo de IA entre dos Macs? Nexo decide cómo repartir el trabajo al conectarnos. Seguí la guía en " + link + " Te paso por privado la invitación de Tailscale, el ZIP y la clave temporal.",
   request: "Quiero sumar mi Mac a la prueba de Nexo. ¿Me pasás por privado la invitación de Tailscale y Nexo-A.zip?",
   command: "./examples/product/Preparar-Nexo.command",
 }

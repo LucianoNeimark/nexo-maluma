@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#fff">
-  <meta name="description" content="Repartí las 24 capas de un modelo de IA entre dos Macs y entrenalo con tu equipo a través de una red privada.">
+  <meta name="description" content="Entrená un modelo de IA entre dos Macs. El coordinador decide qué capas asignar a cada equipo según su rendimiento y la conexión.">
   <title>@@TITLE@@ · Nexo</title>
   <link rel="icon" href="/logo.svg">
   <link rel="preload" as="font" href="/geist.woff2" type="font/woff2" crossorigin>
@@ -27,17 +27,17 @@
     <section class="intro">
       <h1>@@HEADING@@</h1>
       <p>@@IDEA@@</p>
-      <figure aria-label="Un solo modelo de 24 capas repartidas por igual entre las dos Macs">
+      <figure aria-label="El coordinador asigna las capas al conectar las dos Macs">
         <div class="network" aria-hidden="true">
-          <div class="computer a"><div class="screen">@@STACK@@</div><div class="base"></div></div>
+          <div class="computer a"><div class="screen"><svg viewBox="0 0 40 40" aria-hidden="true"><rect x="9" y="9" width="22" height="22" rx="4"/><rect x="15" y="15" width="10" height="10" rx="1.5"/><path d="M15 5v4m5-4v4m5-4v4M15 31v4m5-4v4m5-4v4M5 15h4m-4 5h4m-4 5h4M31 15h4m-4 5h4m-4 5h4"/></svg></div><div class="base"></div></div>
           <div class="wire"><i></i><i></i></div>
-          <div class="computer b"><div class="screen">@@STACK@@</div><div class="base"></div></div>
+          <div class="computer b"><div class="screen"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M20 6 35 14 20 22 5 14Z M5 20l15 8 15-8M5 26l15 8 15-8"/></svg></div><div class="base"></div></div>
         </div>
-        <figcaption><span>@@A@@<small>12 capas</small></span><span>@@B@@<small>12 capas</small></span></figcaption>
+        <figcaption><span>@@A@@</span><span>@@B@@</span></figcaption>
       </figure>
       <details class="learn">
         <summary>¿Cómo funciona?</summary>
-        <p>Las dos Macs ajustan un modelo de IA llamado Qwen. Una envía los resultados de sus capas. La otra calcula el error y devuelve la información para corregirlo.</p>
+        <p>El coordinador evalúa los cortes posibles de las 24 capas de Qwen antes de cada entrenamiento. Las dos Macs ajustan el mismo modelo. Una envía los resultados de sus capas. La otra calcula el error y devuelve la información para corregirlo.</p>
         <p>Nexo mide la conexión y agrupa mensajes cuando conviene. En una prueba local con 120 ms de demora simulada, dos pasos bajaron de 6,37 a 3,35 segundos. En tu red puede variar.</p>
         <p>Los cálculos y los archivos de entrenamiento quedan en las Macs. La web sirve de guía. La prueba usa ejemplos ficticios.</p>
       </details>
