@@ -88,6 +88,32 @@ HANDOFF = """<section hidden><div><div class="meta">Qwen2.5 14B · Resultado del
 <div class="rule"><strong>Para ejecutarlo</strong><p>Se necesitan la revisión exacta del modelo base y su tokenizer. El modelo base se obtiene por separado. Falta probar la inferencia en PEFT.</p></div>
 <div class="rule"><small>Adaptador · 3e91957cdf35 &nbsp; / &nbsp; Base · cf98f3b3bbb4</small></div></article></section>"""
 
+# Coordinator receipt for synthetic, teacher-forced continuations only.
+EVALUATION = dict(cases=9, tokens=109, base=25, tuned=55, loss=("8,1546", "2,0104"),
+                  choices=(9, 9))
+
+
+def _comparison():
+    v = EVALUATION
+    cases, tokens = v["cases"], v["tokens"]
+    qualifier = "Parcial · " if cases < 16 else ""
+    bars = []
+    for key, label in (("base", "Base"), ("tuned", "Con LoRA")):
+        rate = 100 * v[key] / tokens
+        pct = f"{rate:.1f}".replace(".", ",")
+        bars.append(f'<div class="row"><strong>{label}</strong><span>{v[key]} / {tokens} &nbsp; '
+                    f'<strong>{pct} %</strong></span></div><div class="meter">'
+                    f'<span class="{key}" style="width:{rate:.4f}%"></span></div>')
+    return f"""<section hidden><div><div class="meta">{qualifier}14B · {cases} de 16 consultas sintéticas</div>
+<h1>¿Qué cambió <em>con el ajuste?</em></h1>
+<p>El modelo recibió el comienzo correcto de cada respuesta. Medimos cuántas veces su primera opción coincidió con el siguiente token de referencia.</p>
+<small>Esta prueba no evalúa respuestas libres ni compara con Opus.</small></div>
+<article><div class="meta">Aciertos en el token siguiente</div>
+<div class="results">{''.join(bars)}</div>
+<div class="rule"><strong>Pérdida media por token</strong><p>De {v['loss'][0]} a {v['loss'][1]}. Un valor menor indica que el modelo asignó más probabilidad al texto esperado en promedio.</p></div>
+<div class="rule"><strong>Elección entre dos palabras</strong><p>Base {v['choices'][0]}/{cases} &nbsp; · &nbsp; Con LoRA {v['choices'][1]}/{cases}</p></div></article></section>"""
+
+
 PAGE = Template("""<!doctype html>
 <html lang="es-AR"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -102,7 +128,7 @@ header,footer{padding:clamp(18px,3vh,40px) 0;border-bottom:1px solid #3d474c}
 .brand{gap:.55em;font-weight:750;font-size:1.2em;letter-spacing:-.04em}
 svg{width:1.4em;height:1.4em;flex:none}
 .brand span{color:#b8cacc;font-weight:400;border-left:1px solid #576469;padding-left:.65em}
-nav{gap:.25em}button{background:transparent;border:0;color:#c7d2d5;font:inherit;font-weight:600;font-size:.88em;padding:.7em 1em;border-radius:10px;cursor:pointer}
+nav{gap:.25em;flex-wrap:wrap}button{background:transparent;border:0;color:#c7d2d5;font:inherit;font-weight:600;font-size:.88em;padding:.7em 1em;border-radius:10px;cursor:pointer}
 button:hover{background:#304149}button:focus-visible{outline:3px solid #f8ce69;outline-offset:4px}
 button[aria-current=step]{background:#2b4641;color:#a7f1cc}button:disabled{opacity:.4;cursor:default}
 small,.meta,code,#count{font-family:ui-monospace,Menlo,monospace;font-size:.78em}
@@ -126,6 +152,10 @@ small{color:#bed0d4;overflow-wrap:anywhere}article small{color:#465d63}
 .rule strong{display:block;color:#246345;margin-top:.35em}
 footer{border-top:1px solid #3d474c;border-bottom:0}#next{background:#a7f1cc;color:#13271f}
 #next:hover{background:#ccf9e2}.actions{gap:.4em}
+.results{margin-top:1em;font-variant-numeric:tabular-nums}
+.meter{height:.85em;margin:.45em 0 1.1em;background:#dae3de;border-radius:6px;overflow:hidden}
+.meter span{display:block;height:100%;background:#587389;border-radius:5px}
+.meter .tuned{background:#137854}
 .track{display:grid;grid-template-columns:27fr 4fr 17fr;gap:3px;margin:1.35em 0 .5em;color:#efffef;text-align:center}
 .track b{background:#215949;font-size:.82em;padding:.8em 0}.track b:first-child{border-radius:10px 0 0 10px}
 .track b:nth-child(2){background:#e7c66b;color:#292010}.track b:last-child{background:#315969;border-radius:0 10px 10px 0}
@@ -199,7 +229,8 @@ def render(data, *, three_macs=False):
                   source=e["guide"]["content"], title=e["guide"]["title"], draft=e["draft"],
                   inference=seconds(e["inference_ms"]), cold=seconds(e["cold_ms"]),
                   handoff=controls["handoff"], quiet=controls["no_reply"])
-    extras = [("04 · Tres Mac", PHYSICAL), ("05 · Entrega", HANDOFF)] if three_macs else []
+    extras = [("04 · Tres Mac", PHYSICAL), ("05 · Entrega", HANDOFF),
+              ("06 · Prueba", _comparison())] if three_macs else []
     return PAGE.substitute(script=JS, page_count=3 + len(extras),
                            extra_tabs="".join(f"<button>{label}</button>" for label, _ in extras),
                            extra_pages="".join(page for _, page in extras),
