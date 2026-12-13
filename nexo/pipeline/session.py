@@ -1,0 +1,211 @@
+"""GPipe schedule. Only token IDs, boundary tensors and LoRA state reach the driver."""
+import asyncio
+import os
+import secrets
+import sys
+import time
+from contextlib import suppress
+from pathlib import Path
+
+import numpy as np
+
+from . import checkpoint, manifest
+from .encoding import encode
+from .runtime import WIDTH, require, tensor
+from .tasks import LABELS
+from .transport import MAX_FRAME, pack, unpack
+
+
+def batch(rows):
+    ids = encode([row["text"] for row in rows])
+    width = max(map(len, ids))
+    last = np.array([len(row) - 1 for row in ids], np.int32)
+    x = np.array([row + [0] * (width - len(row)) for row in ids], np.int32)
+    targets = np.array([LABELS.index(row["label"]) for row in rows], np.int32)
+    return x, last, targets
+
+
+async def together(jobs):
+    """Drain in-flight RPCs before closing, including on a partial failure."""
+    results = await asyncio.gather(*jobs, return_exceptions=True)
+    for item in results:
+        if isinstance(item, BaseException):
+            raise item
+    return results
+
+
+class Process:
+    def __init__(self):
+        self.proc = None
+        self.bytes = 0
+
+    async def start(self, replicas):
+        env = {**os.environ, "HF_HUB_OFFLINE": "1"}
+        env.pop("NEXO_TOKEN", None)
+        self.proc = await asyncio.create_subprocess_exec(
+            sys.executable, "-m", "nexo.pipeline.runtime", str(replicas),
+            stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE, env=env)
+
+    async def call(self, meta, arrays, timeout):
+        async with asyncio.timeout(timeout):
+            data = pack(meta, arrays)
+            self.proc.stdin.write(len(data).to_bytes(4, "big") + data)
+            await self.proc.stdin.drain()
+            size = int.from_bytes(await self.proc.stdout.readexactly(4), "big")
+            require(8 <= size <= MAX_FRAME)
+            self.bytes += 8 + size + len(data)
+            return unpack(await self.proc.stdout.readexactly(size))
+
+    async def close(self):
+        if not self.proc:
+            return
+        self.proc.stdin.close()
+        try:
+            await asyncio.wait_for(self.proc.wait(), 3)
+        except TimeoutError:
+            with suppress(ProcessLookupError):
+                self.proc.kill()
+            await self.proc.wait()
+
+
+class Pipeline:
+    def __init__(self, cuts, *, run=None, saved=None, hub=None, nodes=None,
+                 replicas=Path("runs/pipeline-replica"), timeout=60):
+        self.cuts = cuts
+        self.size = len(cuts) - 1
+        self.run = run or secrets.token_hex(16)
+        self.attempt = secrets.token_hex(16)
+        self.saved = saved
+        self.step = saved.plan["step"] if saved else 0
+        self.hub, self.timeout, self.replicas = hub, timeout, replicas
+        self.nodes = nodes or [None] * self.size
+        require(len(self.nodes) == self.size)
+        self.local = [None if name else Process() for name in self.nodes]
+        self.locks = [asyncio.Lock() for _ in self.nodes]
+        self.stats = [dict(index=i, node=node or f"local-{i}", status="loading",
+                           to=cuts[i + 1] - 1, peak_mib=None, mlx_mib=None,
+                           compute_s=0., wait_s=0., **{"from": cuts[i]})
+                      for i, node in enumerate(self.nodes)]
+        self.remote_start = hub.transfer_bytes if hub else 0
+        self.boundary_bytes = 0
+        self.tokens = 0
+
+    @property
+    def transfer_bytes(self):
+        remote = self.hub.transfer_bytes - self.remote_start if self.hub else 0
+        return sum(p.bytes for p in self.local if p) + remote
+
+    async def __aenter__(self):
+        self.manifest = await asyncio.to_thread(manifest.build, self.cuts)
+        self.base = checkpoint.fingerprint(self.manifest)
+        if self.saved:
+            require(self.run == self.saved.plan["run"] and self.base == self.saved.plan["base"])
+
+        async def start(i):
+            if self.local[i]:
+                await self.local[i].start(self.replicas)
+            await self.call(i, "init", self.saved.states[i] if self.saved else {},
+                            cuts=self.cuts, base=self.base)
+            self.stats[i]["status"] = "ready"
+
+        try:
+            await together(start(i) for i in range(self.size))
+            return self
+        except BaseException:
+            await self.close()
+            raise
+
+    async def __aexit__(self, *exc):
+        await self.close()
+
+    async def close(self):
+        async def end(i):
+            if self.local[i]:
+                await self.local[i].close()
+            else:
+                with suppress(Exception):
+                    await self.call(i, "close", {}, timeout=3)
+            self.stats[i]["status"] = "stopped"
+        await together(end(i) for i in range(self.size))
+
+    async def call(self, i, op, arrays, *, timeout=None, **kwargs):
+        meta = dict(run=self.run, stage=i, attempt=self.attempt, step=self.step, op=op, **kwargs)
+        async with self.locks[i]:
+            start = time.perf_counter()
+            timeout = timeout or self.timeout
+            if self.local[i]:
+                info, out = await self.local[i].call(meta, arrays, timeout)
+            else:
+                info, out = await self.hub.call(self.nodes[i], meta, arrays, timeout)
+            elapsed = time.perf_counter() - start
+            stats = self.stats[i]
+            for field, key in (("peak_mib", "rss_mib"), ("mlx_mib", "mlx_mib")):
+                require(type(info[key]) in (float, int) and info[key] >= 0)
+                stats[field] = max(stats[field] or 0, info[key])
+            if op in ("forward", "backward", "update"):
+                require(0 <= info["compute_s"] <= elapsed + 1)
+                stats["compute_s"] += info["compute_s"]
+                stats["wait_s"] += max(0., elapsed - info["compute_s"])
+            return info, out
+
+    async def forward(self, inputs, micro=None):
+        x, last, targets = inputs
+        b, t = x.shape
+        for i in range(self.size):
+            _, out = await self.call(i, "forward", dict(x=x, last=last, targets=targets),
+                                     train=micro is not None, micro=micro)
+            final = i == self.size - 1
+            x = tensor(out["y"], np.float32, (b, 4) if final else (b, t, WIDTH))
+            if not final:
+                self.boundary_bytes += x.nbytes
+        return x
+
+    async def _backward(self, micro, shape):
+        arrays = {}
+        for i in reversed(range(self.size)):
+            info, result = await self.call(i, "backward", arrays, micro=micro)
+            if i == self.size - 1:
+                loss = info["loss"]
+                require(type(loss) is float and np.isfinite(loss) and loss >= 0)
+            if i:
+                dx = tensor(result["dx"], np.float32, (*shape, WIDTH))
+                self.boundary_bytes += dx.nbytes
+                arrays = {"dy": dx}
+            else:
+                require(not result)
+        return loss
+
+    async def train_step(self, rows, trace=False):
+        """Flush all microbatches under the same version before the Adam barrier."""
+        require(1 <= len(rows) <= 8)
+        width = 2 if len(rows) % 2 == 0 else 1
+        micros = [batch(rows[j:j + width]) for j in range(0, len(rows), width)]
+        logits = await together(self.forward(data, j) for j, data in enumerate(micros))
+        losses = await together(self._backward(j, data[0].shape) for j, data in enumerate(micros))
+        updates = await together(self.call(i, "update", {}, count=len(micros), trace=trace)
+                                 for i in range(self.size))
+        require(all(info["version"] == self.step + 1 for info, _ in updates))
+        self.step += 1
+        self.tokens += sum(int((last + 1).sum()) for _, last, _ in micros)
+        result = {"logits": np.vstack(logits), "loss": np.array(losses, np.float32)}
+        if trace:
+            for name in ("grad", "adapter"):
+                result[name] = np.concatenate([
+                    tensor(values[name], np.float32, (8192 * (self.cuts[i + 1] - self.cuts[i]),))
+                    for i, (_, values) in enumerate(updates)])
+        return result
+
+    async def commit(self, folder, history, **cursor):
+        plan = dict(run=self.run, attempt=self.attempt, cuts=self.cuts, base=self.base,
+                    step=self.step, **cursor)
+        results = await together(self.call(i, "snapshot", {}, plan=plan) for i in range(self.size))
+        parts = [out["data"].tobytes() for _, out in results]
+        body = checkpoint.assemble(plan, self.manifest, history, parts)
+        key = checkpoint.sha(body)
+        saved = checkpoint.decode(body, key)
+        # A real remote node is mandatory when the job spans multiple machines.
+        replica = next((i for i, name in enumerate(self.nodes) if name), 0)
+        ack, _ = await self.call(replica, "replica", {"data": np.frombuffer(body, np.uint8)}, key=key)
+        require(ack["key"] == key)
+        await asyncio.to_thread(checkpoint.save, folder, body, key)
+        return saved
