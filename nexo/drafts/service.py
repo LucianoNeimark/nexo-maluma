@@ -21,13 +21,14 @@ def staff_result(action, category, reason, title, reply=None):
 
 
 class Desk:
-    def __init__(self, repo: Path, ref: str, runs: Path, weights: Path):
+    def __init__(self, repo: Path, ref: str, runs: Path, weights: Path, *, pilot=None):
         self.kb = Knowledge(repo, ref)
         self.folder = runs
         self.weights = weights
         self.model = None
         self.active = None
         self.verified = None
+        self.pilot = pilot
 
     def weights_ready(self):
         try:
@@ -46,10 +47,13 @@ class Desk:
     def adapter(self, variant="lora"):
         try:
             if variant == "split":
-                pointer = self.folder / "active-split"
-                if pointer.is_symlink() or pointer.stat().st_size != 32:
-                    return None
-                run = pointer.read_text()
+                if self.pilot is None:
+                    pointer = self.folder / "active-split"
+                    if pointer.is_symlink() or pointer.stat().st_size != 32:
+                        return None
+                    run = pointer.read_text()
+                else:
+                    run = self.pilot
                 if not re.fullmatch(r"[a-f0-9]{32}", run):
                     return None
                 directory = self.folder / ("split-" + run)
@@ -58,12 +62,16 @@ class Desk:
             if directory.is_symlink() or (directory / "source.json").is_symlink():
                 return None
             receipt = json.loads((directory / "source.json").read_text())
+            if (not isinstance(receipt.get("execution", {}), dict)
+                    or not isinstance(receipt.get("parent", {}), dict)
+                    or not isinstance(receipt.get("parent", {}).get("execution", {}), dict)):
+                return None
             if (receipt["source"] == self.kb.sha and receipt["revision"] == REVISION
                     and all(type(receipt[k]) is int and receipt[k] > 0 for k in ("train", "steps"))
                     and all(receipt[k] == digest(directory / k)
                             for k in ("adapter_config.json", "adapters.safetensors"))):
                 return dict(receipt, directory=directory)
-        except (OSError, ValueError, KeyError, TypeError):
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
             pass
         return None
 
@@ -77,10 +85,13 @@ class Desk:
             prepared = None
         return dict(source=self.kb.sha, articles=len(self.kb.articles), mode="draft_only",
                     original=self.kb.model_default, ready=self.weights_ready(),
-                    prepared=bool(prepared), split=bool(split),
+                    prepared=bool(prepared), split=bool(split), read_only=self.pilot is not None,
+                    split_sha256=split["adapters.safetensors"] if split else None,
                     split_steps=split["steps"] if split else None,
                     split_examples=split["train"] if split else None,
                     split_mode=split.get("execution", {}).get("mode") if split else None,
+                    parent_mode=split.get("parent", {}).get("execution", {}).get("mode") if split else None,
+                    parent_steps=split.get("parent", {}).get("steps") if split else None,
                     tuned=bool(adapter), steps=adapter["steps"] if adapter else None,
                     examples=adapter["train"] if adapter else None)
 
@@ -117,6 +128,7 @@ class Desk:
             action, reason = "handoff", "La consulta requiere revisión."
         # Keep article bodies and input text on this machine, out of the audit trail.
         audit = dict(model=MODEL if used else None, variant=variant if used else None,
+                     adapter_sha256=self.active[1] if used and self.active else None,
                      input_tokens=used["input_tokens"] if used else 0,
                      output_tokens=used["output_tokens"] if used else 0,
                      inference_ms=round(used["seconds"]*1000) if used else 0,

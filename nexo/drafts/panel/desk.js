@@ -109,7 +109,11 @@ el("question").onsubmit = async e=>{
 function displayTraining(t){
   training = ["preparing","prefix","training"].includes(t.status)
   const stored = t.status==="idle" && lastSplit
-  const mode = (stored ? lastSplit.split_mode : t.mode)==="physical_macs" ? "3 Mac" : "3 procesos locales"
+  const current = stored ? lastSplit.split_mode : t.mode
+  const labels = {physical_macs:"3 Mac",physical_pair:"2 Mac",local_processes:"3 procesos locales"}
+  const mode = current==="local_private"
+    ? (labels[lastSplit.parent_mode] || "por capas")+" + ajuste privado"
+    : labels[current] || (t.vpn_enabled ? (t.remote_stages || []).length+" de 2 etapas remotas" : "local")
   const complete = t.status==="completed"
   const label = {preparing:"Preparando",prefix:"Procesando guías",training:"Ajustando",failed:"Falló el ajuste",idle:stored?"Listo":"Sin entrenar",completed:"Listo"}
   el("runStatus").textContent = label[t.status]+" · "+mode+(complete?" · "+(t.elapsed_ms/1000).toFixed(1)+" s":"")
@@ -123,7 +127,7 @@ function displayTraining(t){
   bar("last",t.step,t.steps)
   buttons()
 }
-let timer
+let timer, lastRun
 function later(fn,ms){
   clearTimeout(timer)
   timer=setTimeout(fn,ms)
@@ -133,11 +137,17 @@ async function watch(){
     const r=await fetch("/api/drafts/training",{cache:"no-store"})
     if(!r.ok) throw Error()
     const t=await r.json()
+    const marker=JSON.stringify([t.status,t.mode,t.elapsed_ms,t.error,t.remote_stages])
+    const wasTraining=training
     displayTraining(t)
+    if(wasTraining!==training) buttons()
     if(training){
       el("pipeline").hidden=false
       later(watch,850)
-    }else await init(t)
+    }else if(lastRun!==marker || !ready){
+      await init(t)
+    }else if(t.vpn_enabled) later(watch,2500)
+    lastRun=marker
   }catch{
     el("runStatus").textContent="Reconectando…"
     later(watch,3000)
@@ -172,9 +182,12 @@ async function init(t){
     el("faq").textContent = s.articles+" guías · "+s.source.slice(0,8)
     el("original").textContent = s.original || "Sin configurar"
     lastSplit=s.split?s:null
-    el("pipeline").hidden=!s.prepared
+    el("pipeline").hidden=!s.prepared && !s.split
+    el("train").hidden=!!s.read_only
     displayTraining(t)
-    el("training").textContent = s.split ? s.split_examples+" ejemplos · "+s.split_steps+" pasos" : s.tuned ? s.examples+" ejemplos · "+s.steps+" pasos" : "Modelo base"
+    el("training").textContent = s.split_mode==="local_private"
+      ? (s.parent_steps ? s.parent_steps+" + " : "")+s.split_steps+" pasos · privado"
+      : s.split ? s.split_examples+" ejemplos · "+s.split_steps+" pasos" : s.tuned ? s.examples+" ejemplos · "+s.steps+" pasos" : "Modelo base"
     el("model").querySelector('[value="lora"]').disabled = !s.tuned
     el("model").querySelector('[value="split"]').disabled = !s.split
     el("model").value = s.split?"split":s.tuned?"lora":"base"
@@ -184,8 +197,10 @@ async function init(t){
     }else{
       reset()
       if(t.status==="failed") hint("No se pudo completar el ajuste. Revisá los pesos y los ejemplos. La versión anterior se conserva.")
+      if(t.vpn_enabled) later(watch,2500)
     }
   }catch{
+    ready=false
     el("faq").textContent = "Pendiente"
     hint("El coordinador está ocupado o falta la fuente local. Volvemos a intentar en unos segundos.")
     later(watch,6000)

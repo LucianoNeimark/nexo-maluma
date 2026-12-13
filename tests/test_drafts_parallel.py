@@ -166,3 +166,102 @@ def test_training_holds_shared_lock_and_keeps_previous_adapter_on_error(tmp_path
         assert result.json()["status"] == "failed" and "private corpus detail" not in result.text
         assert previous.read_text() == B
     assert not panel.state.training_lock.locked()
+
+
+@pytest.mark.parametrize("nodes", [[], [A], ["0" * 32], [B, B], [B, C]])
+def test_pair_requires_exactly_one_verified_remote(tmp_path, monkeypatch, nodes):
+    monkeypatch.setenv("NEXO_DRAFT_SHARE_SHA256", "a" * 64)
+    peers = {f"draft-{i}": {"machine": value} for i, value in enumerate(nodes)}
+    monkeypatch.setattr(transport.Hub, "nodes", lambda self: peers)
+    panel = coordinator.create_app(Engine(), TRAIN, TOKEN, tmp_path)
+    with local(panel) as api:
+        assert api.post(START, headers=ADMIN, json={"mode":"physical_pair"}).status_code == 409
+        assert not panel.state.training_lock.locked()
+        assert api.get(STATE).json()["status"] == "idle"
+
+
+@pytest.mark.parametrize("index", [0, 1])
+def test_two_macs_explicitly_select_just_the_missing_stage(monkeypatch, index):
+    remote, local_hub = Hub(), Hub()
+    remote.nodes = lambda: {f"draft-{index}": {"machine": B}}
+    local_hub.nodes = lambda: {f"draft-{1-index}": {"machine": A}}
+    closed = []
+    @asynccontextmanager
+    async def local_prefix(indices):
+        assert indices == (1-index,)
+        try:
+            yield local_hub
+        finally:
+            closed.append(True)
+    monkeypatch.setattr(parallel, "local_cluster", local_prefix)
+
+    async def start():
+        async with parallel.pair_cluster(remote, parallel.placement(remote)) as hub:
+            assert not parallel.physical(hub)
+            assert parallel.remote_stages(hub) == [index]
+            with pytest.raises(ConnectionError):
+                await parallel.prefixes(hub, ROWS, C, {"mode":"physical_macs"}, True)
+            state = {"mode": "physical_pair"}
+            rows = await parallel.prefixes(hub, ROWS, C, state, True)
+            assert len(rows) == len(ROWS)
+            assert state["transfer_bytes"] == 80
+            assert state["prefix_1"] == state["prefix_0"] == 2
+    asyncio.run(start())
+    assert closed == [True]
+    assert remote.calls[index] == local_hub.calls[1-index] == [0, 1]
+    assert remote.calls[1-index] == local_hub.calls[index] == []
+
+
+def test_reject_new_identity_during_pair_startup(monkeypatch):
+    remote = Hub()
+    remote.nodes = lambda: {"draft-1": {"machine": B}}
+    @asynccontextmanager
+    async def local_prefix(indices):
+        remote.nodes = lambda: {"draft-1": {"machine": C}}
+        yield Hub()
+    monkeypatch.setattr(parallel, "local_cluster", local_prefix)
+    async def start():
+        async with parallel.pair_cluster(remote, parallel.placement(remote)):
+            pytest.fail("No se puede cambiar de nodo durante la conexión.")
+    with pytest.raises(ConnectionError):
+        asyncio.run(start())
+
+
+@pytest.mark.parametrize("mode", ["physical_pair","physical_macs"])
+def test_reject_peer_changes_during_dataset_preparation(monkeypatch, tmp_path, mode):
+    folder = tmp_path / "drafts"
+    folder.mkdir()
+    (folder / "active-split").write_text(C)
+    monkeypatch.setenv("NEXO_DRAFT_SHARE_SHA256", "d" * 64)
+    nodes = {"draft-1": {"machine": B}}
+    if mode == "physical_macs":
+        nodes["draft-0"] = {"machine": C}
+    monkeypatch.setattr(transport.Hub, "nodes", lambda self: nodes)
+    send = AsyncMock()
+    monkeypatch.setattr(transport.Hub, "call", send)
+    prepared = threading.Event()
+
+    def change_placement(desk, share):
+        nodes.clear()
+        nodes["draft-0"] = {"machine": B}
+        if mode == "physical_macs":
+            nodes["draft-1"] = {"machine": C}
+        prepared.set()
+        return {}, ROWS[:1], ROWS[1:]
+
+    monkeypatch.setattr(parallel, "prepare", change_placement)
+    panel = coordinator.create_app(Engine(), TRAIN, TOKEN, tmp_path)
+    with local(panel) as api:
+        assert api.post(START, headers=ADMIN, json=dict(mode=mode)).status_code == 202
+        assert prepared.wait(3)
+
+        async def wait():
+            async with asyncio.timeout(3):
+                async with panel.state.training_lock:
+                    pass
+        api.portal.call(wait)
+        status = api.get(STATE)
+        assert status.json()["status"] == "failed"
+        assert A not in status.text and B not in status.text and C not in status.text
+        assert (folder / "active-split").read_text() == C
+        send.assert_not_called()

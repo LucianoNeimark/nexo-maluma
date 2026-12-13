@@ -12,7 +12,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
 
 from .weights import MODEL, REVISION, WEIGHTS
-from .parallel import Trainer, physical
+from .parallel import Trainer, physical, placement, remote_stages
 
 
 class Query(BaseModel):
@@ -23,7 +23,7 @@ class Query(BaseModel):
 
 class Training(BaseModel):
     model_config = ConfigDict(strict=True, extra="forbid")
-    mode: Literal["local_processes", "physical_macs"]
+    mode: Literal["local_processes", "physical_macs", "physical_pair"]
     steps: int = Field(default=20, ge=1, le=64)
 
 
@@ -35,6 +35,9 @@ def install(admin, *, runs: Path, token: str):
     pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="inbox")
     runtime = None
     share = os.environ.get("NEXO_DRAFT_SHARE_SHA256", "")
+    pilot = os.environ.get("NEXO_DRAFT_PILOT_RUN")
+    if pilot is not None and (not re.fullmatch(r"[a-f0-9]{32}", pilot) or share):
+        raise ValueError("Para el piloto elegí un ajuste local y deshabilitá el intercambio.")
     hub = None
     if share:
         if not re.fullmatch(r"[a-f0-9]{64}", share):
@@ -58,7 +61,7 @@ def install(admin, *, runs: Path, token: str):
         nonlocal runtime
         if runtime is None:
             from .service import Desk
-            runtime = Desk(repo, ref, Path(runs) / "drafts", WEIGHTS)
+            runtime = Desk(repo, ref, Path(runs) / "drafts", WEIGHTS, pilot=pilot)
         return runtime
 
     def process(query):
@@ -93,14 +96,21 @@ def install(admin, *, runs: Path, token: str):
 
     @router.get("/training")
     async def training():
-        return dict(trainer.state, vpn_enabled=hub is not None, physical_ready=bool(hub and physical(hub)))
+        return dict(trainer.state, vpn_enabled=hub is not None, physical_ready=bool(hub and physical(hub)),
+                    remote_stages=remote_stages(hub))
 
     @router.post("/train", status_code=202)
     async def train(settings: Training):
-        remote = settings.mode == "physical_macs"
+        if pilot is not None:
+            raise HTTPException(403, "El piloto de borradores es de solo lectura.")
+        remote = settings.mode != "local_processes"
+        pair = settings.mode == "physical_pair"
         if remote and hub is None:
             raise HTTPException(403, "La fuente está habilitada solo para esta Mac.")
-        if remote and not physical(hub):
+        expected = placement(hub) if remote else None
+        if pair and len(expected) != 1:
+            raise HTTPException(409, "Se requiere una sola etapa en otra Mac.")
+        if remote and not pair and not physical(hub):
             raise HTTPException(409, "Se necesitan dos etapas remotas en otras Mac.")
         if shared.locked():
             raise HTTPException(409, "Ya hay una tarea en curso.")
@@ -109,7 +119,8 @@ def install(admin, *, runs: Path, token: str):
             trainer.state = dict(status="preparing", mode=settings.mode, steps=settings.steps,
                                  step=0, prefix_0=0, prefix_1=0, total=0)
             trainer.task = asyncio.create_task(
-                trainer.train(desk, shared, remote=remote, steps=settings.steps), name="nexo-draft-training")
+                trainer.train(desk, shared, remote=remote, steps=settings.steps, pair=pair, expected=expected),
+                name="nexo-draft-training")
         except BaseException:
             shared.release()
             raise

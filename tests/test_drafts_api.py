@@ -135,3 +135,59 @@ def test_corpus_and_pinned_adapter(monkeypatch, tmp_path):
     assert not desk.adapter()
     with pytest.raises(ValueError):
         desk.load("lora")
+
+
+def test_pilot_is_pinned_read_only_and_does_not_move_active_split(tmp_path, monkeypatch):
+    run = "a" * 32
+    base = tmp_path / "drafts"
+    pilot = base / ("split-" + run)
+    pilot.mkdir(parents=True)
+    pointer = base / "active-split"
+    pointer.write_text("c" * 32)
+    receipt = dict(source=Source.sha, revision=REVISION, steps=4, train=2,
+                   parent=dict(execution=dict(mode="physical_pair"), steps=5),
+                   execution=dict(mode="local_private"))
+    for name in ("adapter_config.json", "adapters.safetensors"):
+        (pilot / name).write_bytes(b"synthetic")
+        receipt[name] = digest(pilot / name)
+    (pilot / "source.json").write_text(json.dumps(receipt))
+    monkeypatch.setenv("NEXO_DRAFT_REPO", str(tmp_path))
+    monkeypatch.setenv("NEXO_DRAFT_PILOT_RUN", run)
+    monkeypatch.delenv("NEXO_DRAFT_SHARE_SHA256", raising=False)
+    monkeypatch.setattr(coordinator, "optional_api", lambda name: None)
+    monkeypatch.setattr(service, "Knowledge", Source)
+    monkeypatch.setattr(service, "verify", lambda *args: None)
+
+    def fake_model(weights, adapter_path):
+        assert adapter_path == pilot
+        return SimpleNamespace(generate=lambda *a: dict(text="Prueba.", input_tokens=1,
+                                output_tokens=1, seconds=.05, finish_reason="stop"))
+
+    monkeypatch.setattr(service, "DraftModel", fake_model)
+    app = coordinator.create_app(Engine(), TRAIN, TOKEN, tmp_path)
+    with local(app) as api, TestClient(coordinator.worker_app(app)) as vpn:
+        status = api.get("/api/drafts/status").json()
+        assert status["split"] and status["read_only"]
+        assert status["parent_mode"] == "physical_pair" and status["parent_steps"] == 5
+        for mode in ("physical_macs", "physical_pair", "local_processes"):
+            assert api.post("/api/drafts/train", json=dict(mode=mode), headers=ADMIN).status_code == 403
+        assert vpn.post("/drafts/pipeline/v1").status_code == 404
+        reply = api.post("/api/drafts/reply", headers=ADMIN,
+                       json=dict(text="¿Cómo pido una revisión?", variant="split")).json()
+        assert reply["audit"]["adapter_sha256"] == receipt["adapters.safetensors"]
+        assert not reply["audit"]["delivered"] and status["split_sha256"] == reply["audit"]["adapter_sha256"]
+        (pilot / "adapters.safetensors").write_bytes(b"changed")
+        assert not api.get("/api/drafts/status").json()["split"]
+        assert api.post("/api/drafts/reply", headers=ADMIN,
+                        json=dict(text="¿Cómo pido una revisión?", variant="split")).status_code == 503
+        assert pointer.read_text() == "c"*32
+
+
+@pytest.mark.parametrize(("pilot", "share"), [("a"*32, "e"*64), ("../example", ""), ("", "")])
+def test_pilot_rejects_sharing_and_invalid_paths(tmp_path, monkeypatch, pilot, share):
+    monkeypatch.setenv("NEXO_DRAFT_REPO", str(tmp_path))
+    monkeypatch.setenv("NEXO_DRAFT_PILOT_RUN", pilot)
+    monkeypatch.setenv("NEXO_DRAFT_SHARE_SHA256", share)
+    monkeypatch.setattr(coordinator, "optional_api", lambda name: None)
+    with pytest.raises(ValueError):
+        coordinator.create_app(Engine(), TRAIN, TOKEN, tmp_path)

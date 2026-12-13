@@ -99,7 +99,8 @@ def main(argv=None):
             raise ValueError
         os.environ.update(HF_HUB_OFFLINE="1", HF_HUB_DISABLE_TELEMETRY="1", DO_NOT_TRACK="1")
         desk = Desk(Path(os.environ["NEXO_DRAFT_REPO"]).expanduser(),
-                    os.getenv("NEXO_DRAFT_REF", "origin/master"), runs / "drafts", WEIGHTS)
+                    os.getenv("NEXO_DRAFT_REF", "origin/master"), runs / "drafts", WEIGHTS,
+                    pilot=os.environ.get("NEXO_DRAFT_PILOT_RUN"))
         cases = _cases(path, data, desk.adapter(args.variant))
         report = {v: score(desk, cases, v) for v in ("base", args.variant)}
     except Exception:

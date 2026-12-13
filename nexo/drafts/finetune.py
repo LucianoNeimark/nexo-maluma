@@ -96,7 +96,18 @@ def _answer_logits(model, inputs, targets):
     return model.model.embed_tokens.as_linear(hidden[:, -targets.shape[1]:])
 
 
-def _train(model, train, valid, steps, output, *, report=None):
+def _restore(model, trainable, initial):
+    # MLX strict=True would also require all frozen base weights. Require
+    # exact coverage, shape and dtype of the LoRA subset before any update.
+    if (not trainable or trainable.keys() != initial.keys()
+            or any(not key.endswith((".lora_a", ".lora_b"))
+                   or value.shape != initial[key].shape or value.dtype != initial[key].dtype
+                   for key, value in trainable.items())):
+        raise InputError("Tensores LoRA incompatibles con las capas entrenables.")
+    model.load_weights(list(initial.items()), strict=False)
+
+
+def _train(model, train, valid, steps, output, *, report=None, initial=None):
     import mlx.core as mx
     import mlx.nn as nn
     import mlx.optimizers as optim
@@ -107,6 +118,9 @@ def _train(model, train, valid, steps, output, *, report=None):
     mx.random.seed(SEED)
     model.freeze()
     linear_to_lora_layers(model, LAYERS, LORA)
+    if initial is not None:
+        _restore(model, dict(tree_flatten(model.trainable_parameters())),
+                 {k: mx.array(v) for k, v in initial.items()})
     optimizer = optim.Adam(learning_rate=1e-4)
 
     def loss(inputs, targets):
@@ -179,20 +193,26 @@ def run(model_path, data, output, steps):
     return fit(model, train, valid, steps, output, receipt)
 
 
+def _config(steps):
+    return {"model": weights.MODEL, "revision": weights.REVISION,
+            "fine_tune_type": "lora", "num_layers": LAYERS, "lora_parameters": LORA,
+            "batch_size": 1, "iters": steps, "seed": SEED, "mask_prompt": True}
+
+
 def fit(model, train, valid, steps, output, receipt, **kwargs):
     print(f"Entrenamiento local · {len(train)} ejemplos · {len(valid)} de validación", flush=True)
     output.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=output.parent) as tmp:
         stage = Path(tmp)
         metrics = _train(model, train, valid, steps, stage, **kwargs)
-        config = {"model": weights.MODEL, "revision": weights.REVISION,
-                  "fine_tune_type": "lora", "num_layers": LAYERS, "lora_parameters": LORA,
-                  "batch_size": 1, "iters": steps, "seed": SEED, "mask_prompt": True}
+        config = _config(steps)
         (stage / "adapter_config.json").write_text(json.dumps(config, indent=2), encoding="utf-8")
         if receipt is not None:
             checksums = {k: weights.digest(stage / k) for k in ("adapter_config.json", "adapters.safetensors")}
             receipt.update(checksums, steps=steps, metrics=metrics, train=len(train), valid=len(valid))
             (stage / "source.json").write_text(json.dumps(receipt, allow_nan=False))
+        if output.exists() or output.is_symlink():
+            raise InputError("El destino del adaptador ya existe.")
         stage.rename(output)
     return metrics
 

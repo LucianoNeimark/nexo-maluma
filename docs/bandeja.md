@@ -125,3 +125,57 @@ curl --noproxy '*' -fsS "$api/training"
 Verificá `completed`, `mode`, `step` y `transfer_bytes` antes de presentar resultados. Un intento incompleto conserva el adaptador anterior. Para volver al uso local, detené los clientes y el servidor con Ctrl+C, ejecutá `unset NEXO_DRAFT_SHARE_SHA256` y repetí el paso 4.
 
 En cualquiera de los modos podés repetir el comando del evaluador del paso 3 con `--variant split` para contrastar la base con el último ajuste por capas. Esperá a que termine cualquier otra tarea de GPU. El límite de este piloto es de 128 ejemplos por partición y 65.536 tokens entre ambas.
+
+## 6. Medir dos Mac, tres Mac y una referencia local
+
+La coordinadora admite los clientes de borradores de la revisión `12b9a21`. Usá la misma revisión de los pesos y el mismo manifiesto para todas las mediciones. El panel local permite consultar las etapas disponibles sin publicar sus identificadores. La columna de etapas indica qué índices deben aparecer en `remote_stages` de `GET /api/drafts/training`.
+
+| Modo solicitado | Etapas remotas | Dónde se calcula el prefijo congelado | Dónde se ajusta LoRA |
+|---|---|---|---|
+| `local_processes` | Ninguna necesaria | Dos procesos locales | Coordinadora |
+| `physical_pair` | Solo 0 o solo 1 | Una Mac auxiliar y un proceso local que termina antes del ajuste | Coordinadora |
+| `physical_macs` | 0 y 1, con `physical_ready=true` | Una Mac auxiliar por etapa | Coordinadora |
+
+El modo remoto se elige de forma explícita en la API. Si cambia el equipo al preparar los datos, el ajuste falla y se conserva el adaptador anterior. Los identificadores de arranque los informan los clientes. El transporte requiere equipos de confianza. La transferencia incluye mensajes y tensores de los dos prefijos, también el tráfico local cuando corresponde.
+
+Para medir una pareja, con la fuente ficticia del apartado 5 y un solo cliente de borradores en la VPN, usá el siguiente comando y seguí la ejecución con el segundo.
+
+```sh
+bandeja_post train '{"mode":"physical_pair","steps":20}'
+curl --noproxy '*' -fsS "$api/training"
+```
+
+Cuando el estado sea `completed`, guardá el valor de `elapsed_ms` y la carpeta que indica `active-split`. Repetí con `physical_macs` cuando se conecten los dos clientes. La versión convencional del apartado 3 tiene que usar idéntico corpus, semilla y número de pasos. Medí en milisegundos desde la carga del modelo hasta guardar el adaptador en ambos casos. Con los tiempos reales en `SINGLE_MS` y `SPLIT_MS`, usá el comparador.
+
+```sh
+PARENT="$D/split-$(cat "$D/active-split")"
+.venv/bin/python -m scripts.compare_drafts \
+  --single "$D/adapter" --split "$PARENT" \
+  --single-ms "$SINGLE_MS" --split-ms "$SPLIT_MS"
+```
+
+El comparador verifica los hashes, la configuración, las formas y los 16 tensores entrenables. Reporta la diferencia máxima absoluta y la pérdida de validación. Un pico mide las asignaciones de MLX de un proceso. Los picos no incluyen toda la RAM de cada Mac. No se suman para estimar consumo físico. Conviene usar procesos recién iniciados para cada comparación. Las etapas congeladas se calculan una vez por ejemplo y se reutilizan en las siguientes épocas. Esta optimización también se puede usar en una Mac. Para aislar el efecto de la red, compará el modo físico con `local_processes`.
+
+## 7. Continuar con ejemplos privados en la coordinadora
+
+Conservá la ruta `PARENT` de la corrida sintética y su `manifest_sha256.split` del comparador. Para una segunda fuente, prepará en otra carpeta el corpus privado como en el apartado 3, sin habilitar la VPN. Verificá que `NEXO_DRAFT_REPO` y `NEXO_DRAFT_REF` apunten a la guía usada para esos ejemplos. El ajuste privado parte de los 16 tensores verificados, reinicia Adam y guarda un adaptador nuevo con las métricas y la procedencia de ambas pasadas. Requiere que la base cuantizada completa quepa en la coordinadora.
+
+```sh
+unset NEXO_TOKEN NEXO_DRAFT_SHARE_SHA256 NEXO_DRAFT_PILOT_RUN
+export HF_HUB_OFFLINE=1
+export NEXO_RUNS=runs/privado
+D="$NEXO_RUNS/drafts"
+ID="$(.venv/bin/python -c 'import uuid; print(uuid.uuid4().hex)')"
+.venv/bin/python -m nexo.drafts.continue_local \
+  --parent "$PARENT" --parent-sha256 "$PARENT_SHA256" \
+  --data "$D/data" --output "$D/split-$ID" --steps 20
+```
+
+Para revisar el candidato sin modificar `active-split`, arrancá un panel de solo lectura. Comprobá en `GET /api/drafts/status` el origen, `split_sha256`, `parent_mode`, `parent_steps` y `split_steps`. En cada borrador generado, `audit.adapter_sha256` identifica el ajuste utilizado. Las derivaciones sin inferencia no tienen hash de adaptador.
+
+```sh
+export NEXO_DRAFT_PILOT_RUN="$ID"
+./nexo.sh server --nodes 1 --port 8788
+```
+
+Para salir, detené el proceso y usá `unset NEXO_DRAFT_PILOT_RUN`. El piloto bloquea nuevos entrenamientos de borradores y rechaza una configuración que habilite compartir el corpus. El cambio solo afecta al generador de borradores del panel local.
