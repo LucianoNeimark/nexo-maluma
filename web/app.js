@@ -1,3 +1,4 @@
+import {setupProduct, updateProduct, disconnected} from "./product.js"
 import { active, online, icon, esc, num, pct, overview, network, roster, plot, project } from "./report.js"
 
 const $ = selector=>document.querySelector(selector)
@@ -11,7 +12,7 @@ let requestVersion = 0, connected = false
 const labels = {envios:"Envíos", pagos:"Pagos", devoluciones:"Devoluciones", cuenta:"Cuenta"}
 const statusLabels = {idle:"En espera", training:"Entrenando", evaluating:"Evaluando", completed:"Completado", stopped:"Detenido", failed:"Interrumpido"}
 function navigate() {
-  const page = ["#entrenamiento","#costos","#probar"].includes(location.hash) ? location.hash : "#entrenamiento"
+  const page = ["#entrenamiento","#costos","#probar","#producto"].includes(location.hash) ? location.hash : "#entrenamiento"
   for (const link of all("nav a")) {
     $(link.hash).hidden = link.hash !== page
     if (link.hash === page) link.setAttribute("aria-current","page")
@@ -20,6 +21,7 @@ function navigate() {
   document.title = "Nexo · " + $(page+" h1").textContent
   window.scrollTo(0,0)
 }
+setupProduct()
 navigate()
 window.addEventListener("hashchange", navigate)
 
@@ -50,6 +52,9 @@ for(const b of all("[data-series]")) b.onclick=()=>{series=b.dataset.series;grap
 
 function render(s) {
   connected = true
+  updateProduct(s)
+  s.workers ??= []
+  s.history ??= []
   state=s
   s.workers.sort((a,b)=>a.name.localeCompare(b.name))
   const key = JSON.stringify([s.status,s.run,s.round,s.history.length,s.workers,s.mode])
@@ -84,6 +89,7 @@ async function refresh(){
   } catch(error){
     if (version===requestVersion) {
       connected=false
+      disconnected()
       lastSnapshot=null
       $("#connection").classList.add("down")
       text("#mode","Sin conexión")

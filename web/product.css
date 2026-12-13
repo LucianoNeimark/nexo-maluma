@@ -1,0 +1,88 @@
+/* Match the training panel and give the call under review its own trace. */
+#producto {padding-bottom:14px}
+#producto .lock-note,.selected-call {display:flex;align-items:center;gap:8px;color:var(--muted);font-size:14px}
+#producto .lock-note svg {color:var(--green)}
+#product-legacy a {color:var(--violet);text-decoration:underline}
+.flow-tabs {display:grid;grid-template-columns:repeat(4,1fr);border-bottom:1px solid #dce0eb;margin:0 0 25px;gap:10px}
+.flow-tabs button {padding:14px 0;justify-content:center;gap:9px;border-bottom:3px solid transparent;margin-bottom:-1px;color:var(--muted);font-size:14px;font-weight:620}
+.flow-tabs button[aria-current] {border-color:var(--violet);color:var(--violet)}
+.flow-tabs button:disabled {opacity:1;color:#717689}
+.flow-tabs span {display:grid;place-content:center;width:24px;aspect-ratio:1;border-radius:50%;background:#e8ebf3;font-size:12px}
+.flow-tabs button[aria-current] span {background:var(--violet);color:#fff}
+.flow-grid {display:grid;grid-template-columns:minmax(0,4fr) minmax(0,6fr);gap:20px;align-items:start}
+.flow-grid>.panel {min-width:0}
+#producto select {width:100%;font:inherit;border:1px solid #d8dbe8;border-radius:9px;color:var(--ink);padding:11px 12px;background:#fcfcff}
+#producto .wide {width:100%;margin-top:22px}
+#producto button:disabled {cursor:not-allowed}
+#producto button.btn:not(:disabled):hover {color:var(--violet)}
+#producto .muted,#producto .footnote {margin-top:12px}
+#producto .footnote {font-size:13px;line-height:1.55}
+#producto summary {font-weight:660;cursor:pointer}
+#producto .mono,.selected-call,.call code,.code-trace {font-family:ui-monospace,SFMono-Regular,Menlo,monospace;overflow-wrap:anywhere;font-size:13px}
+#producto .mono {color:var(--muted);font-size:12px}
+#producto .split {gap:14px;flex-wrap:wrap}
+#producto .split strong,.call p,#flow-alert,#flow-notice {overflow-wrap:anywhere;max-width:100%}
+#producto .phead {min-height:66px;padding:12px 26px;height:auto;gap:10px;flex-wrap:wrap}
+.calls {overflow:hidden}
+.call {padding:23px 26px;border-top:1px solid var(--line)}
+.call p {font-size:14px;line-height:1.5}
+.call code {display:inline-block;margin:14px 0 10px;color:#5133a7;padding:5px 7px}
+.call .btn,#resolve button,#estimate,#estimate .actions,#estimate button,#estimate-results {margin-top:18px}
+#scan-info:not(:empty) {padding:0 26px 21px;font-size:13px}
+#scan-info:empty {display:none}
+.flow-preview {display:grid;grid-template-columns:minmax(0,1.4fr) 42px minmax(0,.9fr);align-items:center;padding:32px 26px 40px;border-top:1px solid var(--line)}
+.code-trace {color:#c1b7fa;background:#212239;border-radius:11px;padding:18px}
+#producto .code-trace .mono {color:#b9bfdd}
+.code-trace code {display:block;background:none;color:#fff;padding:18px 0 0;font-size:13px;line-height:1.8}
+.code-trace code em {color:#9dedd1;font-style:normal}
+.code-trace code b,.code-trace code strong {color:#c1b7fa}
+.trace-path {display:grid;place-items:center;color:var(--violet)}
+.trace-result {background:var(--soft);padding:20px;border-radius:10px;display:grid;gap:8px;line-height:1.45}
+.trace-result span {color:#55458a;font-size:13px}
+.trace-result strong {color:#402192}
+.selected-call {margin-bottom:18px}
+.selected-call svg {color:var(--violet)}
+.run-actions {margin-top:24px}
+#flow-alert,#flow-notice,.run-fault,#mode-live,#resolve-result:not(:empty) {border-radius:10px;font-size:14px;padding:13px 16px;line-height:1.5;margin-bottom:18px}
+#flow-alert,.run-fault {color:#96263b;background:#ffe8ed}
+#flow-notice,#mode-live,#resolve-result:not(:empty) {color:#4f33aa;background:var(--soft)}
+#mode-live,.run-fault,#resolve-result:not(:empty) {margin-top:16px}
+#run-view .line strong {font-weight:600}
+#run-view progress {display:block;width:100%;height:8px;margin:8px 0 12px;accent-color:var(--violet)}
+#producto input[type=checkbox] {width:18px;height:18px;flex:none;accent-color:var(--violet);margin:2px 0}
+#producto input[type=file] {max-width:100%;width:auto;min-width:0;font-size:13px}
+#producto .consent {display:flex;gap:10px}
+#estimate textarea {font:13px/1.6 ui-monospace,monospace}
+#estimate-results {line-height:1.6}
+.audit-scroll {overflow:auto;margin:16px 0}
+.audit-scroll table {min-width:540px;font-size:14px}
+.audit-scroll th,.audit-scroll td {padding:12px 14px;height:auto;text-align:right;white-space:nowrap}
+.audit-scroll th:first-child,.audit-scroll td:first-child {text-align:left}
+#review-change,#change-diff {margin-top:22px}
+#change-diff {max-height:405px;overflow:auto;background:#212239;color:#f1eeff;line-height:1.65}
+#change-pr {line-height:1.65}
+@media(max-width:1050px) {
+ .bar {gap:24px}nav{gap:17px}
+ .flow-grid {grid-template-columns:minmax(0,41fr) minmax(0,59fr)}
+}
+@media(max-width:900px) {
+ .flow-grid {grid-template-columns:100%;gap:18px}
+ .flow-tabs button {font-size:13px}
+ .flow-preview {grid-template-columns:minmax(0,1.2fr) 32px minmax(0,1fr);padding:20px}
+}
+@media(max-width:590px) {
+ nav:has(#product-link:not([hidden])) {gap:12px;overflow-x:auto;white-space:nowrap}
+ nav:has(#product-link:not([hidden])) a {font-size:12px}
+ .flow-tabs {gap:4px;margin-bottom:16px}
+ .flow-tabs button {flex-direction:column;font-size:12px;gap:5px;padding:9px 0 11px}
+ .flow-preview {grid-template-columns:1fr}
+ .trace-path {height:32px;transform:rotate(90deg)}
+ .trace-result {padding:15px}
+ #producto .phead,.call {padding:18px}
+ #producto .intro {gap:12px}
+ #producto .intro p {line-height:1.5}
+ #producto .wide {white-space:normal;height:auto;min-height:44px}
+}
+
+.skip:not(:focus) {clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+.test-costs {margin-top:18px;color:var(--muted);font-size:13px}
