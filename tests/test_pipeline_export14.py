@@ -100,3 +100,36 @@ def test_no_publication_with_incompatible_checkpoint(tmp_path, bad):
     with pytest.raises(ValueError):
         portable.export(path, source if bad != "wrong_digest" else "0" * 64, out)
     assert not out.exists()
+
+
+@pytest.mark.parametrize("issue", [None, "other_file", "tokenizer", "changed_manifest", "archive_digest"])
+def test_receive_verified_zip_without_extracting_other_files(tmp_path, issue):
+    import zipfile
+
+    path, out = tmp_path / "source", tmp_path / "bundle"
+    checkpoint(path)
+    members = {k: (path / k).read_bytes()
+               for k in ("adapter_config.json", "adapters.safetensors", "manifest.json")}
+    token_hash = portable.TOKENIZER_SHA256 if issue != "tokenizer" else "0" * 64
+    members["README.md"] = (" ".join(portable.BASE.values()) + " " + token_hash).encode()
+    members["SHA256SUMS"] = "".join(
+        hashlib.sha256(content).hexdigest() + "  " + key + "\n" for key, content in members.items()
+    ).encode()
+    if issue == "other_file":
+        members["../sibling"] = b"other data"
+    if issue == "changed_manifest":
+        members["manifest.json"] += b" "
+    archive = tmp_path / "input.zip"
+    with zipfile.ZipFile(archive, "w", compression=zipfile.ZIP_DEFLATED) as z:
+        for name, data in members.items():
+            z.writestr(name, data)
+    digest = hashlib.sha256(archive.read_bytes()).hexdigest()
+    if issue is None:
+        result = portable.from_zip(archive, digest, out)
+        assert portable.verify(out, result)["layers"] == [44, 45, 46, 47]
+        return
+    if issue == "archive_digest":
+        digest = "0" * 64
+    with pytest.raises(ValueError):
+        portable.from_zip(archive, digest, out)
+    assert not out.exists() and not (tmp_path / "sibling").exists()

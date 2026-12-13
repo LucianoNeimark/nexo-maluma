@@ -425,3 +425,19 @@ HF_HUB_OFFLINE=1 ./nexo.sh test tests/test_pipeline_export14.py
 ```
 
 El coordinador confirmó la exportación privada del checkpoint real de 24 pasos con el comando de `98eae15`. Se verificaron los 16 tensores de las capas 44–47 en MLX y PEFT. La Mac de Max conserva el archivo MLX con huellas independientes y la revisión del tokenizer. La inferencia en PEFT quedó pendiente. En la presentación con `--three-macs`, la tecla 4 muestra el reparto y la 5 muestra la entrega. El HTML no contiene matrices, conversaciones reales ni credenciales.
+
+### Recepción de la copia privada de MLX
+
+La máquina que recibe el ZIP también puede crear las dos carpetas de inferencia. No hace falta descomprimir el archivo manualmente. Este comando acepta el formato de cinco archivos usado por el coordinador. El SHA-256 esperado se toma de la constancia que entrega el remitente. Contrastalo por un canal independiente si necesitás autenticar la procedencia.
+
+```sh
+export HF_HUB_OFFLINE=1
+ARCHIVE="$HOME/Downloads/Adaptador 14B.zip"
+EXPECTED="$(awk 'NR==1 {print $1}' "$ARCHIVE.sha256")"
+.venv/bin/python -m scripts.split_export14 from-zip "$ARCHIVE" \
+  --archive-sha256 "$EXPECTED" --output runs/recibido-14b
+```
+
+En la recepción física se verificaron el hash exterior y los cuatro hashes internos. La huella de `tokenizer.json` coincidió con la revisión publicada de Qwen. Se repitió la conversión del archivo real en un directorio temporal y se obtuvieron las cuatro piezas idénticas byte a byte. En cuatro vectores FP32 de control por proyección (semilla 2026), la diferencia absoluta máxima entre las ocho actualizaciones de las dos representaciones fue cero. Esto comprueba el adaptador en forma aislada. Las activaciones y la salida del modelo completo requieren una prueba adicional en destino.
+
+El manifiesto entregado registró 357 tokens de entrenamiento y un pico de 1.196.653.632 bytes MLX en C. Las capas congeladas se leyeron en grupos de dos y se ajustaron las cuatro finales. En las dos entradas de validación del ajuste la pérdida pasó de 7,7457 a 0,5891. La evaluación posterior de continuaciones utiliza otro conjunto.

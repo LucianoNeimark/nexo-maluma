@@ -1,10 +1,13 @@
 """Export the 7f9719c Qwen2.5 14B adapter offline. Never copy the inbox or base weights."""
 import argparse
 import hashlib
+import io
 import json
 import math
 import re
+import stat
 import tempfile
+import zipfile
 from pathlib import Path
 
 import numpy as np
@@ -17,6 +20,8 @@ LAYERS = [44, 45, 46, 47]
 PROJECTIONS = {"q_proj": 5120, "v_proj": 1024}
 RANK, SCALE = 8, 8
 BASE = {k: QWEN14[k] for k in ("model", "revision")}
+# SHA-256 of tokenizer.json verified at the same immutable Qwen revision.
+TOKENIZER_SHA256 = "c0382117ea329cdf097041132f6d735924b697924d6f6fc3945713e96ce87539"
 MAX_JSON = 65536
 MAX_WEIGHTS = 4 << 20
 FILES = ("mlx/adapter_config.json", "mlx/adapters.safetensors",
@@ -138,6 +143,37 @@ def export(checkpoint, manifest_sha256, output):
     return digest
 
 
+def from_zip(archive, archive_sha256, output):
+    """Receive the five-file MLX handoff without extracting arbitrary ZIP paths."""
+    _require(re.fullmatch("[a-f0-9]{64}", archive_sha256))
+    raw = _read(Path(archive), MAX_WEIGHTS + 5 * MAX_JSON, archive_sha256)
+    members = {"adapter_config.json", "adapters.safetensors", "manifest.json", "README.md", "SHA256SUMS"}
+    with zipfile.ZipFile(io.BytesIO(raw)) as z:
+        items = z.infolist()
+        _require(len(items) == 5 and {i.filename for i in items} == members)
+        data = {}
+        for item in items:
+            limit = MAX_WEIGHTS if item.filename == "adapters.safetensors" else MAX_JSON
+            _require(item.orig_filename == item.filename and not item.flag_bits & 1
+                     and item.compress_type in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED)
+                     and not stat.S_ISLNK(item.external_attr >> 16)
+                     and 0 < item.file_size <= limit)
+            data[item.filename] = z.read(item)
+    digests = {}
+    for line in data["SHA256SUMS"].decode("ascii").splitlines():
+        value, key = line.split(maxsplit=1)
+        _require(key in members - {"SHA256SUMS"} and key not in digests and _sha(data[key]) == value)
+        digests[key] = value
+    _require(digests.keys() == members - {"SHA256SUMS"})
+    readme = data["README.md"].decode("utf-8")
+    _require(BASE["model"] in readme and BASE["revision"] in readme and TOKENIZER_SHA256 in readme)
+    with tempfile.TemporaryDirectory() as tmp:
+        source = Path(tmp)
+        for member in ("adapter_config.json", "adapters.safetensors", "manifest.json"):
+            (source / member).write_bytes(data[member])
+        return export(source, digests["manifest.json"], output)
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     opts = p.add_subparsers(dest="action", required=True)
@@ -145,6 +181,10 @@ def main(argv=None):
     create.add_argument("checkpoint", type=Path)
     create.add_argument("--manifest-sha256", required=True)
     create.add_argument("--output", type=Path, required=True)
+    receive = opts.add_parser("from-zip")
+    receive.add_argument("archive", type=Path)
+    receive.add_argument("--archive-sha256", required=True)
+    receive.add_argument("--output", type=Path, required=True)
     check = opts.add_parser("verify")
     check.add_argument("bundle", type=Path)
     check.add_argument("--bundle-sha256", required=True)
@@ -152,10 +192,13 @@ def main(argv=None):
     try:
         if args.action == "export":
             digest = export(args.checkpoint, args.manifest_sha256, args.output)
+        elif args.action == "from-zip":
+            digest = from_zip(args.archive, args.archive_sha256, args.output)
         else:
             verify(args.bundle, args.bundle_sha256)
             digest = args.bundle_sha256
-    except (ValueError, KeyError, TypeError, OverflowError, RecursionError, OSError, SafetensorError):
+    except (ValueError, KeyError, TypeError, OverflowError, RecursionError, OSError, SafetensorError,
+            zipfile.BadZipFile, EOFError):
         p.error("Revisá la carpeta, la revisión, las matrices, el destino y el SHA-256 independiente.")
     print(json.dumps(dict(bundle_sha256=digest, layers=LAYERS, tensors=16, base_included=False)))
     return 0
