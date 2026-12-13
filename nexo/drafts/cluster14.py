@@ -222,13 +222,17 @@ async def run(hub, signal, status, budget_bytes):
             features = await prefixes(hub, rows, machines, status)
             status.update(status="training")
             target = status.output / "adapter"
-            metrics = await asyncio.to_thread(train14.tune, features[:8], features[8:], status.data["steps"],
+            tune = train14.tune
+            if getattr(status, "adaptive", False):
+                from .runtime14 import tune
+            metrics = await asyncio.to_thread(tune, features[:8], features[8:], status.data["steps"],
                                               target, budget_bytes, report=report, block_layers=4)
             manifest = train14.verify_checkpoint(target, metrics["manifest_sha256"])
             if (manifest["steps"] != status.data["steps"] or
                     any(manifest[k] != metrics[k] for k in ("config_sha256", "adapter_sha256", "steps"))):
                 raise ValueError("El manifiesto del ajuste no coincide.")
             status.update(status="completed", metrics=metrics)
+            return machines
     except BaseException as error:
         stop.set()
         while isinstance(error, BaseExceptionGroup):
@@ -240,6 +244,7 @@ async def run(hub, signal, status, budget_bytes):
 async def serve(args, token):
     hub = DraftHub(token)
     status = Status(args.output, args.steps)
+    status.adaptive = getattr(args, "adaptive", False)
     status.update(status="starting")
     server = uvicorn.Server(uvicorn.Config(application(hub), host=args.bind, port=args.port,
                            proxy_headers=False, access_log=False, log_level="error",
@@ -262,7 +267,12 @@ async def serve(args, token):
         job = asyncio.create_task(run(hub, args.start_file, status, args.budget_mib << 20))
         finished, _ = await asyncio.wait((job, serving), return_when=asyncio.FIRST_COMPLETED)
         if job in finished:
-            await job
+            machines = await job
+            if getattr(args, "demo", False):
+                # A preview has a separate deadline and receipt. Its outcome
+                # must never change the immutable training measurements.
+                from .sample14 import generate
+                await generate(hub, machines, status, args.budget_mib << 20)
         else:
             raise ConnectionError("El servidor se detuvo.")
     finally:
@@ -282,6 +292,10 @@ def main(argv=None):
     parser.add_argument("--output", required=True, type=Path)
     parser.add_argument("--start-file", required=True, type=Path)
     parser.add_argument("--steps", type=int, default=24)
+    parser.add_argument("--demo", action="store_true",
+                        help="Generar un borrador ficticio después de verificar el ajuste.")
+    parser.add_argument("--adaptive", action="store_true",
+                        help="Revisar la memoria local después de recibir ambas etapas remotas.")
     parser.add_argument("--budget-mib", type=int, required=True)
     args = parser.parse_args(argv)
     token = os.environ.pop("NEXO_TOKEN", "")
