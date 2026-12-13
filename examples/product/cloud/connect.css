@@ -63,3 +63,10 @@ body:not(.linked)>:not(#pair-mac):not(#contribute) {display:none!important}
   #pair-help #retry-local {font-size:14px}
   .pair-map {width:min(58vw,23svh);margin-bottom:6px}
 }
+
+.pair-guide{color:#1454a0;font-weight:530;font-size:14px;letter-spacing:-.012em}
+.pair-guide:hover{text-decoration:underline;text-underline-offset:3px}
+#pair-menu .pair-idea{font-size:17px;line-height:1.5;letter-spacing:-.014em}
+#contribute .pair-guide{display:block;font-size:14px;line-height:1.45}
+#contribute .split-route{border-bottom:1px solid var(--line);padding-bottom:14px;margin:0 0 14px}
+@media(max-width:650px){.pair-guide{font-size:13px}#pair-menu .pair-idea{font-size:15px;margin:12px 0}}

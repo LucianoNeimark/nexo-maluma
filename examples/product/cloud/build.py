@@ -1,4 +1,4 @@
-"""Package only the public Nexo UI and /rondas/ replay into a new directory.
+"""Package the public Nexo UI, two-Mac guides and /rondas/ replay into a new directory.
 
 The build includes a private browser connector and no access codes.
 Run with python3 examples/product/cloud/build.py /path/to/new-site.
@@ -45,11 +45,18 @@ def transform(name, source):
         source = once(source, '<script type="module" src="/app.js"></script>',
                       '<link rel="stylesheet" href="/connect.css">\n'
                       '  <script type="module" src="/connect.js"></script>')
+        source = once(source, '<div id="home-roles"></div>',
+                      '<p>Nexo reparte el entrenamiento de un modelo de IA entre las Macs de tu equipo.</p>'
+                      '<div id="home-roles"></div>')
         source = between(source, '                <option value="github">',
                          '              <p class="muted" id="source-info">', '              </select>\n')
         source = once(source, "Nexo reads Python and TypeScript files without running them. "
                       "Your code stays on the coordinator.",
                       "Use the local panel to scan private repositories.")
+    elif name == "contribute.js":
+        source = once(source, '<div class="join-body">', '<div class="join-body">'
+                      '<p class="split-route"><a class="pair-guide" href="/unirse/">'
+                      '¿Recibiste Nexo-A.zip? Seguí la guía para dos Macs →</a></p>')
     elif name == "product.js":
         source = between(source, "function sourceFields() {", "const product =")
         source = once(source, '  $("#source-kind").onchange = sourceFields\n', '')
@@ -86,8 +93,36 @@ def build(destination):
     for name in REPLAY_ASSETS:
         public["rondas/" + name] = asset(REPLAY, name)
 
+    # The public guide only links to the Tailscale console and its official download.
+    # A private kit, invitation URLs and session keys never belong in this build.
+    cloud = Path(__file__).resolve().parent
+    for name in ("guide.css", "guide.js"):
+        public[name] = asset(cloud, name)
+    template = asset(cloud, "guide.html").decode()
+    for route, role, title, heading, idea in (
+        ("unirse", "guest", "Aportar mi Mac", "Sumá tu Mac.",
+         "Entrená un modelo de IA con otra persona. Tu Mac procesa las primeras 12 capas y la otra se encarga de las 12 restantes."),
+        ("coordinar", "host", "Coordinar la prueba", "Conectá dos Macs.",
+         "Repartí un modelo de IA entre dos computadoras. Cada Mac procesa 12 capas y la tuya coordina el entrenamiento."),
+    ):
+        data = template
+        slots = {
+            "TITLE": title, "ROLE": role, "HEADING": heading, "IDEA": idea,
+            "STEPS": asset(cloud, role + ".html").decode(),
+            "GUEST": 'aria-current="page"' if role == "guest" else "",
+            "HOST": 'aria-current="page"' if role == "host" else "",
+            "A": "Tu Mac" if role == "guest" else "Mac invitada",
+            "B": "Coordinadora" if role == "guest" else "Tu Mac",
+            "STACK": "<i></i>" * 12,
+        }
+        for field, value in slots.items():
+            data = data.replace("@@" + field + "@@", value)
+        if "@@" in data:
+            raise ValueError("Unresolved guide template")
+        public[route + "/index.html"] = data.encode()
     destination.mkdir(parents=True, exist_ok=False)
-    (destination / "rondas").mkdir()
+    for directory in ("rondas", "unirse", "coordinar"):
+        (destination / directory).mkdir()
     for name, data in public.items():
         (destination / name).write_bytes(data)
     return destination

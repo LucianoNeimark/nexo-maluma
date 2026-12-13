@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="es-AR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#fff">
+  <meta name="description" content="Repartí las 24 capas de un modelo de IA entre dos Macs y entrenalo con tu equipo a través de una red privada.">
+  <title>@@TITLE@@ · Nexo</title>
+  <link rel="icon" href="/logo.svg">
+  <link rel="preload" as="font" href="/geist.woff2" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/guide.css">
+  <script src="/guide.js" defer></script>
+</head>
+<body class="@@ROLE@@">
+  <header>
+    <a class="brand" href="/" aria-label="Inicio de Nexo"><img src="/logo.svg" alt="" width="31" height="31">Nexo</a>
+    <nav aria-label="Tu rol">
+      <a href="/unirse/" @@GUEST@@>Aportar</a>
+      <a href="/coordinar/" @@HOST@@>Coordinar</a>
+    </nav>
+    <button class="share copy" type="button" data-copy="link" aria-label="Copiar enlace para aportar">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><path d="M10 13.5a5 5 0 0 0 7.3.2l3-3a5 5 0 0 0-7.1-7.1L11.5 5.3M14 10.5a5 5 0 0 0-7.3-.2l-3 3a5 5 0 0 0 7.1 7.1l1.7-1.7"/></svg>
+      <span>Copiar guía para aportar</span>
+    </button>
+  </header>
+  <main>
+    <section class="intro">
+      <h1>@@HEADING@@</h1>
+      <p>@@IDEA@@</p>
+      <figure aria-label="Un solo modelo de 24 capas repartidas por igual entre las dos Macs">
+        <div class="network" aria-hidden="true">
+          <div class="computer a"><div class="screen">@@STACK@@</div><div class="base"></div></div>
+          <div class="wire"><i></i><i></i></div>
+          <div class="computer b"><div class="screen">@@STACK@@</div><div class="base"></div></div>
+        </div>
+        <figcaption><span>@@A@@<small>12 capas</small></span><span>@@B@@<small>12 capas</small></span></figcaption>
+      </figure>
+      <details class="learn">
+        <summary>¿Cómo funciona?</summary>
+        <p>Las dos Macs ajustan un modelo de IA llamado Qwen. Una envía los resultados de sus capas. La otra calcula el error y devuelve la información para corregirlo.</p>
+        <p>Nexo mide la conexión y agrupa mensajes cuando conviene. En una prueba local con 120 ms de demora simulada, dos pasos bajaron de 6,37 a 3,35 segundos. En tu red puede variar.</p>
+        <p>Los cálculos y los archivos de entrenamiento quedan en las Macs. La web sirve de guía. La prueba usa ejemplos ficticios.</p>
+      </details>
+    </section>
+    <section class="steps" aria-label="Instrucciones">
+      <p class="requirements"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="12" rx="2"/><path d="M2 19h20"/></svg>Mac con chip M1 o posterior · macOS 14+</p>
+      <ol>@@STEPS@@</ol>
+    </section>
+  </main>
+  <footer><a href="/">← Volver a Nexo</a><span>Prueba de dos Macs</span></footer>
+  <div id="notice" role="status" hidden></div>
+  <dialog aria-labelledby="fallback-title">
+    <form method="dialog"><button aria-label="Cerrar">×</button></form>
+    <h2 id="fallback-title">Copiá este texto</h2>
+    <textarea readonly aria-label="Texto para copiar" rows="5"></textarea>
+  </dialog>
+</body>
+</html>

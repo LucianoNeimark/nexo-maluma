@@ -58,11 +58,12 @@ gate.id = "pair-mac"
 gate.lang = "es-AR"
 gate.innerHTML = `
   <div class="pair-top"><div class="brand"><img src="/logo.svg" alt="" width="31" height="31">Nexo</div>
-    <span>Entrenamiento distribuido</span></div>
+    <a class="pair-guide" href="/coordinar/">Conectar dos Macs <span aria-hidden="true">→</span></a></div>
   <div class="pair-shell">
     <div class="pair-copy">
       <div id="pair-menu">
         <h1>Un modelo.<br>Varias Macs.</h1>
+        <p class="pair-idea">Nexo reparte el entrenamiento de un modelo de IA entre las computadoras de tu equipo.</p>
         ${roleChoices(true)}
         <a class="setup-link" href="#entrenar">¿Primera vez? Cómo empezar a entrenar</a>
         <details id="pair-other"><summary>Vincular otro dispositivo</summary>
@@ -77,7 +78,7 @@ gate.innerHTML = `
       <section id="pair-help" aria-labelledby="start-heading" hidden>
         <a class="setup-link" href="#inicio">← Volver</a>
         <h1 id="start-heading" tabindex="-1">Tu primer entrenamiento</h1>
-        <p>Enseñale a Qwen a clasificar mensajes de clientes. Podés empezar con una sola Mac y los ejemplos incluidos.</p>
+        <p>Enseñale a Qwen a clasificar mensajes de clientes. Empezá con una Mac o <a class="pair-guide" href="/coordinar/">repartí las capas entre dos Macs</a>.</p>
         <ol class="nexo-steps">
           <li><b>Prepará tu Mac</b><p>Necesitás Apple Silicon, Python 3.12 y la carpeta del proyecto Nexo.</p>
             <button type="button" id="request-project" class="subtle">Copiar pedido de acceso al proyecto</button>
