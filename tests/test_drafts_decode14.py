@@ -49,9 +49,9 @@ def test_greedy_token_matches_full_model_and_releases_groups(mini, batches, adap
         refs.append(weakref.ref(stage))
         return stage
 
-    def track_final(config, entries):
+    def track_final(config, entries, count):
         assert not any(r() is not None for r in refs)
-        stage = final(config, entries)
+        stage = final(config, entries, count)
         assert not hasattr(stage, "lm_head")
         groups.append((47, 48))
         refs.append(weakref.ref(stage))
@@ -80,6 +80,80 @@ def test_greedy_token_matches_full_model_and_releases_groups(mini, batches, adap
         assert mx.get_memory_limit() == old_limit and not any(r() is not None for r in refs)
     assert groups == [(31, 33), (33, 35), (35, 37), (37, 39), (39, 41), (41, 43), (43, 44),
                       (44, 46), (46, 47), (47, 48)] * 2
+
+
+def test_last_positions_match_full_adapted_model(mini, adapter, tmp_path, monkeypatch):
+    import mlx.core as mx
+    from mlx_lm.tuner.utils import load_adapters
+
+    path, digest = adapter
+    load_adapters(mini, str(path))
+    mini.eval()
+    ids = np.array([[2, 7, 1, 8, 2, 8, 4, 5, 9, 0, 4, 5, 2, 3, 5, 3, 6, 0, 2, 8, 7]], np.int32)
+    a = shard14.FrozenStage(tmp_path, 0)
+    b = shard14.FrozenStage(tmp_path, 1)
+    hidden = b(a(ids))
+    last = mini.model(mx.array(ids))[0].astype(mx.float32)
+    logits = last @ mini.lm_head.weight.astype(mx.float32).T
+    expected = mx.argmax(logits, axis=-1).tolist()
+    assert len(set(expected[-17:])) > 1
+    monkeypatch.setattr(decode14, "PROJECTION_ROWS", 7)
+    project = decode14._argmax_many
+    observed = []
+
+    def capture(positions, entry, budget):
+        observed.append(np.array(positions))
+        return project(positions, entry, budget)
+
+    monkeypatch.setattr(decode14, "_argmax_many", capture)
+    for count in (1, 2, 7, 17):
+        result = decode14.next_tokens(hidden, path, digest, BUDGET, count)
+        assert result == expected[-count:] and all(type(token) is int for token in result)
+        np.testing.assert_array_equal(observed[-1], np.asarray(last[-count:]))
+    assert decode14.next_token(hidden, path, digest, BUDGET) == expected[-1]
+
+
+def test_one_head_pass_for_seventeen_positions_matches_scalar_argmax(monkeypatch, tmp_path):
+    import mlx.core as mx
+
+    monkeypatch.setattr(shard14, "WIDTH", 4)
+    monkeypatch.setattr(shard14, "VOCAB", 11)
+    monkeypatch.setattr(decode14, "PROJECTION_ROWS", 3)
+    rng = np.random.default_rng(12)
+    with mx.stream(mx.cpu):
+        last = mx.array(rng.normal(size=(17, 4)), dtype=mx.float32)
+        w = rng.normal(size=(11, 4))
+        w[0] = w[-1] = np.array(last[0]) * 100
+        weight = mx.array(w, dtype=mx.bfloat16)
+        path = tmp_path / "head"
+        path.write_bytes(b"offset" + np.asarray(weight.view(mx.uint16)).tobytes())
+        with path.open("rb") as stream:
+            entry = (stream, 6, (11, 4))
+            expected = [decode14._argmax(row, entry, BUDGET) for row in last]
+            direct = [mx.argmax(weight.astype(mx.float32) @ row).item() for row in last]
+            assert expected == direct and expected[0] == 0
+            reads = []
+            fromfile = np.fromfile
+
+            def track(source, *, dtype, count):
+                reads.append((source.tell(), count))
+                return fromfile(source, dtype=dtype, count=count)
+
+            monkeypatch.setattr(np, "fromfile", track)
+            assert decode14._argmax_many(last, entry, BUDGET) == expected
+            assert reads == [(6, 12), (30, 12), (54, 12), (78, 8)]
+            corrupted = np.array(last)
+            corrupted[3, 2] = np.nan
+            with pytest.raises(FloatingPointError):
+                decode14._argmax_many(mx.array(corrupted), entry, BUDGET)
+
+
+@pytest.mark.parametrize("count,length", [(True, 2), (False, 2), (-1, 2), (0, 2), (2.0, 2),
+                                          ("2", 2), (None, 2), (3, 2), (18, 20)])
+def test_invalid_count_rejected_before_file_access(count, length, monkeypatch):
+    monkeypatch.setattr(decode14, "_checkpoint", Mock(side_effect=AssertionError))
+    with pytest.raises(ValueError, match="posiciones"):
+        decode14.next_tokens(np.zeros((1, length, 5120), np.float32), None, None, BUDGET, count)
 
 
 def test_projection_resolves_close_logits_in_fp32_and_rejects_nan(monkeypatch, tmp_path):

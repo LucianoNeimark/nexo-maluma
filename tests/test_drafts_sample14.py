@@ -15,11 +15,11 @@ def test_one_fixed_sample_after_adapter(monkeypatch, tmp_path, mode):
     info = dict(adapter_sha256="a" * 64, manifest_sha256="b" * 64)
     status = SimpleNamespace(output=tmp_path, data=dict(metrics=info, model="fake", run="0" * 32))
     peers = ("a" * 32, "b" * 32)
-    monkeypatch.setattr(sample14, "prompt", lambda: (SimpleNamespace(decode=lambda x, **k:"listo"), [1, 3]))
+    monkeypatch.setattr(sample14, "prompt", lambda: (SimpleNamespace(decode=lambda x, **k:"listo", encode=lambda *a, **k:SimpleNamespace(ids=[3])), [1, 3]))
     monkeypatch.setattr(sample14.train14, "verify_checkpoint",
                         lambda *a: info if mode != "bad" else dict(adapter_sha256="c" * 64))
     monkeypatch.setattr(cluster14, "placement", lambda h: peers if mode != "different" else None)
-    monkeypatch.setattr(decode14, "next_token", lambda *args: 1 if len(calls) == 2 or mode == "limit" else 151645)
+    monkeypatch.setattr(decode14, "next_tokens", lambda *args: [1 if len(calls) == 2 or mode == "limit" else 151645] * args[-1])
     monkeypatch.setattr(sample14, "LIMIT", 3)
 
     async def call(name, meta, arrays, timeout):

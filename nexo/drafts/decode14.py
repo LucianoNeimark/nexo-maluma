@@ -1,4 +1,4 @@
-"""One offline greedy token on C, from verified B activations and a local LoRA."""
+"""Offline greedy predictions on C, from verified B activations and a local LoRA."""
 import gc
 import hashlib
 import io
@@ -18,6 +18,7 @@ RUNS = ROOT / "runs"
 MAX_BUDGET = 6500 << 20
 GROUP = 2
 PROJECTION_ROWS = 2048
+MAX_POSITIONS = 17
 _LOCK = threading.Lock()
 
 
@@ -68,32 +69,48 @@ def _check_peak(budget):
         raise MemoryError("El pico de decodificación excedió el presupuesto de la etapa C.")
 
 
-def _argmax(last, entry, budget):
-    """Read BF16 rows directly through the verified descriptor, after freeing layer 47."""
+def _argmax_many(last, entry, budget):
+    """Read each BF16 tile once and retain one best token per position."""
     import mlx.core as mx
 
     stream, offset, shape = entry
-    if last.shape != (shard14.WIDTH,) or shape != (shard14.VOCAB, shard14.WIDTH):
+    if (last.ndim != 2 or not 1 <= last.shape[0] <= MAX_POSITIONS or last.shape[1] != shard14.WIDTH
+            or shape != (shard14.VOCAB, shard14.WIDTH)):
         raise ValueError("Proyección final incompatible.")
     stream.seek(offset)
-    last = last.astype(mx.float32)
-    logits = np.empty(shard14.VOCAB, dtype=np.float32)
+    positions = last.astype(mx.float32)
+    best = np.full(last.shape[0], -np.inf, dtype=np.float32)
+    tokens = np.zeros(last.shape[0], dtype=np.int32)
+    rows = np.arange(last.shape[0])
     for lo in range(0, shard14.VOCAB, PROJECTION_ROWS):
         hi = min(lo + PROJECTION_ROWS, shard14.VOCAB)
         count = (hi - lo) * shard14.WIDTH
         words = np.fromfile(stream, dtype="<u2", count=count)
         if words.size != count:
             raise ValueError("Proyección final truncada.")
-        weight = mx.array(words.reshape(hi - lo, shard14.WIDTH)).view(mx.bfloat16)
-        logits[lo:hi] = np.asarray(weight.astype(mx.float32) @ last)
+        weight = mx.array(words.reshape(hi - lo, shard14.WIDTH)).view(mx.bfloat16).astype(mx.float32)
+        # Use the same FP32 matrix-vector reduction for one position or many.
+        logits = np.asarray(mx.stack([weight @ vector for vector in positions]))
         del weight, words
         _check_peak(budget)
-    if not np.isfinite(logits).all():
-        raise FloatingPointError("Logits no finitos.")
-    return int(np.argmax(logits))
+        if not np.isfinite(logits).all():
+            raise FloatingPointError("Logits no finitos.")
+        local = np.argmax(logits, axis=1)
+        scores = logits[rows, local]
+        # Tied scores keep the earliest vocabulary ID, including across tiles.
+        improved = scores > best
+        best[improved] = scores[improved]
+        tokens[improved] = lo + local[improved]
+    return tokens.tolist()
 
 
-def _last_stage(config, entries):
+def _argmax(last, entry, budget):
+    if last.shape != (shard14.WIDTH,):
+        raise ValueError("Proyección final incompatible.")
+    return _argmax_many(last[None, :], entry, budget)[0]
+
+
+def _last_stage(config, entries, count):
     """Load exactly one transformer and RMSNorm, without allocating the vocabulary head."""
     import mlx.core as mx
     import mlx.nn as nn
@@ -105,7 +122,7 @@ def _last_stage(config, entries):
         def __call__(self, x):
             hidden = x.astype(mx.bfloat16)
             hidden = self.layers[-1](hidden, create_attention_mask(hidden))
-            return self.norm(hidden[:, -1:])
+            return self.norm(hidden[:, -count:])
 
     class Stage(nn.Module):
         @property
@@ -155,7 +172,7 @@ def _adapted_group(hidden, params, start, stop, budget, *, final=None):
         del model
 
 
-def _decode(hidden, raw, budget):
+def _decode(hidden, raw, budget, count):
     import mlx.core as mx
 
     end = shard14.CUTS[-1]
@@ -178,19 +195,26 @@ def _decode(hidden, raw, budget):
         gc.collect()
         mx.clear_cache()
     with shard14._reader(shard14.WEIGHTS, 2) as (config, entries):
-        x = _adapted_group(x, params, end - 1, end, budget, final=(config, entries))
+        x = _adapted_group(x, params, end - 1, end, budget, final=(config, entries, count))
         _check_peak(budget)
         gc.collect()
         mx.clear_cache()
-        return _argmax(mx.array(x[0, -1]), entries["lm_head.weight"], budget)
+        if x.shape != (1, count, shard14.WIDTH):
+            raise ValueError("Posiciones finales incompatibles.")
+        entry = entries["lm_head.weight"]
+        if count == 1:
+            return [_argmax(mx.array(x[0, -1]), entry, budget)]
+        return _argmax_many(mx.array(x[0]), entry, budget)
 
 
-def next_token(hidden, adapter_dir, manifest_sha256, budget_bytes) -> int:
-    """Return one vocabulary ID. No sampling, file writes, network or generation loop."""
+def next_tokens(hidden, adapter_dir, manifest_sha256, budget_bytes, count) -> list[int]:
+    """Score the final count input positions in order, each predicting its successor."""
     if (not isinstance(hidden, np.ndarray) or hidden.dtype != np.float32 or hidden.ndim != 3
             or hidden.shape[0] != 1 or hidden.shape[2] != shard14.WIDTH
             or not 1 <= hidden.shape[1] <= shard14.MAX_TOKENS or not np.isfinite(hidden).all()):
         raise ValueError("Activaciones de la etapa B inválidas.")
+    if type(count) is not int or not 1 <= count <= min(MAX_POSITIONS, hidden.shape[1]):
+        raise ValueError("Indicá entre 1 y 17 posiciones presentes en la secuencia.")
     if type(budget_bytes) is not int or budget_bytes < 1:
         raise ValueError("Indicá un presupuesto positivo en bytes.")
     with _LOCK, ExitStack() as cleanup:
@@ -204,6 +228,11 @@ def next_token(hidden, adapter_dir, manifest_sha256, budget_bytes) -> int:
         cleanup.callback(gc.collect)
         mx.clear_cache()
         mx.reset_peak_memory()
-        result = _decode(hidden, raw, budget)
+        result = _decode(hidden, raw, budget, count)
         _check_peak(budget)
         return result
+
+
+def next_token(hidden, adapter_dir, manifest_sha256, budget_bytes) -> int:
+    """Return one vocabulary ID for the final input position."""
+    return next_tokens(hidden, adapter_dir, manifest_sha256, budget_bytes, 1)[0]
