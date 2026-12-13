@@ -38,6 +38,7 @@ async def together(jobs):
 class Process:
     def __init__(self):
         self.proc = None
+        self.usable = False
         self.bytes = 0
 
     async def start(self, replicas):
@@ -46,8 +47,13 @@ class Process:
         self.proc = await asyncio.create_subprocess_exec(
             sys.executable, "-m", "nexo.pipeline.runtime", str(replicas),
             stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE, env=env)
+        self.usable = True
 
     async def call(self, meta, arrays, timeout):
+        # No subsequent RPC may consume a late reply after timeout or cancellation.
+        if not self.usable:
+            raise ConnectionError("La etapa local ya no está disponible.")
+        self.usable = False
         async with asyncio.timeout(timeout):
             data = pack(meta, arrays)
             self.proc.stdin.write(len(data).to_bytes(4, "big") + data)
@@ -55,18 +61,26 @@ class Process:
             size = int.from_bytes(await self.proc.stdout.readexactly(4), "big")
             require(8 <= size <= MAX_FRAME)
             self.bytes += 8 + size + len(data)
-            return unpack(await self.proc.stdout.readexactly(size))
+            result = unpack(await self.proc.stdout.readexactly(size))
+            self.usable = True
+            return result
 
     async def close(self):
         if not self.proc:
             return
+        self.usable = False
         self.proc.stdin.close()
+        # A partially read tensor may have paused the transport. Drain stdout
+        # through EOF even after killing a stalled stage before releasing the lock.
+        drain = asyncio.create_task(self.proc.communicate())
         try:
-            await asyncio.wait_for(self.proc.wait(), 3)
-        except TimeoutError:
+            await asyncio.wait_for(asyncio.shield(drain), 3)
+        except (TimeoutError, asyncio.CancelledError) as exc:
             with suppress(ProcessLookupError):
                 self.proc.kill()
-            await self.proc.wait()
+            await drain
+            if isinstance(exc, asyncio.CancelledError):
+                raise
 
 
 class Pipeline:

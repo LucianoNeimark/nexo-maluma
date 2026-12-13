@@ -83,3 +83,24 @@ def test_failed_replication_mid_epoch_and_exact_replay(tmp_path, monkeypatch):
             replacement.resume(key)
 
     asyncio.run(exercise())
+
+
+def test_local_timeout_poison_and_drain():
+    import sys
+    from nexo.pipeline.session import Process
+
+    async def exercise():
+        stage = Process()
+        stage.proc = await asyncio.create_subprocess_exec(
+            sys.executable, "-c",
+            "import sys,time; time.sleep(.1); sys.stdout.buffer.write(bytes(2**20))",
+            stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE)
+        stage.usable = True
+        with pytest.raises(TimeoutError):
+            await stage.call({}, {}, .01)
+        with pytest.raises(ConnectionError):
+            await stage.call({}, {}, .1)
+        await asyncio.wait_for(stage.close(), 5)
+        assert stage.proc.returncode == 0
+
+    asyncio.run(exercise())

@@ -71,7 +71,7 @@ class Engine:
         self.runs, self.hub = runs, hub
         self.folder = runs / "pipeline" / "checkpoints"
         self.nodes, self.cuts = topology()
-        self.saved = checkpoint.latest(self.folder)
+        self.saved = checkpoint.latest(self.folder, cuts=self.cuts)
         self.last = self.saved
         self.busy = self.serving = self.stopping = False
         self.error = self.pipe = None

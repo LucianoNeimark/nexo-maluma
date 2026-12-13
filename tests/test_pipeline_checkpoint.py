@@ -41,6 +41,8 @@ def test_atomic_checkpoint(tmp_path, monkeypatch):
     (tmp_path / "incomplete.pending").write_bytes(new[:300])
     (tmp_path / (ck.sha(new) + ".nexo")).write_bytes(new[:300])
     assert ck.latest(tmp_path).key == key
+    assert ck.latest(tmp_path, cuts=[0, 12, 24]) is None
+    assert ck.latest(tmp_path, cuts=[0, 8, 16, 24]).key == key
     with pytest.raises(ValueError):
         ck.load(tmp_path, "../" + key)
     with pytest.raises(ValueError):

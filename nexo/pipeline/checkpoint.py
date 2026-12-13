@@ -120,10 +120,12 @@ def load(folder, key):
         raise ValueError("Checkpoint incompleto o incompatible.") from exc
 
 
-def latest(folder):
+def latest(folder, *, cuts=None):
     for path in sorted(folder.glob("*.nexo"), key=lambda file: file.stat().st_mtime_ns, reverse=True):
         try:
-            return load(folder, path.stem)
+            saved = load(folder, path.stem)
+            if cuts is None or saved.plan["cuts"] == cuts:
+                return saved
         except ValueError:
             continue
     return None
