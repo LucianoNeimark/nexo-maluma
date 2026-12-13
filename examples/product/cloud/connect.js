@@ -59,7 +59,7 @@ gate.innerHTML = `
   <div class="pair-top">
     <a class="brand" href="/"><img src="/logo.svg" alt="" width="30" height="30">Nexo</a>
     <div class="top-links">
-      <button id="pair-contribute" data-contribute type="button">Aportar sin VPN</button>
+      <button id="pair-contribute" data-contribute type="button" aria-label="Aportar sin VPN">Aportar<span>&nbsp;sin VPN</span></button>
       <a id="pair-team" href="/equipo/">Panel del equipo <span aria-hidden="true">↗</span></a>
     </div>
   </div>
@@ -67,11 +67,15 @@ gate.innerHTML = `
     <div class="pair-copy">
       <div id="pair-menu">
         <h1>Entrená IA <span>en equipo.</span></h1>
-        <p class="pair-idea">Nexo mide la conexión de cada Mac y reparte las capas del modelo entre los equipos disponibles.</p>
+        <p class="pair-idea">Uní la potencia de varias Macs para entrenar un mismo modelo, aunque estén en distintos países.</p>
         <div class="swarm-actions">
-          <a href="/unirse/">Sumarme al equipo <svg aria-hidden="true" width="18" height="18" viewBox="0 0 20 20"><path d="M3 10h14m-6-6 6 6-6 6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
-          <a href="/coordinar/">Crear sesión</a>
+          <a href="/descargar/mac">Descargar para Mac <svg aria-hidden="true" width="18" height="18" viewBox="0 0 20 20"><path d="M10 2v11m-4-4 4 4 4-4M3 13v4h14v-4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
         </div>
+        <p class="mac-delivery">Un solo ZIP para coordinar o sumarte.</p>
+        <nav class="swarm-guides" aria-label="Guías de Nexo">
+          <a href="/unirse/">Cómo sumarme</a>
+          <a href="/coordinar/">Coordinar un equipo</a>
+        </nav>
         <section id="swarm-network" aria-label="Cómo se distribuye el entrenamiento"></section>
       </div>
       <section id="pair-help" aria-labelledby="start-heading" hidden>

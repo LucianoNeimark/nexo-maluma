@@ -2,10 +2,8 @@
 const link = new URL("/unirse/", location.origin).href
 const messages = {
   link,
-  invite: "¿Te sumás al entrenamiento de Nexo? Seguí la guía en " + link +
-    " Te envío por privado Nexo-Swarm.zip, el acceso de Tailscale y el código para Aportar.command.",
-  request: "¿Me pasás por privado Nexo-Swarm.zip, el acceso de Tailscale a tu Mac y el código de la sesión?",
-  command: "./examples/product/Preparar-Swarm.command",
+  invite: "¿Te sumás al entrenamiento de Nexo? Descargá la app y seguí la guía en " + link +
+    " Te paso el código de invitación por privado.",
 }
 const notice = document.querySelector("#notice")
 const dialog = document.querySelector("dialog")
@@ -17,7 +15,7 @@ for (const button of document.querySelectorAll("[data-copy]")) {
     const text = messages[kind]
     try {
       await navigator.clipboard.writeText(text)
-      notice.textContent = {link:"Enlace copiado", invite:"Mensaje copiado", request:"Pedido copiado", command:"Comando copiado"}[kind]
+      notice.textContent = kind === "link" ? "Enlace copiado" : "Mensaje copiado"
       notice.hidden = false
       clearTimeout(timeout)
       timeout = setTimeout(() => { notice.hidden = true }, 2300)

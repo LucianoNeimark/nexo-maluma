@@ -1,33 +1,15 @@
-<li>
-  <h2>Compartí el kit privado</h2>
-  <p>Enviá <code>Nexo-Swarm.zip</code> al equipo y descomprimilo en tu Mac. Si te falta, generá el ZIP con <code>Preparar-Swarm.command</code>.</p>
-  <details>
-    <summary>¿Cómo genero el ZIP?</summary>
-    <p>Desde la raíz del repositorio de Nexo, ejecutá este comando en Terminal. Encontrarás el ZIP y su suma SHA-256 en <code>dist/Nexo-Swarm/</code>.</p>
-    <code class="command">./examples/product/Preparar-Swarm.command</code>
-    <button type="button" data-copy="command" class="copy">Copiar comando</button>
-  </details>
-</li>
-<li>
-  <h2>Compartí tu Mac en Tailscale</h2>
-  <p>Con <a class="inline" href="https://tailscale.com/download/mac" target="_blank" rel="noopener noreferrer">Tailscale</a> conectado, buscá tu Mac en <strong>Machines</strong>. En <strong>Share</strong>, creá y enviá un enlace privado por persona.</p>
-  <a class="action" href="https://login.tailscale.com/admin/machines" target="_blank" rel="noopener noreferrer">Abrir Tailscale <span aria-hidden="true">↗</span></a>
-  <details>
-    <summary>¿Para qué sirve Tailscale?</summary>
-    <p>Crea una conexión privada y cifrada entre equipos que están en redes distintas. Nexo la usa para medir la latencia y enviar los cálculos. Si los participantes solo tienen acceso al coordinador, él les envía las piezas que falten al terminar.</p>
-  </details>
-</li>
-<li>
-  <h2>Iniciá la sesión</h2>
-  <p>Abrí <code>Coordinar.command</code> y enviá el código privado al equipo. Cada participante lo pega solo en la Terminal de <code>Aportar.command</code>.</p>
-  <p>Desde esta Mac, <a class="inline" href="/sesion/">seguí el entrenamiento en vivo</a>.</p>
+<section>
+  <h2>Por rondas</h2>
+  <p>Cada Mac entrena con una parte de los datos. No hace falta VPN.</p>
+  <p>Abrí el <a class="inline" href="/equipo/">panel del equipo</a> con tu clave de operador y elegí <strong>Generar código de aporte</strong>. Empieza con <code>nxw_</code>.</p>
+</section>
+<section>
+  <h2>Por capas</h2>
+  <p>Cada Mac procesa una parte del modelo. Descomprimí <code>Nexo-Mac.zip</code>, conectate a <a class="inline" href="https://tailscale.com/download/mac" target="_blank" rel="noopener noreferrer">Tailscale</a> y compartí tu Mac desde <a class="inline" href="https://login.tailscale.com/admin/machines" target="_blank" rel="noopener noreferrer">Machines → Share</a>. Enviá un enlace privado por persona.</p>
+  <p>Abrí <code>Coordinar.command</code> para generar el código <code>nexo1.</code> y dejá tu Mac despierta. Desde ahí podés <a class="inline" href="/sesion/">seguir la sesión en vivo</a>.</p>
+</section>
+<section>
+  <h2>Invitá al equipo</h2>
+  <p>Pasá la guía y enviá el código elegido por privado. El equipo lo pega en <strong>Nexo.app</strong> y elige <strong>Aportar</strong>. Quien use <code>Aportar.command</code> confirma escribiendo <code>APORTAR</code> y pulsando Enter.</p>
   <button type="button" data-copy="invite" class="copy">Copiar mensaje con la guía</button>
-  <details>
-    <summary>¿Qué pasa si alguien se desconecta?</summary>
-    <p>Nexo retoma desde el último paso guardado y vuelve a repartir las capas. Si falta capacidad, espera a que se sume otro equipo. Dejá encendida la Mac que coordina.</p>
-  </details>
-  <details>
-    <summary>¿Tenés el kit anterior?</summary>
-    <p>Si compartiste <code>Nexo-A.zip</code>, abrí <code>Coordinar-B.command</code> en la Mac del coordinador. Pasale la clave temporal por privado a quien abrió <code>Conectar.command</code>. Para usar Swarm, todo el equipo necesita el kit nuevo.</p>
-  </details>
-</li>
+</section>

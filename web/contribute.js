@@ -35,7 +35,7 @@ export function roleChoices(hosted) {
 }
 
 const cloud = !!document.querySelector('script[src="/connect.js"]')
-const cloudRequest = "Quiero aportar mi Mac al entrenamiento en Nexo. ¿Me pasás por privado el código de aporte y el proyecto actualizado con Aportar-en-Nexo.command?"
+const cloudRequest = "Quiero aportar mi Mac al entrenamiento en Nexo. ¿Me pasás por privado el código de aporte para Nexo.app?"
 const dialog = document.createElement("dialog")
 dialog.id = "contribute"
 dialog.lang = "es-AR"
@@ -49,25 +49,24 @@ dialog.innerHTML = `
     <p>Tu Mac procesa ejemplos y devuelve los ajustes al equipo. Podés desconectarte cuando quieras.</p>
     <div class="requirements">${icon("Laptop")} Mac con Apple Silicon · macOS 14 o posterior</div>
     ${cloud ? `<ol class="nexo-steps">
-      <li><b>Pedí el código de aporte</b><p>Quien abrió el equipo lo genera en Nexo. Se comparte por privado y dura una hora.</p></li>
-      <li><b>Conectá tu Mac</b><p>Con el proyecto actualizado y preparado, abrí <strong>examples/product/Aportar-en-Nexo.command</strong> e ingresá el código en la terminal. Funciona sin VPN.</p></li>
-      <li><b>Dejá la ventana abierta</b><p>Nexo te asigna trabajo y confirma cada aporte. Para salir, presioná Ctrl+C.</p></li>
+      <li><b><a class="pair-guide" href="/descargar/mac">Descargar para Mac</a></b><p>Descomprimí Nexo-Mac.zip. Incluye la app y el modelo.</p></li>
+      <li><b>Abrí Nexo.app</b><p>Pegá el código privado que empieza con <code>nxw_</code> y elegí <strong>Aportar</strong>. No necesitás VPN.</p></li>
+      <li><b>Esperá la confirmación</b><p>La app cuenta los aportes recibidos. Podés desconectarte cuando quieras.</p></li>
     </ol>
-    <p>La Mac envía los ajustes del modelo y métricas de los ejemplos sintéticos a Nexo.</p>
-    <details><summary>¿Usás el kit privado por VPN?</summary>
-    <!-- private-kit -->` : ""}
-    <ol class="nexo-steps">
+    <p>Tu Mac envía ajustes y métricas de ejemplos sintéticos a Nexo.</p>
+    <p class="split-route"><a class="pair-guide" href="/unirse/">Guía de instalación y entrenamiento por capas →</a></p>
+    ` : `    <ol class="nexo-steps">
       <li><b>Conectate a la VPN del equipo</b><p>Pedile a quien coordina <strong>Nexo-Nodo.zip</strong>, la IP privada y la clave de sesión.</p></li>
       <li><b>Abrí Nexo Nodo</b><p>Descomprimí el ZIP. Ingresá la IP y la clave solo en la app y elegí <strong>Conectar nodo</strong>.</p></li>
       <li><b>Avisale al equipo que ya estás</b><p>Cuando veas <strong>Listo para entrenar</strong>, dejá la app abierta. Para salir, elegí <strong>Desconectar</strong>.</p></li>
     </ol>
     <div class="join-result">${icon("CheckCircle2")}<span>Cuando la app diga <b>Aporte recibido</b>, tu trabajo llegó al coordinador.</span></div>
-    ${cloud ? "</details>" : ""}
+    `}
     <button class="primary" type="button" id="ask-invite">Copiar pedido de invitación</button>
     <div id="invite-copy" class="copy-notice" role="status"></div>
-    <details><summary>¿Te asignaron un puesto de equipo?</summary>
+    ${cloud ? "" : `<details><summary>¿Te asignaron un puesto de equipo?</summary>
       <p>Si tu invitación indica un puesto del 1 al 3, abrí <b>Aportar a Nexo.command</b> en lugar de Nexo Nodo. Ingresá la dirección, el puesto y la clave en la terminal. Al terminar la corrida se desconecta.</p>
-    </details>
+    </details>`}
   </div>`
 document.body.append(dialog)
 const feedback = dialog.querySelector("#invite-copy")

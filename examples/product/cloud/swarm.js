@@ -68,7 +68,7 @@ export function showNetwork(root) {
       </svg>
       <div class="node-legend">
         <div><strong>Tu computadora</strong><span>Aporta cómputo</span></div>
-        <div><strong>Coordinador</strong><span>Reparte las capas</span></div>
+        <div><strong>Coordinador</strong><span>Asigna el trabajo</span></div>
         <div><strong>Otros nodos</strong><span>Procesan su parte</span></div>
       </div>
     </div>`

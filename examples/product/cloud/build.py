@@ -5,13 +5,16 @@ Run with python3 examples/product/cloud/build.py /path/to/new-site.
 """
 
 import argparse
+import json
 from pathlib import Path
 import re
 
 if __package__:
     from .production import prepare
+    from .mac_release import download
 else:
     from production import prepare
+    from mac_release import download
 
 ROOT = Path(__file__).resolve().parents[3]
 WEB = ROOT / "web"
@@ -57,10 +60,6 @@ def transform(name, source):
         source = once(source, "Nexo reads Python and TypeScript files without running them. "
                       "Your code stays on the coordinator.",
                       "Use the local panel to scan private repositories.")
-    elif name == "contribute.js":
-        source = once(source, '<!-- private-kit -->',
-                      '<p class="split-route"><a class="pair-guide" href="/unirse/">'
-                      '¿Tenés Nexo-Swarm.zip o Nexo-A.zip? Abrí la guía →</a></p>')
     elif name == "product.js":
         source = between(source, "function sourceFields() {", "const product =")
         source = once(source, '  $("#source-kind").onchange = sourceFields\n', '')
@@ -105,21 +104,25 @@ def build(destination):
     endpoint = asset(cloud / "api", "nexo.mjs").decode()
     public["api/nexo.mjs"] = once(endpoint, '"../coordinator.mjs"', '"./_core/coordinator.mjs"').encode()
 
-    # The public guide only links to the Tailscale console and its official download.
-    # A private kit, invitation URLs and session keys never belong in this build.
+    # Keep the executable, release tools and credentials out of the site directory.
+    redirect, package = download(asset(cloud, "mac-release.json"))
+    config = json.loads(public["vercel.json"])
+    config["redirects"].insert(0, redirect)
+    public["vercel.json"] = json.dumps(config, indent=2).encode()
     for name in ("guide.css", "guide.js"):
         public[name] = asset(cloud, name)
     template = asset(cloud, "guide.html").decode()
     for route, role, title, heading, idea in (
         ("unirse", "guest", "Aportar mi Mac", "Sumá tu Mac.",
-         "Nexo mide tu conexión y la velocidad de tu Mac. Te asigna capas o te deja en reserva."),
-        ("coordinar", "host", "Coordinar una sesión", "Coordiná el entrenamiento.",
-         "Tu Mac reparte las capas según la conexión y la capacidad de cada equipo."),
+         "Tené a mano el código que te pasó quien coordina."),
+        ("coordinar", "host", "Coordinar un equipo", "Coordiná el entrenamiento.",
+         "Elegí si querés repartir los datos por rondas o las capas del modelo entre varias Macs."),
     ):
         data = template
         slots = {
             "TITLE": title, "ROLE": role, "HEADING": heading, "IDEA": idea,
             "STEPS": asset(cloud, role + ".html").decode(),
+            "PACKAGE": package,
             "GUEST": 'aria-current="page"' if role == "guest" else "",
             "HOST": 'aria-current="page"' if role == "host" else "",
             "A": "Tu Mac" if role == "guest" else "Mac invitada",

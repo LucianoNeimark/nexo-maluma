@@ -11,20 +11,24 @@ body:not(.linked)>:not(#pair-mac):not(#contribute) {display:none!important}
 #pair-team,.swarm-actions a{border:1px solid #dddfe3;border-radius:9px;justify-content:center;gap:10px;letter-spacing:-.018em;transition:background .2s,color .2s,border-color .2s}
 #pair-team{font-weight:510;background:white;padding:0 14px;height:37px;box-shadow:0 1px 2px #00000009}
 #pair-team span{font:18px/1 system-ui}
-#pair-team:hover,.swarm-actions a+a:hover{border-color:#bfc6ce;background:#f7f8fa}
+#pair-team:hover{border-color:#bfc6ce;background:#f7f8fa}
 .pair-shell{flex:1;display:grid;align-items:center}
 .pair-copy{min-width:0}
 #pair-menu{text-align:center;padding:clamp(36px,7svh,92px) 0 clamp(22px,4svh,48px)}
 #pair-menu h1{font-size:clamp(46px,6.1vw,84px);font-weight:600;letter-spacing:-.058em;line-height:1.05;text-wrap:balance}
 #pair-menu h1 span{white-space:nowrap}
-#pair-menu .pair-idea{margin:19px auto 25px;font-size:clamp(17px,1.55vw,21px);color:#57595f;letter-spacing:-.026em;line-height:1.45}
-.swarm-actions{gap:12px;justify-content:center}
-.swarm-actions a{font-size:15px;min-height:47px;padding:0 21px;font-weight:530}
-.swarm-actions a:first-child{background:#101010;color:white;border-color:#101010;gap:16px}
-.swarm-actions a:first-child:hover{background:#2d2d2d}
+#pair-menu .pair-idea{margin:19px auto 25px;max-width:26em;text-wrap:balance;font-size:clamp(17px,1.55vw,21px);color:#57595f;letter-spacing:-.026em;line-height:1.45}
+.swarm-actions{justify-content:center}
+.swarm-actions a{font-size:15px;min-height:47px;padding:0 21px;font-weight:530;background:#101010;color:white;border-color:#101010;gap:16px}
+.swarm-actions a:hover{background:#2d2d2d}
 .swarm-actions a svg{transition:transform .18s}
-.swarm-actions a:hover svg{transform:translateX(3px)}
-#swarm-network{position:relative;isolation:isolate;margin:clamp(40px,6svh,70px) auto 0;width:min(100%,1010px)}
+.swarm-actions a:hover svg{transform:translateY(2px)}
+.mac-delivery{margin:11px auto 0;color:#676a73;font-size:13px;letter-spacing:-.01em}
+.swarm-guides{display:flex;justify-content:center;align-items:center;gap:0;height:auto;margin-top:2px;color:#51545b;font-size:14px;letter-spacing:-.015em;font-weight:490}
+.swarm-guides a{display:flex;align-items:center;gap:0;min-height:38px;font:inherit;color:inherit}
+.swarm-guides a+a:before{content:"";width:1px;height:13px;background:#d5d7dc;margin:0 16px}
+.swarm-guides a:hover{color:var(--blue)}
+#swarm-network{position:relative;isolation:isolate;margin:clamp(20px,3svh,48px) auto 0;width:min(100%,1010px)}
 .hardware{position:relative;padding:0 0 14px}
 .hardware:before{content:"";position:absolute;inset:-12px -5% 0;z-index:-1;background:radial-gradient(#b4c6df .8px,transparent .9px) center/15px 15px;mask-image:radial-gradient(ellipse 59% 51%,black 40%,transparent 100%)}
 .hardware>svg{width:100%;overflow:visible;display:block}
@@ -90,11 +94,8 @@ body:not(.linked)>:not(#pair-mac):not(#contribute) {display:none!important}
   #pair-menu h1{line-height:1.01;font-size:clamp(43px,12.5vw,66px)}
   #pair-menu h1 span{display:block}
   #pair-menu .pair-idea{font-size:16px;line-height:1.45;text-wrap:balance;margin:17px auto 21px;max-width:340px}
-  #pair-menu .pair-idea br{display:none}
-  .swarm-actions{gap:8px}
-  .swarm-actions a{padding:0 clamp(10px,3.8vw,20px);font-size:14px;min-height:44px}
-  .swarm-actions a:first-child{gap:8px}
-  #swarm-network{margin-top:42px}
+  .swarm-guides{font-size:13px}
+  #swarm-network{margin-top:26px}
   .hardware{padding-bottom:23px}
   .hardware:before{inset:-18% -4% 0;opacity:.48;background-size:10px 10px}
   .node-legend span{font-size:11px;font-family:Geist,system-ui,sans-serif}
@@ -109,8 +110,6 @@ body:not(.linked)>:not(#pair-mac):not(#contribute) {display:none!important}
 @media(max-width:380px){
   .node-legend strong{font-size:11px}
   .node-legend span{display:none}
-  .swarm-actions a{font-size:13px;padding:0 10px}
-  .swarm-actions a svg{display:none}
   .pair-foot{justify-content:center}
 }
 @media(prefers-reduced-motion:reduce){#pair-mac *{animation:none;transition:none}}
@@ -128,8 +127,11 @@ body:not(.linked)>:not(#pair-mac):not(#contribute) {display:none!important}
 #agent-link{font-size:13px;font-weight:510;color:var(--accent)}
 #agent-link:hover{text-decoration:underline}
 @media(max-width:650px){#agent-link{font-size:12px}}
-@media(max-width:380px){
+@media(max-width:400px){
   .top-links{font-size:12px;gap:12px}
   #pair-team{padding:0 7px}
   #pair-team span{display:none}
+}
+@media(max-width:340px){
+  #pair-contribute span{display:none}
 }

@@ -277,6 +277,13 @@ def arguments(argv=None):
     return args
 
 
+def session_folder():
+    base = Path(os.environ.get("NEXO_SWARM_RUNS") or ROOT / "runs" / "swarm")
+    folder = base / (time.strftime("%Y%m%d-%H%M%S-") + secrets.token_hex(4))
+    folder.mkdir(mode=0o700, parents=True, exist_ok=False)
+    return folder
+
+
 def main():
     args = arguments()
     os.environ.pop("NEXO_TOKEN", None)
@@ -290,8 +297,7 @@ def main():
         log("El equipo compartirá cómputo, tensores y el adaptador final con la sesión privada.")
         address, port, token = decode(getpass.getpass("Código de Nexo (oculto) · ").strip())
         tailnet_host(address)
-    folder = ROOT / "runs" / "swarm" / (time.strftime("%Y%m%d-%H%M%S-") + secrets.token_hex(4))
-    folder.mkdir(mode=0o700, parents=True, exist_ok=False)
+    folder = session_folder()
     log(f"Carpeta de sesión · {folder}")
     if args.command == "join":
         info = dict(calibration("A", args.max_layers), name="N-" + secrets.token_hex(4))

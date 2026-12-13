@@ -2,6 +2,23 @@
 
 Nexo fine-tunes a LoRA adapter for 4-bit Qwen2.5-0.5B-Instruct using MLX. The demo routes support messages through a disposable copy of [support.py](../examples/product/sample/support.py). A [keyword simulator](../examples/product/sample/mock_provider.py) stands in for the original provider. No API key is required.
 
+## Download Nexo for Mac
+
+[Download Nexo-Mac.zip](https://nexo-rondas.vercel.app/descargar/mac) and extract it on an Apple Silicon Mac running macOS 14 or newer. The [join guide](https://nexo-rondas.vercel.app/unirse/) shows the SHA-256. This build has a local signature and no Apple notarization. Follow your device policy if macOS blocks it.
+
+Open **Nexo.app**, paste the private code and choose **Aportar**. The app sends the code to the bundled worker through a pipe. It does not store the code in a file. Leave the Mac awake. The Terminal alternative is **Aportar.command**.
+
+| Code prefix | How the team works | Who creates the code |
+| --- | --- | --- |
+| `nxw_` | Each Mac loads Qwen and trains assigned examples. HTTPS carries the updates, with no VPN or repository checkout required. | An operator in the [team panel](https://nexo-rondas.vercel.app/equipo/) |
+| `nexo1.` | The coordinator assigns contiguous layers. Activations and gradients cross a private Tailscale network. | The person running **Coordinar.command** in the extracted folder |
+
+For distant computers that can each load Qwen, start with rounds to limit network exchanges. Layer splitting trades more network traffic for the ability to spread working memory. Both paths use synthetic examples. Their adapters have different shapes and cannot be interchanged. The public download server delivers files only and does not route model traffic.
+
+### Publish a new Mac build
+
+Run `./scripts/build_mac_release.sh` on Apple Silicon with the audited portable runtime. The script stages the allowed files, verifies hashes and package contents, adds third-party notices and creates a ZIP and checksum in `dist/Nexo-Mac`. After verifying the release, upload just the ZIP to the public download store under `mac/<sha256>/Nexo-Mac.zip`. Keep the coordinator’s private store separate. Set `sha256` and `bytes` in `examples/product/cloud/mac-release.json` to the uploaded file’s digest and size. Build the site in a clean directory, deploy it and check the final download hash before announcing the build.
+
 ## Train with a changing group of Macs
 
 Nexo Swarm splits Qwen2.5-0.5B’s 24 transformer layers into contiguous ranges for a coordinator and one to eight workers. Each machine holds the full model file on disk and computes its assigned layers. The 14B workflow has separate constraints. Each Mac needs Apple Silicon, macOS 14 or later, and MLX. Use trusted participants, since workers receive training inputs or intermediate tensors and can hold a checkpoint replica. The built-in task uses synthetic messages.
@@ -65,7 +82,7 @@ The [Vercel team panel](https://nexo-rondas.vercel.app/equipo/) runs a separate 
 
 ### Scale the Vercel team to 20 contributors
 
-This release raises the earlier four-worker team limit to **20 online clients**. On each Mac with the updated project, run `./nexo.sh setup` once and open [Aportar-en-Nexo.command](../examples/product/Aportar-en-Nexo.command). Enter the code from the [team panel](https://nexo-rondas.vercel.app/equipo/) in Terminal. Wait for the expected online count and dataset confirmations before starting if everyone should participate in the first round. Workers use the same complete local Qwen 0.5B. A larger model that cannot fit on one machine requires the separate pipeline workflow.
+This release raises the earlier four-worker team limit to **20 online clients**. Open the downloaded Nexo.app and enter the code from the [team panel](https://nexo-rondas.vercel.app/equipo/). Developers with a configured checkout may also run [Aportar-en-Nexo.command](../examples/product/Aportar-en-Nexo.command). Wait for the expected online count and dataset confirmations before starting if everyone should participate in the first round. Workers use the same complete local Qwen 0.5B. A larger model that cannot fit on one machine requires the separate pipeline workflow.
 
 1. Workers check the local model revision and ordered synthetic corpus. The handshake includes the two SHA-256 hashes. A mismatch fails before dispatch. Legacy workers verify locally and are shown separately. A matching digest is a compatibility check for trusted peers.
 2. Each round covers 160 messages in 20 balanced batches of eight. The coordinator optimizes the slowest predicted completion time by dynamic programming over workers and batch offsets, accounting for cached inputs and timing variability. A new node can split an unsent range or pick up a released assignment. If everything is in flight it waits for the next opportunity. With 20 nodes, each receives one batch.

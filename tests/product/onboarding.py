@@ -79,16 +79,13 @@ def exercise(browser, site, width, route_name, stale=False):
             dialog.locator("#ask-invite").click()
             expect(dialog.locator("#invite-copy")).to_contain_text("Copiado")
             message = page.evaluate("window.invitation")
-            assert "Aportar-en-Nexo.command" in message and "privad" in message.lower()
+            assert "Nexo.app" in message and "privad" in message.lower()
             assert not re.search(r"[a-zA-Z0-9_-]{32,}|https?://|\d+\.\d+\.\d+\.\d+", message)
-            # The package instructions can be directly visible or expandable.
             visible = dialog.inner_text()
-            for details in dialog.locator("details").all():
-                if not details.evaluate("d => d.open") and details.is_visible():
-                    details.locator("summary").click()
-                    visible += "\n" + dialog.inner_text()
-            for text in ("Nexo Nodo", "Listo para entrenar", "Aporte recibido"):
+            for text in ("Nexo.app", "nxw_", "No necesitás VPN", "Aportar"):
                 assert text in visible, text
+            assert "proyecto actualizado" not in visible
+            expect(dialog.locator('a[href="/descargar/mac"]')).to_be_visible()
             check_fit(page)
             page.keyboard.press("Escape")
             expect(dialog).to_be_hidden()

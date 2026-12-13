@@ -1,27 +1,23 @@
-<li>
-  <h2>Pedí el kit privado</h2>
-  <p>Pedile <code>Nexo-Swarm.zip</code> a quien coordina y descomprimilo en tu Mac. Incluye Python y el modelo.</p>
-  <button type="button" data-copy="request" class="copy">Copiar pedido</button>
-</li>
-<li>
-  <h2>Conectate a Tailscale</h2>
-  <p>Iniciá sesión y aceptá la invitación de Tailscale que te da acceso a la Mac de quien coordina.</p>
-  <a class="action" href="https://tailscale.com/download/mac" target="_blank" rel="noopener noreferrer">Descargar Tailscale <span aria-hidden="true">↗</span></a>
-  <details>
-    <summary>¿Para qué sirve Tailscale?</summary>
-    <p>Crea una conexión privada y cifrada entre equipos que están en redes distintas. Nexo la usa para medir la latencia y enviar los cálculos. Si los participantes solo tienen acceso al coordinador, él les envía las piezas que falten al terminar.</p>
-  </details>
-</li>
-<li>
-  <h2>Sumate al entrenamiento</h2>
-  <p>Abrí <code>Aportar.command</code>. Pegá el código privado <strong>solo en la Terminal que se abre</strong> y presioná Enter. El código queda oculto.</p>
-  <p>Dejá la Mac despierta hasta que termine. Para salir, usá <kbd>Control</kbd> + <kbd>C</kbd>.</p>
-  <details>
-    <summary>¿Por qué quedé en reserva?</summary>
-    <p>Nexo elige primero los equipos con los que estima que va a terminar antes. Dejá la Terminal abierta para que tu Mac pueda entrar cuando cambie el grupo.</p>
-  </details>
-  <details>
-    <summary>¿Recibiste el kit anterior?</summary>
-    <p>Si recibiste <code>Nexo-A.zip</code>, usá la invitación de Tailscale del coordinador, descomprimí ese ZIP y abrí <code>Conectar.command</code>. Cuando Terminal pida la clave del kit anterior, pegala ahí. Los códigos de Swarm son distintos.</p>
-  </details>
-</li>
+<ol>
+  <li>
+    <h2>Descomprimí Nexo-Mac.zip</h2>
+    <p>Abrí la carpeta que aparece en Descargas. Incluye la app y el modelo.</p>
+  </li>
+  <li>
+    <h2>Fijate cómo empieza tu código</h2>
+    <p><code>nxw_</code> <strong>Por rondas.</strong> Pasá al último paso. No necesitás VPN ni acceso al repositorio.</p>
+    <p><code>nexo1.</code> <strong>Por capas.</strong> Conectate a <a class="inline" href="https://tailscale.com/download/mac" target="_blank" rel="noopener noreferrer">Tailscale</a> y aceptá la invitación para acceder a la Mac que coordina.</p>
+  </li>
+  <li>
+    <h2>Abrí Nexo.app</h2>
+    <p>Pegá el código privado completo y hacé clic en <strong>Aportar</strong>. Dejá la app abierta y la Mac despierta hasta que termine.</p>
+    <details>
+      <summary>¿Preferís usar la Terminal?</summary>
+      <p>Abrí <code>Aportar.command</code>, pegá el código y presioná Enter. El código queda oculto. Leé qué va a compartir tu Mac. Para empezar, escribí <code>APORTAR</code> y volvé a presionar Enter. Para salir, usá <kbd>Control</kbd> + <kbd>C</kbd>.</p>
+    </details>
+    <details>
+      <summary>¿Por qué quedé en reserva?</summary>
+      <p>En el entrenamiento por capas, Nexo estima qué grupo puede terminar antes. Dejá la app abierta para entrar si cambia el grupo.</p>
+    </details>
+  </li>
+</ol>

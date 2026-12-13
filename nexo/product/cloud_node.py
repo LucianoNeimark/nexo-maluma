@@ -53,6 +53,10 @@ def _invitation():
                 code = getpass.getpass("Pegá el código de invitación (se oculta al escribir) > ")
             except getpass.GetPassWarning:
                 raise NodeError("Abrí el lanzador en una terminal que permita ocultar el código.") from None
+    return validate_invitation(code)
+
+
+def validate_invitation(code):
     code = code.strip()
     if not re.fullmatch(r"nxw_[a-zA-Z0-9_-]{43}", code):
         raise NodeError("Revisá la invitación. El código para aportar empieza con nxw_.")
@@ -329,14 +333,20 @@ def main(argv=None):
     os.environ.update(HF_HUB_OFFLINE="1", HF_HUB_DISABLE_TELEMETRY="1", DO_NOT_TRACK="1")
     _say("Nexo · Aportar mi Mac. Usá Ctrl+C para salir.")
     _say("Los ejemplos ficticios quedan en tu Mac. Se envían los ajustes y las métricas a Nexo.")
-    code = _invitation()
+    return contribute(_invitation(), idle_timeout=args.idle_timeout,
+                      validation=os.environ.pop("NEXO_VERIFY_TEAM", "") == "1")
+
+
+def contribute(code, *, idle_timeout=300, validation=False):
+    """Run a single cloud session with an in-memory invitation."""
+    code = validate_invitation(code)
     headers = {"Authorization": f"Bearer {code}", "Accept-Encoding": "identity"}
-    if os.environ.pop("NEXO_VERIFY_TEAM", "") == "1":
+    if validation:
         headers["X-Nexo-Validation"] = "1"
     _say("Verificando los ejemplos y cargando Qwen en esta Mac…")
     model, train, evaluation = _prepare()
     with httpx.Client(headers=headers, trust_env=False, follow_redirects=False, timeout=15) as client:
-        return run(client, model, train, evaluation, idle_timeout=args.idle_timeout)
+        return run(client, model, train, evaluation, idle_timeout=idle_timeout)
 
 
 if __name__ == "__main__":
