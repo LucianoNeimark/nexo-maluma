@@ -139,19 +139,19 @@ class Upload:
 
     def add(self, split: str, rows: list[dict]) -> None:
         if len(self.seen) + len(rows) > MAX_ROWS:
-            raise ValueError("Se excedió el máximo de 10.000 consultas por tarea.")
+            raise ValueError("Each task can include up to 10,000 messages.")
         keys = {_key(r["text"]) for r in rows}
         if len(keys) != len(rows) or self.seen.intersection(keys):
-            raise ValueError("Hay consultas repetidas en este lote o en otra partición.")
+            raise ValueError("Remove duplicate messages from this batch and across data splits.")
         self.parts[split].extend(rows)
         self.seen.update(keys)
         self.updated = time.monotonic()
 
     def validate(self) -> None:
         if not all(self.parts.values()):
-            raise ValueError("Completá train, eval y test con ejemplos independientes.")
+            raise ValueError("Provide separate examples for train, eval, and test.")
         if {r["label"] for r in self.parts["train"]} != set(LABELS):
-            raise ValueError("Train debe cubrir las cuatro categorías.")
+            raise ValueError("Training data must cover all four categories.")
 
     def counts(self):
         return {key: len(rows) for key, rows in self.parts.items()}
@@ -165,7 +165,7 @@ def _publish(runs: Path, upload: Upload, source: str) -> dict:
     upload.validate()
     tasks = runs / "tasks"
     if tasks.is_symlink():
-        raise ValueError("Directorio de tareas no válido.")
+        raise ValueError("Invalid task directory.")
     tasks.mkdir(mode=0o700, parents=True, exist_ok=True)
     task_id = secrets.token_hex(16)
     digests = {}
@@ -228,7 +228,7 @@ def router(runs: Path) -> APIRouter:
     def get_upload(upload_id: str):
         expire()
         if upload_id not in pending:
-            raise HTTPException(404, "Carga inexistente o vencida.")
+            raise HTTPException(404, "This upload is missing or has expired.")
         return pending[upload_id]
 
     @routes.post("/tasks/demo")
@@ -243,11 +243,11 @@ def router(runs: Path) -> APIRouter:
     @routes.post("/uploads")
     def begin(body: Origin):
         if not body.authorized:
-            raise HTTPException(403, "Confirmá la autorización de uso de los datos.")
+            raise HTTPException(403, "Confirm you have permission to use this data.")
         with lock:
             expire()
             if len(pending) >= 16:
-                raise HTTPException(429, "Hay demasiadas cargas pendientes.")
+                raise HTTPException(429, "Too many uploads are pending.")
             uid = secrets.token_hex(16)
             pending[uid] = Upload(body.source)
         return {"upload_id": uid}

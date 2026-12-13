@@ -62,15 +62,15 @@ async def _check_state(client, request: Evaluation):
             response.raise_for_status()
             data = response.json()
     except (TimeoutError, httpx.HTTPError, ValueError, OSError, RecursionError):
-        raise HTTPException(503, "No se pudo consultar el estado del motor.") from None
+        raise HTTPException(503, "Could not check the engine status.") from None
     if (not isinstance(data, dict) or data.get("status") != "completed"
             or data.get("run") != request.run or data.get("task_id") != request.task_id):
-        raise HTTPException(409, "El motor no tiene esa tarea y versión listas. Actualizá el estado.")
+        raise HTTPException(409, "This task and version are not ready. Refresh the run status.")
     # FedAvg v2 keeps the approved model live while a new candidate is evaluated.
     if request.engine == "fedavg" and data.get("candidate_run") == request.run:
         return {"task_id": request.task_id, "candidate_run": request.run}
     if data.get("available_run", request.run) != request.run:
-        raise HTTPException(409, "El modelo disponible no corresponde a la corrida solicitada.")
+        raise HTTPException(409, "The available model belongs to a different run.")
     return {}
 
 
@@ -82,11 +82,11 @@ async def _base(client, text, selector):
         async with asyncio.timeout(TIMEOUT_S):
             response = await client.post("/api/predict", json={"text": text, **selector})
             if response.status_code == 409 and selector:
-                raise HTTPException(409, "Cambió la tarea o el candidato durante la prueba.")
+                raise HTTPException(409, "The task or candidate changed during the test.")
             response.raise_for_status()
             data = response.json()
             if selector and isinstance(data, dict) and data.get("available_run") != selector["candidate_run"]:
-                raise HTTPException(409, "El motor devolvió otra versión para la comparación.")
+                raise HTTPException(409, "The engine returned a different version for comparison.")
             base = data.get("base") if isinstance(data, dict) else None
             if (isinstance(base, dict) and base.get("label") in LABELS
                     and valid_score(base.get("confidence"))):
@@ -110,7 +110,7 @@ async def calibrate(client, request: Evaluation, rows: list[dict], selector=None
     for row in rows:
         d = await ask(client, request.engine, request.run, row["text"], .25, selector)
         if d.label is None:
-            raise HTTPException(409, "El motor no devolvió una predicción válida para calibrar.")
+            raise HTTPException(409, "The engine returned an invalid prediction during calibration.")
         scores.append((d.confidence, d.label == row["label"]))
     options = []
     for threshold in THRESHOLDS:
@@ -157,39 +157,39 @@ def rejection_reasons(metrics, calibration):
     tuned, original = metrics["tuned"], metrics["original"]
     reasons = []
     if not calibration["passed"]:
-        reasons.append("Ningún umbral alcanzó la precisión local mínima durante la calibración.")
+        reasons.append("No threshold met the local accuracy target during calibration.")
     if tuned["accuracy"] < GATE["min_accuracy"]:
-        reasons.append("La exactitud final no alcanza el mínimo.")
+        reasons.append("Test accuracy fell below the minimum.")
     if tuned["accuracy"] + GATE["max_accuracy_drop"] < original["accuracy"]:
-        reasons.append("La exactitud cayó demasiado frente al ejemplo original.")
+        reasons.append("Accuracy dropped too far below the original baseline.")
     if tuned["coverage"] < GATE["min_coverage"]:
-        reasons.append("Cobertura local insuficiente.")
+        reasons.append("Local coverage fell below the minimum.")
     if (tuned["local_accuracy"] or 0) < GATE["min_local_accuracy"]:
-        reasons.append("Exactitud insuficiente entre las respuestas locales.")
+        reasons.append("Accuracy on local responses fell below the minimum.")
     if tuned["p95_ms"] > GATE["max_p95_ms"]:
-        reasons.append("La latencia p95 excede el límite.")
+        reasons.append("p95 latency exceeded the limit.")
     if tuned["errors"]:
-        reasons.append("Hubo respuestas inválidas o errores del motor.")
+        reasons.append("The engine returned invalid responses or errors.")
     for label, row in tuned["by_class"].items():
         if row["accuracy"] is None or row["accuracy"] < GATE["min_class_accuracy"]:
-            reasons.append(f"Faltan casos o aciertos en {label}.")
+            reasons.append(f"The {label} category has no test cases or too few correct answers.")
     return reasons
 
 
 def _pr(report):
     row = report["metrics"]["tuned"]
-    verdict = "Apto para la copia local" if report["passed"] else "Bloqueado"
+    verdict = "Approved for the local copy" if report["passed"] else "Activation blocked"
     return (
-        "## Probar Nexo en el ejemplo de soporte\n\n"
-        f"Motor {report['engine']}, corrida `{report['run']}`. "
-        f"Umbral {report['threshold']:.0%} calibrado en eval. "
-        f"Prueba reservada con {row['correct']}/{row['samples']} aciertos, "
-        f"{row['coverage']:.1%} local y p95 de {row['p95_ms']:.1f} ms. {verdict}.\n\n"
-        "El proveedor es simulado. No se facturaron llamadas. Sin costos informados "
-        "no se estima el costo por acierto. El repositorio analizado queda intacto.\n\n"
-        "Ejecutar `python -m pytest tests/test_product_replacement.py tests/test_product_eval.py`. "
-        "En el panel de ensayo, primero usar sombra, después activar un porcentaje si pasó los criterios. "
-        "Para revertir, seleccionar Desactivado. Se restaura support.py en la copia.\n"
+        "## Test Nexo on the support example\n\n"
+        f"Engine `{report['engine']}`, run `{report['run']}`. "
+        f"Calibration on the evaluation set selected a {report['threshold']:.0%} confidence threshold. "
+        f"The held-out test recorded {row['correct']:,}/{row['samples']:,} correct answers, "
+        f"{row['coverage']:.1%} local coverage, and {row['p95_ms']:,.1f} ms p95 latency. {verdict}.\n\n"
+        "The simulated provider bills no calls. Cost per correct answer requires "
+        "reported costs. The scanned repository remains unchanged.\n\n"
+        "Run `python -m pytest tests/test_product_replacement.py tests/test_product_eval.py`. "
+        "Start in shadow mode. If the checks pass, enable Nexo for a share of requests. "
+        "Select **Roll back** to restore `support.py` in the local copy.\n"
     )
 
 
@@ -206,7 +206,7 @@ async def _benchmark(client, trial, tests, costs):
                 records["base"].append((expected, base))
         tuned = await trial.resolve(client, text)
         if tuned["reason"] == "run_mismatch":
-            raise HTTPException(409, "La versión cambió durante el test.")
+            raise HTTPException(409, "The version changed during the test.")
         records["tuned"].append((expected, tuned))
     metrics = {name: summarize(results, getattr(costs, name)) for name, results in records.items()}
     metrics["base"]["latency_scope"] = "/api/predict"
@@ -250,12 +250,12 @@ def router(admin, runs: Path) -> APIRouter:
     async def compare(body: Evaluation):
         nonlocal trial, report, pinned
         if busy.locked():
-            raise HTTPException(409, "Ya hay una evaluación en curso.")
+            raise HTTPException(409, "An evaluation is already in progress.")
         async with busy, _client(admin) as client:
             try:
                 candidate, result = await evaluate(client, runs, body)
             except ValueError:
-                raise HTTPException(422, "La tarea o el ejemplo de soporte no es válido.") from None
+                raise HTTPException(422, "Invalid task or support example.") from None
             if trial:
                 trial.switch("off", 0)
             trial, report, pinned = candidate, result, body
@@ -264,21 +264,21 @@ def router(admin, runs: Path) -> APIRouter:
     @routes.post("/replacement")
     async def switch(body: Switch):
         if trial is None:
-            raise HTTPException(409, "Primero evaluá el ejemplo.")
+            raise HTTPException(409, "Evaluate the example first.")
         if body.mode != "off":
             if body.run is not None and body.run != trial.run:
-                raise HTTPException(409, "La evaluación corresponde a otra corrida.")
+                raise HTTPException(409, "This evaluation belongs to another run.")
             if body.mode == "active" and not report["passed"]:
-                raise HTTPException(409, "La prueba final bloqueó la activación.")
+                raise HTTPException(409, "The final test blocked activation.")
             if body.mode == "active" and body.percent == 0:
-                raise HTTPException(422, "Para cero por ciento usá Desactivado.")
+                raise HTTPException(422, "Select Roll back to route 0% of traffic to Nexo.")
             if busy.locked():
-                raise HTTPException(409, "Hay una evaluación o cambio en curso.")
+                raise HTTPException(409, "An evaluation or routing change is in progress.")
             current = trial.version
             async with busy, _client(admin) as client:
                 await _check_state(client, pinned)
                 if trial.version != current:
-                    raise HTTPException(409, "Se revirtió el cambio.")
+                    raise HTTPException(409, "The change was rolled back.")
         trial.switch(body.mode, body.percent if body.mode == "active" else 0)
         report.update(mode=trial.mode, percent=trial.percent)
         return report
@@ -286,7 +286,7 @@ def router(admin, runs: Path) -> APIRouter:
     @routes.post("/resolve")
     async def resolve(body: Ticket):
         if trial is None:
-            raise HTTPException(409, "Primero evaluá el ejemplo.")
+            raise HTTPException(409, "Evaluate the example first.")
         async with _client(admin) as client:
             return await trial.resolve(client, body.text)
 

@@ -28,20 +28,20 @@ def guard_panel(app: FastAPI, *, admin_only=False):
         host = request.headers.get("host", "").lower()
         if (not request.client or request.client.host not in {"127.0.0.1", "::1"}
                 or not LOCAL.fullmatch(host)):
-            return _reject(403, "El panel requiere una conexión local.")
+            return _reject(403, "The dashboard requires a local connection.")
         origin = request.headers.get("origin")
         if origin is not None and origin.lower() != f"{request.url.scheme}://{host}":
-            return _reject(403, "Usá el mismo origen del panel.")
+            return _reject(403, "Use the same origin as the dashboard.")
         if request.method == "POST":
             if request.headers.get("x-nexo") != "1":
-                return _reject(403, "Falta X-Nexo.")
+                return _reject(403, "Missing X-Nexo header.")
             if request.headers.get("content-type", "").split(";")[0].strip().lower() != "application/json":
-                return _reject(415, "Usá application/json.")
+                return _reject(415, "Use application/json.")
             length = request.headers.get("content-length", "")
             if not re.fullmatch(r"[0-9]{1,5}", length) or int(length) > BODY_LIMIT:
-                return _reject(413, "Dividí el pedido en bloques de hasta 8192 bytes.")
+                return _reject(413, "Split the request into chunks of up to 8,192 bytes.")
             if len(await request.body()) != int(length):
-                return _reject(400, "El tamaño del pedido no coincide.")
+                return _reject(400, "The request size does not match the declared length.")
         response = await call_next(request)
         response.headers["Cache-Control"] = "no-store"
         return response
@@ -49,4 +49,4 @@ def guard_panel(app: FastAPI, *, admin_only=False):
     @app.exception_handler(RequestValidationError)
     async def invalid(request, exc):
         # Validation errors can include the original text or a token.
-        return _reject(422, "Revisá los campos y el formato del pedido.")
+        return _reject(422, "Check the request fields and format.")

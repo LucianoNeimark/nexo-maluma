@@ -98,7 +98,7 @@ def test_github_pinned_tree_and_batched_blobs(monkeypatch):
 
 
 def test_bound_process_output_and_time():
-    with pytest.raises(ValueError, match="límite"):
+    with pytest.raises(ValueError, match="read limit"):
         source._command(["git", "--version"], 2, time.monotonic()+5)
     with pytest.raises(TimeoutError):
         source._command(["git", "--version"], 1024, time.monotonic()-1)

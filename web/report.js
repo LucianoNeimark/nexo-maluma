@@ -1,21 +1,26 @@
 export const icon = name => `<svg aria-hidden="true" class="icon"><use href="/icons.svg#${name}"/></svg>`
 export const esc = value => String(value).replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;").replaceAll('"',"&quot;")
-export const num = (v, decimals=1) => v.toLocaleString("es-AR", {maximumFractionDigits:decimals})
-export const pct = v => num(v*100)+"%"
+export const num = (v, decimals=1) => Number.isFinite(v) ? v.toLocaleString("en-US", {maximumFractionDigits:decimals}) : "—"
+export const pct = v => Number.isFinite(v) ? num(v*100)+"%" : "—"
 export const active = s => ["training","evaluating"].includes(s.status)
 export const online = s => s.workers.filter(w => w.status !== "offline")
-const clock = time => [Math.floor(time / 60), Math.floor(time % 60)].map(v=> String(v).padStart(2,"0")).join(":")
+function clock(time) {
+  if (!Number.isFinite(time)) return "—"
+  const units = [Math.floor(time / 60) % 60, Math.floor(time % 60)]
+  if (time >= 3600) units.unshift(Math.floor(time / 3600))
+  return units.map(v=>String(v).padStart(2,"0")).join(":")
+}
 
 export function overview(s) {
   const first = s.history[0], last = s.history.at(-1)
   const diff = last ? (last.accuracy-first.accuracy)*100 : 0
   const items = [
-    ["Laptop", "Nodos activos", online(s).length, `<span class="live"><span class="dot"></span>${s.mode==="vpn" ? "Red privada" : "1 Mac local"}</span>`],
-    ["Layers3", "Rondas", `${s.round} <small>/ ${s.rounds}</small>`,
+    ["Laptop", "Active nodes", online(s).length, `<span class="live"><span class="dot"></span>${s.mode==="vpn" ? "Private network" : "1 local Mac"}</span>`],
+    ["Layers3", "Rounds", `${s.round} <small>/ ${s.rounds}</small>`,
      `<span class="steps">${Array.from({length:s.rounds}, (_,i)=>`<b class="${i < s.history.length-1 ? 'filled' : ''}"></b>`).join("")}</span>`],
-    ["Target","Exactitud",last ? pct(last.accuracy) : "—", !last ? "" :
+    ["Target","Accuracy",last ? pct(last.accuracy) : "—", !last ? "" :
       `<span class="delta ${diff<0?'negative':''}">${diff>0?'+':''}${num(diff)} pp</span>`],
-    ["Timer","Duración",clock(s.elapsed), ""]
+    ["Timer","Elapsed time",clock(s.elapsed), ""]
   ]
   return items.map(([symbol,label,value,extra])=>`<div class="metric"><div class="caption">${icon(symbol)}${label}</div><div class="reading">${value} ${extra}</div></div>`).join("")
 }
@@ -47,26 +52,26 @@ export function network(s) {
   })
   return `<div class="canvas ${size>4?'compact':''} ${active(s)?'working':''}">
      <svg class="links" aria-hidden="true" viewBox="0 0 100 100" preserveAspectRatio="none">${links.join("")}</svg>
-     <div class="computer hub" style="left:${hubX}%;top:${hubY}%"><img src="/hub.svg" width="97" height="86" alt=""><span>Coordinador</span></div>
+     <div class="computer hub" style="left:${hubX}%;top:${hubY}%"><img src="/hub.svg" width="97" height="86" alt=""><span>Coordinator</span></div>
      ${clients.join("")}
-     ${!size?'<div class="waiting">Esperando nodos…</div>':''}
+     ${!size?'<div class="waiting">Waiting for nodes…</div>':''}
      </div>`
 }
 
 export function roster(s) {
-  const states = {ready:"Disponible",training:"Entrenando",done:"Completado",offline:"Desconectado"}
+  const states = {ready:"Ready",training:"Training",done:"Completed",offline:"Offline"}
   const total = s.samples
   return s.workers.map(w=>`<tr>
     <td><div class="machine">${icon("Laptop")}<strong>${esc(w.name)}</strong></div></td><td>${esc(w.chip)}</td>
     <td><span class="pill ${w.status}"><b class="dot"></b>${states[w.status]}</span></td>
-    <td>${w.samples ? `<div class="load">${w.samples} <span><i style="width:${100*w.samples/total}%"></i></span></div>` : "—"}</td>
+    <td>${w.samples ? `<div class="load">${num(w.samples,0)} <span><i style="width:${100*w.samples/total}%"></i></span></div>` : "—"}</td>
     <td>${w.seconds ? num(w.seconds,2)+" s" : "—"}</td><td>${w.loss!=null?num(w.loss,4):"—"}</td>
-    </tr>`).join("") || '<tr><td colspan="6">Todavía no hay nodos conectados.</td></tr>'
+    </tr>`).join("") || '<tr><td colspan="6">No nodes connected yet.</td></tr>'
 }
 
 export function plot(s,series) {
   const rows = s.history
-  if (!rows.length) return `<div class="empty">${icon("Activity")}<strong>${active(s)?"Evaluando el modelo base…":"Sin resultados todavía"}</strong>La primera ronda compara el modelo con su versión base.</div>`
+  if (!rows.length) return `<div class="empty">${icon("Activity")}<strong>${active(s)?"Evaluating the base model…":"No results yet"}</strong>The first round compares the fine-tuned model with the base model.</div>`
   const accuracy = series === "accuracy"
   const ceiling = accuracy ? 1 : Math.max(.4,Math.ceil(Math.max(...rows.map(d=>d.loss))*2)/2)
   const coords = rows.map(d=>[d.round/s.rounds*100,100-100*d[series]/ceiling])
@@ -75,17 +80,17 @@ export function plot(s,series) {
   const ticks = Array.from({length:5},(_,i)=>`<div class="gridline" style="top:${25*i}%"><span>${format(ceiling*(4-i)/4)}</span></div>`)
   const labels = Array.from({length:s.rounds+1},(_,i)=>`<span class="xaxis" style="left:${100*i/s.rounds}%">${i||"Base"}</span>`)
   const dots = coords.map(([x,y],i)=>{
-    const title = `${i?"Ronda "+i:"Base"} · ${format(rows[i][series])}`
+    const title = `${i?"Round "+i:"Base"} · ${format(rows[i][series])}`
     return `<div class="point ${i===coords.length-1?'final':''}" style="left:${x}%;top:${y}%" tabindex="0" role="img" aria-label="${title}"><span>${title}</span></div>`
   })
   return `<div class="plot">
     ${ticks.join("")}${labels.join("")}
     <svg aria-hidden="true" viewBox="0 0 100 100" preserveAspectRatio="none">
       <defs><linearGradient id="fill" x1="0" y1="0" x2="0" y2="1">
-       <stop offset="0" stop-color="#784dff" stop-opacity=".22"/><stop offset="1" stop-color="#784dff" stop-opacity=".01"/>
+       <stop offset="0" stop-color="#0070f3" stop-opacity=".22"/><stop offset="1" stop-color="#0070f3" stop-opacity=".01"/>
        </linearGradient></defs>
       <path fill="url(#fill)" d="${path} L${coords.at(-1)[0]},100 H0 Z" />
-      <path d="${path}" vector-effect="non-scaling-stroke" stroke="#7044ef" stroke-linejoin="round" stroke-width="2.6" fill="none"/>
+      <path d="${path}" vector-effect="non-scaling-stroke" stroke="#0070f3" stroke-linejoin="round" stroke-width="2.6" fill="none"/>
     </svg>
     ${dots.join("")}</div>`
 }

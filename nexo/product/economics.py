@@ -83,7 +83,7 @@ class Estimate(Origin):
 
 def estimate(t: Estimate) -> dict:
     if not t.authorized:
-        raise HTTPException(403, "Confirmá la autorización para importar la telemetría.")
+        raise HTTPException(403, "Confirm you have permission to import this telemetry.")
     required = ["calls", "latency_p95_ms", "errors", "projected_errors",
                 "local_share", "inference_usd", "operations_usd", "training_usd",
                 "corrections_usd"]
@@ -135,10 +135,10 @@ def estimate(t: Estimate) -> dict:
         },
         "missing": missing,
         "assumptions": [
-            "Se compara el mismo volumen mensual. El costo medio por llamada al proveedor se mantiene.",
-            "Los tokens de entrada incluyen caché. El importe facturado prevalece sobre las tarifas.",
-            "Cada llamada representa una resolución. Los errores cuentan resoluciones incorrectas finales, incluidos los desvíos.",
-            "Los costos locales son totales mensuales, salvo el entrenamiento que se amortiza en cuotas iguales.",
+            "The projection assumes the same monthly volume and average provider cost per call.",
+            "Input tokens include cached tokens. The billed amount takes precedence over token rates.",
+            "Each call counts as one resolution. Errors include incorrect final answers after fallback.",
+            "Local costs are monthly totals. Training costs are spread evenly across the selected months.",
         ],
     }
 

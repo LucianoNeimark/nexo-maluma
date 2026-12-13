@@ -54,7 +54,7 @@ def _command(args, limit, deadline, *, payload=None):
                     break
                 out.extend(chunk)
                 if len(out) > limit:
-                    raise ValueError("El repositorio supera el límite de lectura.")
+                    raise ValueError("This repository exceeds the read limit.")
             if process.wait(timeout=max(.01, deadline - monotonic())):
                 raise OSError
             return bytes(out)
@@ -65,14 +65,14 @@ def _command(args, limit, deadline, *, payload=None):
 
 def _oid(value):
     if not isinstance(value, str) or not SHA.fullmatch(value):
-        raise ValueError("La revisión del repositorio es inválida.")
+        raise ValueError("Invalid repository revision.")
     return value
 
 
 def _local(repo, ref, deadline):
     root = Path(repo).expanduser().resolve(strict=True)
     if not root.is_dir() or not (root / ".git").exists() or (root / ".git").is_symlink():
-        raise ValueError("Elegí la raíz de una carpeta clonada con Git.")
+        raise ValueError("Select the root folder of a Git clone.")
 
     def git(limit, *args):
         return _command(["git", "--no-pager", "-C", str(root), *args], limit, deadline)
@@ -108,14 +108,14 @@ def _api(route, deadline, *, query=None):
 
 def _github(repo, ref, deadline):
     if not OWNER_REPO.fullmatch(repo) or ".." in repo or repo.endswith("."):
-        raise ValueError("Usá el formato propietario/repositorio de GitHub.")
+        raise ValueError("Enter the GitHub repository as owner/repo.")
     base = f"repos/{repo}"
     info = _api(f"{base}/commits/{quote(ref, safe='')}", deadline)
     sha = _oid(info["sha"])
     tree_id = _oid(info["commit"]["tree"]["sha"])
     response = _api(f"{base}/git/trees/{tree_id}?recursive=1", deadline)
     if response["truncated"]:
-        raise ValueError("GitHub truncó el árbol. Analizá un clon local.")
+        raise ValueError("GitHub returned only part of the file tree. Scan a local clone.")
     tree = [(f["mode"], f["path"], f["size"], _oid(f["sha"]))
             for f in response["tree"] if f["type"] == "blob"]
 
@@ -155,11 +155,11 @@ def _eligible(mode, path):
 def inspect_source(kind: str, repo: str, ref: str = "HEAD") -> dict:
     """Resolve an immutable commit and return sanitized call metadata only."""
     if kind not in ("local", "github") or not isinstance(repo, str) or not repo.strip():
-        raise ValueError("Indicá una carpeta Git o un repositorio de GitHub.")
+        raise ValueError("Enter a Git folder or GitHub repository.")
     if not isinstance(ref, str) or not REF.fullmatch(ref) or any(s in ref for s in ("..", "//")):
-        raise ValueError("Indicá una rama, etiqueta o SHA válido.")
+        raise ValueError("Enter a valid branch, tag, or commit SHA.")
     if len(repo) > 2048 or not repo.isprintable():
-        raise ValueError("Ruta inválida.")
+        raise ValueError("Invalid path.")
     deadline = monotonic() + 45
     try:
         sha, tree, read = (_local if kind == "local" else _github)(repo, ref, deadline)
@@ -184,15 +184,15 @@ def inspect_source(kind: str, repo: str, ref: str = "HEAD") -> dict:
             except UnicodeDecodeError:
                 omitted += 1
     except (TimeoutError, subprocess.TimeoutExpired):
-        raise ValueError("Se agotó el tiempo de lectura del repositorio.") from None
+        raise ValueError("The repository scan timed out.") from None
     except (OSError, RuntimeError, AttributeError, KeyError, TypeError, json.JSONDecodeError,
             UnicodeError, subprocess.SubprocessError):
-        error = ("Revisá el clon local y la revisión." if kind == "local" else
-                 "No se pudo leer GitHub. Revisá gh auth status, los permisos y la revisión.")
+        error = ("Check the local clone and selected revision." if kind == "local" else
+                 "Could not read the GitHub repository. Check gh auth status, permissions, and the selected revision.")
         raise ValueError(error) from None
     if omitted:
-        warnings.append(f"Se omitieron {omitted} archivos por límites de lectura o formato.")
+        warnings.append(f"Skipped {omitted:,} {'file' if omitted == 1 else 'files'} due to read limits or unsupported formats.")
     if not files:
-        warnings.append("No se encontraron archivos Python ni TypeScript analizables.")
+        warnings.append("No readable Python or TypeScript files found.")
     candidates = scan_files(files, warnings=warnings)
     return {"sha": sha, "files": len(files), "candidates": candidates, "warnings": warnings}

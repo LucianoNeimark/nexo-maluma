@@ -79,14 +79,14 @@ async def exchange(client, engine, route="state", body=None):
             if response.status_code in (409, 422):
                 detail = response.json().get("detail")
                 raise HTTPException(response.status_code, detail if isinstance(detail, str)
-                                    else "El motor rechazó la tarea. Revisá el estado.")
+                                    else "The engine rejected the task. Check the run status.")
             response.raise_for_status()
             data = response.json()
             if not isinstance(data, dict) or "status" not in data:
                 raise ValueError
             return data
     except (TimeoutError, httpx.HTTPError, ValueError, OSError, RecursionError):
-        raise HTTPException(503, "No hubo respuesta del motor. Revisá la corrida antes de reintentar.") from None
+        raise HTTPException(503, "The engine did not respond. Check the run before retrying.") from None
 
 
 class Group:
@@ -103,11 +103,11 @@ class Group:
             try:
                 size = len(await asyncio.to_thread(load_split, self.runs, request.task_id, "train"))
             except (ValueError, OSError):
-                raise HTTPException(422, "La tarea no existe o se modificó.") from None
+                raise HTTPException(422, "The task is missing or has changed.") from None
         main = await exchange(client, "fedavg")
         caps = main.get("capabilities") or {}
         if not caps.get("product"):
-            raise HTTPException(409, "El coordinador todavía no permite tareas de producto.")
+            raise HTTPException(409, "This coordinator does not support custom tasks yet.")
         other = None
         if caps.get("pipeline"):
             other = await exchange(client, "pipeline")
@@ -148,17 +148,17 @@ class Group:
 
     async def play(self, request):
         if self.gate.locked():
-            raise HTTPException(409, "Ya estamos decidiendo cómo ejecutar la tarea.")
+            raise HTTPException(409, "Nexo is already choosing an engine for this task.")
         async with self.gate, _client(self.admin) as client:
             choice, states = await self.decide(request, client)
             if not choice["engine"]:
                 raise HTTPException(409, choice["reason"])
             if any(s and s.get("task_id") == request.task_id and s.get("run") for s in states):
-                raise HTTPException(409, "Esta tarea ya se inició. Revisá su resultado o retomá el punto guardado.")
+                raise HTTPException(409, "This task has already started. Check its result or resume from the saved checkpoint.")
             engine = choice["engine"]
             state = await exchange(client, engine, "start", request.model_dump())
             if not state.get("run") or state.get("task_id") != request.task_id:
-                raise HTTPException(409, "El motor no confirmó la tarea. Revisá el estado antes de reintentar.")
+                raise HTTPException(409, "The engine did not confirm the task. Check the run status before retrying.")
             if self.watch and not self.watch.done():
                 self.watch.cancel()
             self.last = dict(engine=engine, run=state["run"], task_id=request.task_id,

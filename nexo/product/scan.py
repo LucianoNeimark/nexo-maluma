@@ -309,13 +309,13 @@ class _Resolver:
         support = classification and all(re.search(rf"\b{key}\b", prompt) for key in LABELS)
         task = "support_classification" if support else "classification" if classification else "other"
         structured = any(k in args for k in ("response_format", "text_format", "output_config"))
-        contract = (" | ".join(LABELS) if support else "etiqueta por verificar" if classification
-                    else "salida estructurada" if structured else "salida por verificar")
+        contract = (" | ".join(LABELS) if support else "Label needs review" if classification
+                    else "Structured output" if structured else "Output needs review")
         evidence = f"{provider}.{endpoint}"
         if support:
-            evidence += " · cuatro etiquetas de soporte en la instrucción"
+            evidence += " · The prompt specifies four support labels"
         if not model:
-            evidence += " · modelo dinámico o no reconocido, revisar"
+            evidence += " · Check the dynamic or unrecognized model"
         return dict(path=path, line=node.lineno, provider=provider, model=model, task=task,
                     contract=contract, evidence=evidence, wrappers=wrappers, dynamic=not model,
                     confidence="low" if not model else "high" if support else "medium")
@@ -373,13 +373,13 @@ def scan_files(files: dict[str, str], *, warnings: list[str] | None = None) -> l
             groups[extension == ".py"].append(idx)
         except (SyntaxError, ValueError, RecursionError):
             if warnings is not None:
-                warnings.append("Se omitió un archivo con sintaxis inválida o demasiado anidada.")
+                warnings.append("Skipped a file with invalid or deeply nested syntax.")
     calls = []
     for indexes in groups.values():
         for call in _Resolver(indexes).candidates(indexes):
             if len(calls) >= MAX_CANDIDATES:
                 if warnings is not None:
-                    warnings.append(f"Se muestran las primeras {MAX_CANDIDATES} llamadas.")
+                    warnings.append(f"Showing the first {MAX_CANDIDATES:,} calls.")
                 return calls
             calls.append(call)
     return calls
