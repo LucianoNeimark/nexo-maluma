@@ -7,11 +7,15 @@
     <key>CFBundleExecutable</key><string>NexoNodo</string>
     <key>CFBundleIconFile</key><string>Nexo.icns</string>
     <key>CFBundlePackageType</key><string>APPL</string>
-    <key>CFBundleShortVersionString</key><string>1.0.0</string>
-    <key>CFBundleVersion</key><string>1</string>
+    <key>CFBundleShortVersionString</key><string>1.1.0</string>
+    <key>CFBundleVersion</key><string>2</string>
     <key>CFBundleDevelopmentRegion</key><string>es</string>
     <key>LSMinimumSystemVersion</key><string>14.0</string>
     <key>NSHighResolutionCapable</key><true/>
+    <key>NSLocationUsageDescription</key>
+    <string>Nexo consulta tu ubicación una vez al conectarte y comparte con el coordinador solo tu zona redondeada a 0,1°. Sin permiso, se usa la ciudad de referencia de tu huso horario.</string>
+    <key>NSLocationWhenInUseUsageDescription</key>
+    <string>Nexo consulta tu ubicación una vez al conectarte y comparte con el coordinador solo tu zona redondeada a 0,1°. Sin permiso, se usa la ciudad de referencia de tu huso horario.</string>
     <key>NSLocalNetworkUsageDescription</key>
     <string>Nexo necesita conectarse al coordinador que elegiste para recibir ejemplos de entrenamiento y devolver el ajuste del modelo.</string>
 </dict></plist>

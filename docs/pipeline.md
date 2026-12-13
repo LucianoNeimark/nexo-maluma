@@ -134,7 +134,7 @@ La corrida real con 8/8/8 se detuvo con el paso 8 confirmado. Reinició el servi
 
 Para integrar, Max crea `admin.state.training_lock = asyncio.Lock()` una sola vez. Antes del montaje raíz llama `vpn.mount("/pipeline", install(admin, runs=runs, token=token))` con `install` de `nexo.pipeline.api`. Ambos listeners deben compartir el bucle de eventos. El módulo mantiene el bloqueo desde la validación de inicio o reanudación hasta que termina el cierre de las etapas, incluso en caso de error. Un segundo inicio devuelve 409. El servidor v1 de la base tiene su propio motor completo. Usá el servidor de ensayo para medir el pipeline de forma aislada hasta integrar los dos motores.
 
-Los POST administrativos requieren JSON de hasta 8192 bytes, `X-Nexo: 1` y mismo origen. Las tareas externas usan `runs/tasks/<task_id>` bajo el `NEXO_RUNS` efectivo. Se exigen 32 hexadecimales minúsculos, esquema `nexo.task.v1`, las cuatro etiquetas en orden, rutas sin enlaces simbólicos y SHA-256 sobre los bytes exactos de train, eval y test. Se confirma el digest de datos al reanudar. El conjunto test se evalúa solamente al completar la última época.
+Los POST administrativos requieren JSON de hasta 8192 bytes, `X-Nexo: 1` y mismo origen. Las tareas externas usan `runs/tasks/<task_id>` bajo el `NEXO_RUNS` efectivo. Se exigen 32 hexadecimales minúsculos, esquema `nexo.task.v1`, las cuatro etiquetas en orden, rutas sin enlaces simbólicos y SHA-256 sobre los bytes exactos de train, eval y test. Se confirma el digest de datos al reanudar. El motor mide cada época con eval. El panel de producto calibra el umbral en eval antes de medir test. El historial de entrenamiento y los nuevos checkpoints excluyen las métricas de test.
 
 ## Prueba física por VPN, pendiente
 

@@ -21,7 +21,17 @@ NEXO_RUNS="$PWD/runs/product-demo" HF_HUB_OFFLINE=1 .venv/bin/python -m examples
 
 ## Locate nodes
 
-In **Overview → Nodes**, select **Set location** to choose a city or enter its center coordinates. Selecting a saved city centers the globe on it. The settings icon lets you edit or remove it. This optional label stays in the current browser tab, without GPS or IP lookups. Local processes share one machine and one city. VPN nodes can have separate labels. The example routes disappear as soon as the map has a reported location.
+The **Overview → Nodes** globe groups processes at their reported location. Local workers use the system time zone automatically. The point represents the reference city for that time zone and can be far from the actual machine. Three local processes represent one host.
+
+- **Local browser**. Enable **Use device location** in the city picker on localhost. The browser asks for permission if needed. Granted access allows an automatic estimate. The rounded result stays in memory in this tab.
+- **Remote worker**. In Nexo Nodo 1.1, enable **Compartir mi zona en esta conexión**. The app shares a time zone when joining. Once connected it can request one location from macOS. Only an area rounded to 0.1° crosses the pipe and reaches the coordinator. Denying access leaves the time zone estimate available. A command-line worker can add `--share-location` to share only its time zone. Older clients and workers that opt out keep working with no automatic location.
+- **Manual override**. A city picked in this tab overrides the estimate. Removing it restores the estimate. A private VPN address never supplies coordinates. The map is illustrative until a location is available. Locations are self-reported and never used to authorize a node or estimate network latency.
+
+Run `.venv/bin/python -B tests/product/map.py` for offline simulated permission and map checks. Build the optional worker with `bash scripts/build_app.sh`. The local app has an ad hoc signature and has not been notarized.
+
+## What travels during training
+
+For a three-node FedAvg run with 160 training examples, each worker holds the base model and receives a partition of 53 or 54 examples. It optimizes the LoRA B matrices on the attention query and value projections of the last eight layers. The coordinator averages the returned matrices by the number of examples and evaluates on a separate validation set. Each update contains 65,536 float32 parameters, or 256 KiB before Base64 and HTTP overhead. Eight rounds with three workers move 12 MiB of adapters counting both directions, plus example text, encoding, metadata and any retries. Pipeline splits layers instead and exchanges activations and gradients.
 
 ## Run the demo and roll back
 

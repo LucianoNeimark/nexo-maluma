@@ -21,7 +21,7 @@ mkdir -p "$module" "$model" "$app/Contents/MacOS" "$stage/Nexo.iconset"
 
 export COPYFILE_DISABLE=1
 cp macos/Info.plist "$app/Contents/"
-cp nexo/{__init__,desktop,worker,model,weights}.py "$module/"
+cp nexo/{__init__,desktop,worker,model,weights,node_location,region}.py "$module/"
 cp "$weights/"{*.json,*.txt,model.safetensors} "$model/"
 cp -R licenses "$resources/"
 cp -R "$runtime" "$resources/runtime"

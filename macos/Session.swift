@@ -1,5 +1,6 @@
 import Foundation
 import Combine
+import CoreLocation
 
 enum Phase: String {
     case idle, loading, connecting, ready, training, sent, retry, error
@@ -28,7 +29,7 @@ private struct Event: Decodable {
 /// One click starts exactly one supervised worker. The credential travels via
 /// an anonymous pipe. It never appears on the command line or in the bundle.
 @MainActor
-final class Session: ObservableObject {
+final class Session: NSObject, ObservableObject, @preconcurrency CLLocationManagerDelegate {
     @Published private(set) var phase: Phase = .idle
     @Published private(set) var message = ""
     @Published private(set) var running = false
@@ -36,12 +37,14 @@ final class Session: ObservableObject {
     private var process: Process?
     private var input: FileHandle?
     private let resources: URL
+    private var areaManager: CLLocationManager?
+    private var requestedAt: Date?
 
     init(resources: URL = Bundle.main.resourceURL ?? Bundle.main.bundleURL) {
         self.resources = resources
     }
 
-    func start(ip: String, token: String) {
+    func start(ip: String, token: String, shareLocation: Bool = false) {
         guard !running else { return }
         let ip = ip.trimmingCharacters(in: .whitespacesAndNewlines)
         let secret = token.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -70,7 +73,9 @@ final class Session: ObservableObject {
         child.standardOutput = incoming
         child.standardError = FileHandle.nullDevice
         do {
-            var data = try JSONEncoder().encode(["name": nodeName, "ip": ip, "token": secret])
+            var settings = ["name": nodeName, "ip": ip, "token": secret]
+            if shareLocation { settings["zone"] = TimeZone.current.identifier }
+            var data = try JSONEncoder().encode(settings)
             data.append(10)
             try child.run()
             try outgoing.fileHandleForWriting.write(contentsOf: data)
@@ -87,6 +92,7 @@ final class Session: ObservableObject {
         message = "Verificando el modelo incluido en la app…"
         let reader = incoming.fileHandleForReading
         Task { [weak self] in
+            var pendingArea = shareLocation
             do {
                 for try await line in reader.bytes.lines {
                     guard let self, self.process === child else { return }
@@ -98,6 +104,11 @@ final class Session: ObservableObject {
                     }
                     self.phase = phase
                     self.message = update.message
+                    // Only after the worker has authenticated and read the first line.
+                    if pendingArea && phase.connected {
+                        pendingArea = false
+                        self.requestArea()
+                    }
                 }
             } catch { /* EOF and worker exit share the recovery path below. */ }
             guard let self, self.process === child else { return }
@@ -106,6 +117,7 @@ final class Session: ObservableObject {
     }
 
     func stop() {
+        cancelArea()
         let child = process
         process = nil
         try? input?.close()
@@ -114,6 +126,60 @@ final class Session: ObservableObject {
         running = false
         phase = .idle
         message = ""
+    }
+
+    // A new delegate source per connection makes late callbacks identifiable.
+    private func requestArea() {
+        let manager = CLLocationManager()
+        areaManager = manager
+        manager.desiredAccuracy = kCLLocationAccuracyThreeKilometers
+        manager.delegate = self
+        if manager.authorizationStatus == .notDetermined {
+            manager.requestWhenInUseAuthorization()
+        } else {
+            locationManagerDidChangeAuthorization(manager)
+        }
+    }
+
+    func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
+        guard manager === areaManager, manager.authorizationStatus != .notDetermined else { return }
+        guard manager.authorizationStatus == .authorizedAlways else {
+            cancelArea()
+            return
+        }
+        guard requestedAt == nil else { return }
+        requestedAt = Date()
+        manager.requestLocation()
+    }
+
+    func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
+        guard manager === areaManager else { return }
+        defer { cancelArea() }
+        guard let requestedAt, let location = locations.last,
+              location.timestamp >= requestedAt,
+              (0...60).contains(-location.timestamp.timeIntervalSinceNow),
+              location.horizontalAccuracy >= 0, CLLocationCoordinate2DIsValid(location.coordinate),
+              manager.authorizationStatus == .authorizedAlways,
+              let input, process?.isRunning == true else { return }
+
+        // Round on the Mac before crossing the pipe. Never serialize CLLocation.
+        let area = String(format: "%.1f,%.1f", locale: Locale(identifier: "en_US_POSIX"),
+                          location.coordinate.latitude, location.coordinate.longitude)
+        guard var data = try? JSONEncoder().encode(["area": area]) else { return }
+        data.append(10)
+        guard data.count <= 80, data.allSatisfy({ $0 < 128 }) else { return }
+        try? input.write(contentsOf: data)
+    }
+
+    func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
+        if manager === areaManager { cancelArea() }
+    }
+
+    private func cancelArea() {
+        areaManager?.delegate = nil
+        areaManager?.stopUpdatingLocation()
+        areaManager = nil
+        requestedAt = nil
     }
 
     private func fail(_ text: String) {

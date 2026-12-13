@@ -211,6 +211,8 @@ def test_real_admin_trains_and_serves_from_checkpoint(tmp_path, monkeypatch):
             time.sleep(0.05)
         assert state["status"] == "completed", state
         assert state["task_id"] == TASK_ID
+        assert len(state["history"]) == 2
+        assert not any("test" in entry for entry in state["history"])
         assert state["checkpoint"]["round"] == state["round"] == 2
         assert not state["checkpoint"]["resumable"]
         assert len(state["stages"]) == 3 and state["metrics"]["mode"] == "local_processes"
