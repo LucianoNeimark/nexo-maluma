@@ -1,6 +1,7 @@
 """One event loop owns the roster, training run and both HTTP listeners."""
 import asyncio
 import base64
+import importlib
 import binascii
 import json
 import logging
@@ -275,6 +276,17 @@ class Coordinator:
             self.finish("failed", "No se pudo completar el entrenamiento. Revisá la terminal.")
 
 
+def optional_api(name):
+    """A missing checkout is optional. A missing dependency of installed code is an error."""
+    package = f"nexo.{name}"
+    try:
+        return importlib.import_module(package + ".api")
+    except ModuleNotFoundError as exc:
+        if exc.name != package:
+            raise
+        return None
+
+
 def create_app(engine, train: list[dict], token: str, runs: Path, *, timeout=60, vpn_url=None):
     if not token.strip():
         raise ValueError("Se requiere un token para los nodos.")
@@ -291,6 +303,13 @@ def create_app(engine, train: list[dict], token: str, runs: Path, *, timeout=60,
     admin = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
     workers = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
     admin.state.workers = workers
+    admin.state.training_lock = lock = asyncio.Lock()
+    admin.state.cluster = cluster
+    admin.state.pipeline_vpn = None
+    capabilities = {"resume": False, "product": False, "pipeline": False}
+
+    def snapshot():
+        return dict(cluster.state(), capabilities=capabilities)
 
     @admin.middleware("http")
     async def local_only(request: Request, call_next):
@@ -332,15 +351,29 @@ def create_app(engine, train: list[dict], token: str, runs: Path, *, timeout=60,
 
     @admin.get("/api/state")
     async def state():
-        return cluster.state()
+        return snapshot()
 
     @admin.post("/api/start")
     async def start(settings: Start):
-        return cluster.start(settings.rounds)
+        if lock.locked():
+            raise HTTPException(409, "Ya hay un entrenamiento en curso.")
+        await lock.acquire()
+        try:
+            cluster.start(settings.rounds)
+        except BaseException:
+            lock.release()
+            raise
+        # Also runs if the task was cancelled before its first instruction.
+        cluster.task.add_done_callback(lambda _: lock.release())
+        return snapshot()
 
     @admin.post("/api/stop")
     async def stop():
-        return cluster.stop()
+        cluster.stop()
+        if cluster.task:
+            with suppress(asyncio.CancelledError):
+                await cluster.task
+        return snapshot()
 
     @admin.post("/api/predict")
     async def predict(query: Predict):
@@ -368,6 +401,18 @@ def create_app(engine, train: list[dict], token: str, runs: Path, *, timeout=60,
         return FileResponse(cluster.runs / cluster.available_run / "adapter.safetensors",
                             media_type="application/octet-stream", filename="adapter.safetensors")
 
+    product = optional_api("product")
+    if product:
+        product.install(admin, runs=Path(runs))
+        capabilities["product"] = True
+    pipeline = optional_api("pipeline")
+    if pipeline:
+        app = pipeline.install(admin, runs=Path(runs), token=token)
+        if not callable(app):
+            raise TypeError("El motor por capas debe devolver una aplicación ASGI.")
+        admin.state.pipeline_vpn = app
+        capabilities["pipeline"] = True
+
     admin.mount("/worker", workers)
     admin.mount("/", StaticFiles(directory=ROOT / "web", html=True))
     return admin
@@ -379,7 +424,9 @@ def valid_size(request, limit):
 
 
 def worker_app(app):
-    """The VPN port exposes the two worker endpoints, with no admin UI or API."""
+    """Only expose the worker protocols on the VPN interface."""
     vpn = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
     vpn.mount("/worker", app.state.workers)
+    if app.state.pipeline_vpn is not None:
+        vpn.mount("/pipeline", app.state.pipeline_vpn)
     return vpn
