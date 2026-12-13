@@ -10,13 +10,7 @@ import json
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-import mlx.core as mx
-import mlx.nn as nn
-import mlx.optimizers as optim
 import numpy as np
-from mlx.utils import tree_flatten
-from mlx_lm import load
-from mlx_lm.tuner.lora import LoRALinear
 from safetensors import safe_open
 from safetensors.numpy import save_file
 
@@ -24,6 +18,9 @@ from .weights import MODEL, REVISION, ROOT, WEIGHTS
 
 LABELS = ("envios", "pagos", "devoluciones", "cuenta")
 RANK, LAYERS, SCALE, BATCH = 8, 8, 12.0, 8
+LORA_SEED = 2026
+PROJECTIONS = ("q_proj", "v_proj")
+LEARNING_RATE, DECAY = 0.00045, 0.4
 INSTRUCTION = ("Clasifica el mensaje. A: envío o entrega. B: pago o factura. "
                "C: devolución o cambio. D: acceso o cuenta. Responde solo A, B, C o D.")
 SCHEMA = f"qwen-nexo-v1-{REVISION}-{RANK}-{LAYERS}-{SCALE}"
@@ -35,11 +32,15 @@ def read_rows(split):
 
 
 def loss_fn(net, hidden, last, targets, head):
+    import mlx.nn as nn
+
     logits = finish(net, hidden, last, head)
     return nn.losses.cross_entropy(logits, targets, reduction="mean")
 
 
 def finish(net, hidden, last, head):
+    import mlx.core as mx
+
     for layer in net.layers[-LAYERS:]:
         hidden = layer(hidden, mask="causal")
     # Causal attention makes right padding invisible at each final real token.
@@ -49,16 +50,22 @@ def finish(net, hidden, last, head):
 
 class Model:
     def __init__(self):
+        # The coordinator can validate a task and its recipe without loading MLX.
+        import mlx.core as mx
+        from mlx.utils import tree_flatten
+        from mlx_lm import load
+        from mlx_lm.tuner.lora import LoRALinear
+
         if not (WEIGHTS / "model.safetensors").is_file():
             raise FileNotFoundError("Faltan los pesos. Ejecutá python -m nexo.weights.")
         mx.set_cache_limit(64 * 1024 * 1024)
         self.net, self.tokenizer = load(str(WEIGHTS))
         self.net.freeze()
-        rng = np.random.default_rng(2026)
+        rng = np.random.default_rng(LORA_SEED)
         self.layers = {}
         for i in range(len(self.net.layers) - LAYERS, len(self.net.layers)):
             attention = self.net.layers[i].self_attn
-            for name in ("q_proj", "v_proj"):
+            for name in PROJECTIONS:
                 layer = LoRALinear.from_base(getattr(attention, name), r=RANK, scale=SCALE)
                 width = layer.lora_a.shape[0]
                 layer.lora_a = mx.array(rng.uniform(-1, 1, (width, RANK)) / width**0.5,
@@ -104,6 +111,8 @@ class Model:
             return flat.astype(np.float32)
 
     def set_weights(self, flat):
+        import mlx.core as mx
+
         for name, array in self._arrays(flat):
             self.layers[name].lora_b = mx.array(array)
 
@@ -115,6 +124,8 @@ class Model:
         return self.tokenizer.encode(prompt, add_special_tokens=False)
 
     def _prefix(self, seqs):
+        import mlx.core as mx
+
         width = max(map(len, seqs))
         inputs = mx.array([s + [0] * (width - len(s)) for s in seqs])
         hidden = self.net.model.embed_tokens(inputs)
@@ -124,6 +135,8 @@ class Model:
         return hidden, mx.array([len(s) - 1 for s in seqs])
 
     def batches(self, rows):
+        import mlx.core as mx
+
         # The prefix is independent of the trainable parameters. Keep just one
         # shard in RAM. The coordinator has a separate cache for validation.
         key = tuple((r["text"], r["label"]) for r in rows)
@@ -138,6 +151,10 @@ class Model:
         return self.cached[1]
 
     def train(self, flat, rows, round_no):
+        import mlx.core as mx
+        import mlx.nn as nn
+        import mlx.optimizers as optim
+
         self.set_weights(flat)
         self.net.train()
         # Interleave categories so the first local steps cannot be dominated
@@ -146,7 +163,7 @@ class Model:
         balanced = [group[i] for i in range(max(map(len, groups)))
                     for group in groups if i < len(group)]
         batches = self.batches(balanced)
-        optimizer = optim.Adam(learning_rate=0.00045 / round_no**0.4)
+        optimizer = optim.Adam(learning_rate=LEARNING_RATE / round_no**DECAY)
         step = nn.value_and_grad(self.net, loss_fn)
         total_loss = 0
         for i in np.random.default_rng(round_no).permutation(len(batches)):
@@ -159,6 +176,9 @@ class Model:
         return np.array(result, dtype=np.float32), total_loss / len(rows)
 
     def evaluate(self, flat, rows):
+        import mlx.core as mx
+        import mlx.nn as nn
+
         self.set_weights(flat)
         self.net.eval()
         total_loss, scores = 0, []
@@ -175,6 +195,8 @@ class Model:
                 "total": len(scores), "correct": count, "scores": scores}
 
     def predict(self, flat, text):
+        import mlx.core as mx
+
         self.set_weights(flat)
         self.net.eval()
         tokens = self.encode(text)
@@ -195,8 +217,26 @@ class Engine:
         self.save = self.model.save
 
     async def evaluate(self, flat):
-        return await asyncio.get_running_loop().run_in_executor(
-            self.pool, self.model.evaluate, flat, self.rows)
+        return await self.evaluate_rows(flat, self.rows)
+
+    async def evaluate_rows(self, flat, rows):
+        """Use only this task's holdout. Bound the cached prefix on large sets."""
+        if not rows:
+            raise ValueError("La evaluación necesita al menos un ejemplo.")
+        loop = asyncio.get_running_loop()
+        window = 8 * BATCH
+        scores = []
+        loss, correct = 0.0, 0
+        for start in range(0, len(rows), window):
+            part = await loop.run_in_executor(
+                self.pool, self.model.evaluate, flat, rows[start:start + window])
+            if len(rows) <= window:
+                return part
+            loss += part["loss"] * part["total"]
+            correct += part["correct"]
+            scores.extend(part["scores"])
+        return {"loss": loss / len(rows), "accuracy": correct / len(rows),
+                "total": len(rows), "correct": correct, "scores": scores}
 
     async def predict(self, flat, text):
         return await asyncio.get_running_loop().run_in_executor(
