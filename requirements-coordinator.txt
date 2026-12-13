@@ -1,0 +1,4 @@
+# Extra wheels for authenticated checkpoint transfer, separate from the signed v1 runtime.
+cryptography==51.0.1
+cffi==2.1.1
+pycparser==3.12

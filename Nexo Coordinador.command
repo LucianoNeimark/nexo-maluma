@@ -2,7 +2,7 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
-export NEXO_RUNS="runs/vpn" HF_HUB_DISABLE_TELEMETRY=1 DO_NOT_TRACK=1
+export NEXO_RUNS="${NEXO_RUNS:-runs/vpn}" HF_HUB_DISABLE_TELEMETRY=1 DO_NOT_TRACK=1
 unset NEXO_TOKEN
 
 if curl --noproxy '*' -fsS --max-time 2 http://127.0.0.1:8775/api/state 2>/dev/null | grep -q '"mode":"vpn"'; then
@@ -40,6 +40,9 @@ fi
 echo "El panel se abrirá en esta Mac. Compartí solo la IP y la clave de sesión con el equipo."
 echo "Mantené esta terminal abierta. Ctrl+C cierra el coordinador."
 args=(--nodes 1 --port 8775 --vpn-ip "$address" --vpn-port 8766 --open)
+if [[ -x .venv/bin/python || -n "${NEXO_REPLICA_DIR:-}" || -d nexo/pipeline || -d nexo/product ]]; then
+    exec ./nexo.sh server "${args[@]}"
+fi
 if [[ -x .build/runtime/bin/python3.12 ]] && .build/runtime/bin/python3.12 -B -c 'from nexo.weights import ready; raise SystemExit(not ready())'; then
     export HF_HUB_OFFLINE=1
     exec .build/runtime/bin/python3.12 -B -m nexo "${args[@]}"

@@ -13,6 +13,7 @@ from contextlib import nullcontext
 
 import uvicorn
 
+from .checkpoints import leadership
 from .coordinator import create_app, worker_app
 from .model import Engine, LocalModel, read_rows
 from .weights import ROOT
@@ -40,7 +41,17 @@ async def serve(args):
         raise SystemExit("Usá un token aleatorio de al menos 24 caracteres ASCII sin espacios.")
 
     engine = Engine(read_rows("eval"))
-    panel = create_app(engine, read_rows("train"), token, Path(os.environ.get("NEXO_RUNS", ROOT / "runs")), vpn_url=vpn_url)
+    runs = Path(os.environ.get("NEXO_RUNS", ROOT / "runs"))
+    try:
+        with leadership(runs, engine) as leader:
+            panel = create_app(engine, read_rows("train"), token, runs, vpn_url=vpn_url,
+                               leader=leader, lease_seconds=args.lease_seconds)
+            await listen(args, panel, engine, token, generated, vpn_url, local_url)
+    finally:
+        engine.pool.shutdown()
+
+
+async def listen(args, panel, engine, token, generated, vpn_url, local_url):
     listeners = [server(panel, "127.0.0.1", args.port)]
     if vpn_url:
         listeners.append(server(worker_app(panel), args.vpn_ip, args.vpn_port))
@@ -88,7 +99,6 @@ async def serve(args):
         await asyncio.gather(*(p.wait() for p in processes))
         await asyncio.gather(*tasks)
         await asyncio.gather(*local_tasks)
-        engine.pool.shutdown()
 
 
 def main():
@@ -100,7 +110,11 @@ def main():
     parser.add_argument("--open", action="store_true", help="Abrir el panel en el navegador")
     parser.add_argument("--vpn-ip", help="IP privada asignada a esta Mac por la VPN")
     parser.add_argument("--vpn-port", type=int, default=8766)
+    parser.add_argument("--lease-seconds", type=float, default=15,
+                        help="Tiempo sin señales antes de reasignar un lote (predeterminado 15 s)")
     args = parser.parse_args()
+    if not 0 < args.lease_seconds < 60:
+        parser.error("La reserva debe durar entre 0 y 60 segundos, sin incluirlos.")
     if not all(1 <= p <= 65535 for p in [args.port, args.vpn_port]):
         parser.error("Puerto inválido.")
     if args.vpn_ip:
