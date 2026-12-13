@@ -226,7 +226,8 @@ class Pipeline:
         losses = await together(self._backward(j, data[0].shape) for j, data in enumerate(micros))
         updates = await together(self.call(i, "update", {}, count=len(micros), trace=trace)
                                  for i in range(self.size))
-        require(all(info["version"] == self.step + 1 for info, _ in updates))
+        require(all(type(info.get("version")) is int and info["version"] == self.step + 1
+                    for info, _ in updates))
         self.step += 1
         self.tokens += sum(int((last + 1).sum()) for _, last, _ in micros)
         result = {"logits": np.vstack(logits), "loss": np.array(losses, np.float32)}

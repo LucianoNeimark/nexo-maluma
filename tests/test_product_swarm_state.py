@@ -35,6 +35,20 @@ def saved(monkeypatch):
     return checkpoint.decode(body, checkpoint.sha(body))
 
 
+@pytest.mark.parametrize("cuts", [[0, 6, 12, 18, 24], [0, 1, 3, 6, 9, 12, 15, 19, 23, 24]])
+def test_dynamic_migration_and_wire_identity(saved, cuts):
+    from nexo.pipeline.transport import identity
+
+    moved = swarm.repartition(saved, cuts)
+    assert swarm.state_digest(moved) == swarm.state_digest(saved)
+    assert swarm.repartition(moved, saved.plan["cuts"]).key == saved.key
+    meta = dict(run="b"*32, attempt="c"*32, op="init", step=23, stage=len(cuts)-2)
+    assert identity(meta) == meta
+    for bad in [9, -1, True, 1.5]:
+        with pytest.raises(ValueError):
+            identity(dict(meta, stage=bad))
+
+
 def test_reshard_two_three_two_exactly(saved, monkeypatch):
     def forbidden(*args):
         pytest.fail("Repartition must not save or publish any checkpoints")
@@ -58,7 +72,7 @@ def test_reshard_two_three_two_exactly(saved, monkeypatch):
     assert swarm.state_digest(swarm.repartition(moved, [0, 24])) == swarm.state_digest(saved)
 
 
-@pytest.mark.parametrize("cuts", [[], [0, 24, 24], [1, 24], [0, True, 24], [0, 6, 12, 18, 24],
+@pytest.mark.parametrize("cuts", [[], [0, 24, 24], [1, 24], [0, True, 24], list(range(10)) + [24],
                                   [0, 14, 31, 48], [0, 18, 6, 24], (0, 24)])
 def test_unsupported_cuts(saved, cuts):
     with pytest.raises(ValueError):

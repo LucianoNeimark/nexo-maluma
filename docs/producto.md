@@ -4,15 +4,15 @@ Nexo fine-tunes a LoRA adapter for 4-bit Qwen2.5-0.5B-Instruct using MLX. The de
 
 ## Train with a changing group of Macs
 
-Nexo Swarm splits the 24 transformer layers across a coordinator and one or two workers per step. Each Mac needs Apple Silicon, macOS 14 or later, and MLX. Use trusted participants, since workers receive training inputs or intermediate tensors and can hold a checkpoint replica. The built-in task uses synthetic messages.
+Nexo Swarm splits Qwen2.5-0.5B’s 24 transformer layers into contiguous ranges for a coordinator and one to eight workers. Each machine holds the full model file on disk and computes its assigned layers. The 14B workflow has separate constraints. Each Mac needs Apple Silicon, macOS 14 or later, and MLX. Use trusted participants, since workers receive training inputs or intermediate tensors and can hold a checkpoint replica. The built-in task uses synthetic messages.
 
 **Try a failure on one Mac.** From the repository root, run the following command. The first launch can download dependencies and weights.
 
 ```sh
-./examples/product/Nexo-Swarm.command demo
+./examples/product/Nexo-Swarm.command demo --workers 3
 ```
 
-The four-step demo interrupts a worker after a forward pass in step 2, recovers from the last verified checkpoint and brings in a replacement worker. Check the comparison with the single-stage reference. This exercises local processes on one Mac. Cross-device parity and speed need a separate measurement.
+This local check forces all three workers into the initial group. It interrupts one worker after a forward pass in step 2, recovers on three processes from the last verified checkpoint and brings in a replacement for steps 3 and 4. Check the comparison with the single-stage reference. This exercises local processes on one Mac. Cross-device parity and speed need a separate measurement.
 
 **Run with teammates.** Use the same checkout on every Mac or run `./examples/product/Preparar-Swarm.command` once. Share `dist/Nexo-Swarm/Nexo-Swarm.zip` and its SHA-256 privately. Verify the ZIP before extracting it. The kit includes the runtime, model and launchers for each role.
 
@@ -27,7 +27,33 @@ The four-step demo interrupts a worker after a forward pass in step 2, recovers 
 ./examples/product/Nexo-Swarm.command join
 ```
 
-In the extracted kit, use `./Coordinar.command` with the same host flags and `./Aportar.command` on volunteers. Optionally set `--max-layers` per Mac. The selected group must fit all 24 layers. Two measured workers are required to start this example. The coordinator reassesses placement every two steps and when membership changes. It can continue with one worker if capacity permits. Cuts depend on measurements and participation history.
+In the extracted kit, use `./Coordinar.command` with the same host flags and `./Aportar.command` on volunteers. Optionally set `--max-layers` per Mac. The selected group must fit all 24 layers. Two measured workers are required to start this example. The coordinator reassesses placement every two steps and when membership changes. It can continue with one worker if capacity permits. The initial participation threshold and the number of active stages are independent.
+
+**Choose a placement.** The default `--policy dynamic` measures compute time per layer and probes both directions on each authenticated worker–coordinator link. After 30 seconds, a planning barrier refreshes stale measurements. The scheduler estimates how long the next batches will take, including activations, gradients, snapshots and the replica acknowledgement. It compares a pipelined schedule with one that groups four microbatches per call. A valid current placement stays loaded unless the estimated gain exceeds 5%. A disconnect invalidates the loaded attempt, and the next placement restores the verified LoRA and Adam tensors by layer. Losing the coordinator still stops the session.
+
+- Use `--min-stages 4 --max-stages 4` to require exactly four active Macs including the coordinator. Losing a worker then requires a replacement. Leave the defaults for automatic resizing. `--max-layers` limits the local contribution.
+- The fastest estimated group trains. Other feasible groups appear as reserves, all sharing the same coordinator. The scheduler uses measured links to the coordinator. There is no country lookup or concurrent gradient averaging across regions. The time estimate excludes model loading, reconfiguration, disk I/O and validation.
+- Use `--policy rotate` to prioritize participation over speed with at most two active workers per step. Use the same kit on every node. The host limits older guests to three-stage plans.
+- Inspect `report.json` for measured `links`, proposed `clusters`, active ranges, confirmed contributions, `loads`, `reuses`, `step_ms` and `wire_bytes`. The measured step includes checkpointing and, on the final corpus step, evaluation. Wire counts cover application frames during that step, including concurrent polls.
+
+**Measure the cost of distance on one Mac.** This command runs the same training examples with 2 and 4 stages. It adds delay on loopback HTTP requests and responses, checks every result against the single-stage model and prints one JSON record per condition. It does not emulate bandwidth limits, loss, independent GPUs or network contention.
+
+```sh
+.venv/bin/python -B -m examples.product.swarm_bench --workers 1 3 --rtt-ms 0 37 176 270 --steps 2 --quantum 1
+```
+
+**Local measurements.** In [this run](swarm-latency.json), every two-step test produced the exact reference losses and optimizer state. The times below average the two measured steps with one Apple Silicon GPU shared by the processes. They exclude loading and calibration. They are a latency sensitivity check, never a speedup forecast for other computers.
+
+| Added round-trip delay | 2 stages | 4 stages |
+| --- | ---: | ---: |
+| 0 ms | 0.59 s | 1.10 s |
+| 37 ms | 0.87 s | 1.59 s |
+| 176 ms | 1.59 s | 3.23 s |
+| 270 ms | 2.58 s | 4.48 s |
+
+In a separate one-step run, `--workers 8 --rtt-ms 0 --steps 1` completed on nine stages with the exact reference state. This verifies that the maximum stage count works in local processes. The failure check above exercises resizing separately.
+
+**Try two countries.** Ask an authorized Apple Silicon owner to join using the private steps above. Compare the same revision, seed and steps. Check the measured RTT, checkpoint timings and final state digest. A VPN exit location alone proves nothing about the location of the compute. The portable kit requires macOS. A generic Linux VM cannot run it.
 
 **Verify the result.** The coordinator schedules training, routes tensors and confirms checkpoints. Peer-to-peer transfer applies to the finished adapter. Workers can exchange 64 KiB pieces directly, and the coordinator supplies missing pieces. Each piece and the assembled file are SHA-256 verified. In the coordinator’s run directory, compare `shasum -a 256 adapter.safetensors` with `adapter_sha256` in `report.json`. This Nexo adapter contains the trained LoRA B matrices. Keep the checkpoint to retain Adam state.
 

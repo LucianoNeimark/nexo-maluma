@@ -13,7 +13,7 @@ from nexo.pipeline.transport import identity
 _SIZE = 512 * 1024
 _PAYLOAD = np.frombuffer(bytes(_SIZE), dtype=np.uint8)
 _FIELDS = {"name", "first_capacity", "capacity", "forward_ms", "backward_ms",
-           "coordinator", "peak_mib", "ram_mib", "protocol"}
+           "coordinator", "peak_mib", "ram_mib", "protocol", "stage_limit"}
 
 
 def _worker(name):

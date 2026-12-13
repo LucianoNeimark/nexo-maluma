@@ -27,7 +27,8 @@ class LabHub(Hub):
     async def call(self, node, meta, arrays, timeout=60):
         result = await super().call(node, meta, arrays, timeout=timeout)
         op = meta["op"]
-        if op in {"bundle_head", "bundle_tail", "bundle_grad", "backward",
+        if op in {"bundle_head", "bundle_tail", "bundle_grad", "bundle_forward",
+                  "bundle_backward", "backward",
                   "update", "snapshot", "replica"} or (op == "forward" and meta["train"]):
             counts = self.training_calls.setdefault(meta["run"], {}).setdefault(node, {})
             counts[op] = counts.get(op, 0) + 1
@@ -63,6 +64,7 @@ class Participant:
 
     def __init__(self, info, replicas):
         self.limit = info["capacity"]
+        self.first_limit = info.get("first_capacity", self.limit)
         self.stage = Handler(replicas)
         self.handler = ProbeHandler(self.stage, dict(info, protocol="nexo-wan-v2"))
         self.finished = False
@@ -76,13 +78,14 @@ class Participant:
                 raise ValueError("Invalid finish")
             self.finished = True
             return {"finished": True}, {}
-        if op in ("bundle_head", "bundle_tail", "bundle_grad"):
+        if op in ("bundle_head", "bundle_tail", "bundle_grad", "bundle_forward", "bundle_backward"):
             return execute_bundle(self.stage, meta, arrays)
         if op == "init":
             cuts, index = meta["cuts"], meta["stage"]
             if (not isinstance(cuts, list) or not cuts or cuts[-1] != 24 or profile(cuts) != MVP
-                    or not 0 <= index < len(cuts) - 1 or index == (len(cuts) - 1) // 2
-                    or cuts[index + 1] - cuts[index] > self.limit):
+                    or type(index) is not int or not 0 <= index < len(cuts) - 1
+                    or index == (len(cuts) - 1) // 2
+                    or cuts[index + 1] - cuts[index] > (self.limit if index else self.first_limit)):
                 raise ValueError("Assignment is outside the local budget")
         return self.handler.execute(meta, arrays)
 

@@ -17,6 +17,8 @@ import numpy as np
 from fastapi import FastAPI, HTTPException, Request, Response
 from starlette.requests import ClientDisconnect
 
+from .profile import MAX_STAGES
+
 MAX_FRAME = 32 * 1024**2
 MAX_HEADER = 1024**2
 MIME = "application/octet-stream"
@@ -215,7 +217,7 @@ def _hex(value):
 def identity(meta: dict) -> dict:
     """The attempt spans a run. Each microbatch RPC also has a single-use ID."""
     _require(isinstance(meta, dict) and _hex(meta.get("run")) and _hex(meta.get("attempt")))
-    _require(type(meta.get("stage")) is int and 0 <= meta["stage"] <= 2)
+    _require(type(meta.get("stage")) is int and 0 <= meta["stage"] < MAX_STAGES)
     _require(type(meta.get("step")) is int and 0 <= meta["step"] < 2**31)
     _require(isinstance(meta.get("op"), str) and NAME.fullmatch(meta["op"]))
     return {key: meta[key] for key in ("run", "attempt", "step", "stage", "op")}

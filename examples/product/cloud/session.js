@@ -7,8 +7,29 @@ const number = (value, max=0) => value.toLocaleString("es-AR", {maximumFractionD
 const count = value => Number.isSafeInteger(value) && value >= 0
 const optionalCount = value => value == null || count(value)
 const finite = value => typeof value === "number" && Number.isFinite(value)
+const measured = value => value == null || (finite(value) && value >= 0)
+const modes = {standard:"Envío por microlote", bundled:"Microlotes agrupados"}
 let session, controller, timer, observing = false
 let palette = new Map()
+
+function validGroups(groups, nodes) {
+  const used = new Set()
+  return Array.isArray(groups) && groups.length <= 8 && groups.every((group,index)=>{
+    if(!group || !Array.isArray(group.stages) || !Array.isArray(group.cuts)) return false
+    const {stages,cuts,transport,estimate_ms} = group
+    const center = Math.floor(stages.length/2)
+    if(stages.length < 2 || stages.length > 9 || stages[center] !== "B" ||
+        cuts.length !== stages.length+1 || cuts[0] !== 0 || cuts.at(-1) !== 24 ||
+        (transport != null && !Object.hasOwn(modes,transport)) || !measured(estimate_ms)) return false
+    return stages.every((name,i)=>{
+      const node = nodes.find(n=>n.name===name)
+      if(!node || !count(cuts[i]) || cuts[i] >= cuts[i+1] || (name==="B") !== (i===center)) return false
+      if(name!=="B" && used.has(name)) return false
+      used.add(name)
+      return index !== 0 || (node.start===cuts[i] && node.end===cuts[i+1])
+    })
+  })
+}
 
 function valid(data) {
   if(!data || typeof data.id !== "string" || !/^[a-f0-9]{16}$/i.test(data.id) ||
@@ -24,7 +45,7 @@ function valid(data) {
     names.add(node.name)
     return (node.start === null && node.end === null) ||
       (count(node.start) && count(node.end) && node.start < node.end && node.end <= 24)
-  })
+  }) && validGroups(data.clusters ?? [],data.nodes)
 }
 
 function element(tag, text) {
@@ -44,9 +65,46 @@ function message(text="") {
   if(byId("message").textContent !== text) byId("message").textContent = text
 }
 
+const layerRange = (start,end) => end===start+1 ? "Capa "+(start+1) : "Capas "+(start+1)+"–"+end
+const macName = name => name==="B" ? "B · Coordinadora" : name
+function description(group) {
+  const ms = group.estimate_ms
+  const estimate = ms == null ? null : (ms<1000 ? number(ms,1)+" ms" : number(ms/1000,2)+" s")+" estimados por paso"
+  return [group.stages.length+" Macs",modes[group.transport],estimate].filter(Boolean).join(" · ")
+}
+
+function drawGroups(groups) {
+  const [main,...reserves] = groups
+  byId("plan").hidden = !main
+  byId("plan").textContent = main ? "Grupo principal · "+description(main) : ""
+  byId("standby").hidden = !reserves.length
+  if(!reserves.length) byId("standby").open = false
+  byId("reserves").textContent = reserves.length===1 ? "Un grupo de reserva" : reserves.length+" grupos de reserva"
+  const waiting = new Set()
+  byId("groups").replaceChildren(...reserves.map((group,index)=>{
+    const section = element("section")
+    section.className = "reserve"
+    const list = element("ul")
+    group.stages.forEach((name,i)=>{
+      if(name!=="B") waiting.add(name)
+      const row = element("li",macName(name))
+      const layers = element("span",layerRange(group.cuts[i],group.cuts[i+1]))
+      layers.className = "mono"
+      row.append(layers)
+      list.append(row)
+    })
+    section.append(element("h3","Reserva "+(index+1)),element("p",description(group)),list)
+    return section
+  }))
+  return waiting
+}
+
 function draw(data) {
   const changed = session && session !== data.id
-  if(session !== data.id) palette = new Map([["B",colors[0]]])
+  if(session !== data.id) {
+    palette = new Map([["B",colors[0]]])
+    byId("standby").open = false
+  }
   session = data.id
   document.body.classList.add("connected")
   byId("intro").hidden = true
@@ -72,7 +130,13 @@ function draw(data) {
   byId("progress").value = data.steps
   const nodes = data.nodes
   const active = nodes.filter(node=>node.active).length
-  byId("count").textContent = number(active)+(active === 1 ? " activo" : " activos")+" de "+number(nodes.length)
+  byId("count").textContent = number(active)+" de "+number(nodes.length)+" en línea"
+  const waiting = drawGroups(data.clusters ?? [])
+  // Release colors on reconfiguration, so a new worker cannot share the
+  // color of an existing stage after several handoffs.
+  for(const name of palette.keys()) {
+    if(name!=="B" && !nodes.some(n=>n.name===name && n.start!=null)) palette.delete(name)
+  }
   const blocks = Array.from({length:24},()=>element("i"))
   const assigned = nodes.some(node=>node.start != null)
   byId("empty").hidden = assigned
@@ -85,14 +149,18 @@ function draw(data) {
     name.append(mark, document.createTextNode(node.name === "B" ? "B · Coordinadora" : node.name))
     let range = "Sin asignar"
     if(node.start != null) {
-      if(!palette.has(node.name)) palette.set(node.name,colors[1+(palette.size-1)%(colors.length-1)])
+      if(!palette.has(node.name)) palette.set(node.name,colors.find(c=>![...palette.values()].includes(c)))
       mark.style.backgroundColor = palette.get(node.name)
       for(let i=node.start;i<node.end;i++) blocks[i].style.backgroundColor = palette.get(node.name)
-      range = node.end === node.start+1 ? "Capa "+(node.start+1) : "Capas "+(node.start+1)+"–"+node.end
+      range = layerRange(node.start,node.end)
     }
     const latency = node.rtt_ms == null ? (node.name==="B" ? "Local" : "RTT —") : "RTT "+number(node.rtt_ms,2)+" ms"
     const contribution = number(node.contributions)+(node.contributions===1 ? " aporte" : " aportes")
-    row.append(name, element("b",node.active ? "Activo" : "Inactivo"),
+    const reserved = waiting.has(node.name)
+    const role = element("b",!node.active ? "Sin conexión" : reserved ? "En reserva" :
+      node.start != null ? "Principal" : "Disponible")
+    if(reserved && node.active) role.dataset.ready = ""
+    row.append(name,role,
       element("span",range),element("span",latency),element("span",contribution))
     return row
   })

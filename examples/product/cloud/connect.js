@@ -67,7 +67,7 @@ gate.innerHTML = `
     <div class="pair-copy">
       <div id="pair-menu">
         <h1>Entrená IA <span>en equipo.</span></h1>
-        <p class="pair-idea">Cada computadora entrena una parte del modelo. <br>Si un nodo se va, Nexo reasigna sus capas.</p>
+        <p class="pair-idea">Nexo mide la conexión de cada Mac y reparte las capas del modelo entre los equipos disponibles.</p>
         <div class="swarm-actions">
           <a href="/unirse/">Sumarme al equipo <svg aria-hidden="true" width="18" height="18" viewBox="0 0 20 20"><path d="M3 10h14m-6-6 6 6-6 6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
           <a href="/coordinar/">Crear sesión</a>

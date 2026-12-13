@@ -62,3 +62,26 @@ def test_one_host_unchanged_and_flag_is_strict():
     assert plans(nodes, []) == plans(nodes, [], bundled=True)
     with pytest.raises(ValueError):
         plans(nodes, [], bundled="false")
+
+
+@pytest.mark.parametrize("head,tail,expected", [
+    (False, False, 900), (False, True, 900), (True, False, 700), (True, True, 600),
+])
+def test_individual_fast_handoff_flags(head, tail, expected):
+    nodes, links = _fixed(3, 100, compute=1e-12)
+    selected = [replace(links[0], fast=head), replace(links[1], fast=tail)]
+    plan, = plans(nodes, selected, steps=1, bundled=True)
+    assert plan.ms == pytest.approx(expected)
+    assert plan.boundary_bytes == 590*896*4*4
+
+
+def test_standard_fast_link_keeps_full_dispatch_rtt_and_uses_offset():
+    nodes, links = _fixed(2, 100, compute=1e-12)
+    fast = [replace(links[0], fast=True)]
+    plan, = plans(nodes, fast, steps=1, offset=2)
+    assert plan.ms == pytest.approx(1100)  # 8 training + update + snapshot + replica
+    assert plan.boundary_bytes == 616*896*4*2
+    with pytest.raises(ValueError):
+        plans(nodes, fast, steps=1, offset=20)
+    with pytest.raises(ValueError):
+        replace(links[0], fast=1)

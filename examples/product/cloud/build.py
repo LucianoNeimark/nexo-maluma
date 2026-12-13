@@ -112,9 +112,9 @@ def build(destination):
     template = asset(cloud, "guide.html").decode()
     for route, role, title, heading, idea in (
         ("unirse", "guest", "Aportar mi Mac", "Sumá tu Mac.",
-         "Tu Mac aporta cómputo al modelo del equipo. Nexo mide la conexión y decide qué capas procesás."),
+         "Nexo mide tu conexión y la velocidad de tu Mac. Te asigna capas o te deja en reserva."),
         ("coordinar", "host", "Coordinar una sesión", "Coordiná el entrenamiento.",
-         "Tu Mac mide la red, reparte las capas y guarda el progreso del equipo."),
+         "Tu Mac reparte las capas entre 2 y 9 equipos según la conexión y la capacidad de cada uno."),
     ):
         data = template
         slots = {

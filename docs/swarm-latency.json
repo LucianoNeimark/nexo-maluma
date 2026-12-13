@@ -1,0 +1,275 @@
+{
+  "model": "Qwen2.5-0.5B-Instruct-4bit",
+  "environment": "Single Apple Silicon Mac, local processes sharing one GPU. Added HTTP delay on loopback. No bandwidth shaping.",
+  "quantum": 1,
+  "latency": [
+    {
+      "workers": 0,
+      "losses": [
+        1.3150526285171509,
+        2.143939733505249
+      ],
+      "state_sha256": "3b659deff84cd8da6a286216c7168582322ca0c95d1558ee754c872fce07605b",
+      "task_sha256": "af967d165acbce488fe97155847d1a75f0da2a8080370440c53cb62b2efc7e47",
+      "seed": 2026
+    },
+    {
+      "workers": 1,
+      "added_rtt_ms": 0,
+      "step_ms": [
+        606.58,
+        564.83
+      ],
+      "steps": 2,
+      "cuts": [
+        0,
+        12,
+        24
+      ],
+      "transport": "standard",
+      "reuses": 1,
+      "state_sha256": "3b659deff84cd8da6a286216c7168582322ca0c95d1558ee754c872fce07605b",
+      "losses": [
+        1.3150526285171509,
+        2.143939733505249
+      ],
+      "state_exact": true,
+      "losses_exact": true,
+      "elapsed_s": 3.8252,
+      "median_rtt_ms": 0.752,
+      "fast": true
+    },
+    {
+      "workers": 1,
+      "added_rtt_ms": 37,
+      "step_ms": [
+        892.87,
+        852.68
+      ],
+      "steps": 2,
+      "cuts": [
+        0,
+        7,
+        24
+      ],
+      "transport": "standard",
+      "reuses": 1,
+      "state_sha256": "3b659deff84cd8da6a286216c7168582322ca0c95d1558ee754c872fce07605b",
+      "losses": [
+        1.3150526285171509,
+        2.143939733505249
+      ],
+      "state_exact": true,
+      "losses_exact": true,
+      "elapsed_s": 4.4428,
+      "median_rtt_ms": 40.236,
+      "fast": true
+    },
+    {
+      "workers": 1,
+      "added_rtt_ms": 176,
+      "step_ms": [
+        1598.43,
+        1579.96
+      ],
+      "steps": 2,
+      "cuts": [
+        0,
+        1,
+        24
+      ],
+      "transport": "bundled",
+      "reuses": 1,
+      "state_sha256": "3b659deff84cd8da6a286216c7168582322ca0c95d1558ee754c872fce07605b",
+      "losses": [
+        1.3150526285171509,
+        2.143939733505249
+      ],
+      "state_exact": true,
+      "losses_exact": true,
+      "elapsed_s": 5.9982,
+      "median_rtt_ms": 180.638,
+      "fast": true
+    },
+    {
+      "workers": 1,
+      "added_rtt_ms": 270,
+      "step_ms": [
+        2574.45,
+        2577.11
+      ],
+      "steps": 2,
+      "cuts": [
+        0,
+        1,
+        24
+      ],
+      "transport": "bundled",
+      "reuses": 1,
+      "state_sha256": "3b659deff84cd8da6a286216c7168582322ca0c95d1558ee754c872fce07605b",
+      "losses": [
+        1.3150526285171509,
+        2.143939733505249
+      ],
+      "state_exact": true,
+      "losses_exact": true,
+      "elapsed_s": 8.3003,
+      "median_rtt_ms": 273.109,
+      "fast": true
+    },
+    {
+      "workers": 3,
+      "added_rtt_ms": 0,
+      "step_ms": [
+        1358.16,
+        847.51
+      ],
+      "steps": 2,
+      "cuts": [
+        0,
+        6,
+        12,
+        18,
+        24
+      ],
+      "transport": "standard",
+      "reuses": 1,
+      "state_sha256": "3b659deff84cd8da6a286216c7168582322ca0c95d1558ee754c872fce07605b",
+      "losses": [
+        1.3150526285171509,
+        2.143939733505249
+      ],
+      "state_exact": true,
+      "losses_exact": true,
+      "elapsed_s": 5.0664,
+      "median_rtt_ms": 0.915,
+      "fast": true
+    },
+    {
+      "workers": 3,
+      "added_rtt_ms": 37,
+      "step_ms": [
+        1698.41,
+        1481.87
+      ],
+      "steps": 2,
+      "cuts": [
+        0,
+        1,
+        2,
+        22,
+        24
+      ],
+      "transport": "standard",
+      "reuses": 1,
+      "state_sha256": "3b659deff84cd8da6a286216c7168582322ca0c95d1558ee754c872fce07605b",
+      "losses": [
+        1.3150526285171509,
+        2.143939733505249
+      ],
+      "state_exact": true,
+      "losses_exact": true,
+      "elapsed_s": 6.0789,
+      "median_rtt_ms": 40.164,
+      "fast": true
+    },
+    {
+      "workers": 3,
+      "added_rtt_ms": 176,
+      "step_ms": [
+        3249.59,
+        3208.54
+      ],
+      "steps": 2,
+      "cuts": [
+        0,
+        1,
+        2,
+        23,
+        24
+      ],
+      "transport": "standard",
+      "reuses": 1,
+      "state_sha256": "3b659deff84cd8da6a286216c7168582322ca0c95d1558ee754c872fce07605b",
+      "losses": [
+        1.3150526285171509,
+        2.143939733505249
+      ],
+      "state_exact": true,
+      "losses_exact": true,
+      "elapsed_s": 9.4793,
+      "median_rtt_ms": 179.36,
+      "fast": true
+    },
+    {
+      "workers": 3,
+      "added_rtt_ms": 270,
+      "step_ms": [
+        4512.23,
+        4439.45
+      ],
+      "steps": 2,
+      "cuts": [
+        0,
+        1,
+        2,
+        23,
+        24
+      ],
+      "transport": "standard",
+      "reuses": 1,
+      "state_sha256": "3b659deff84cd8da6a286216c7168582322ca0c95d1558ee754c872fce07605b",
+      "losses": [
+        1.3150526285171509,
+        2.143939733505249
+      ],
+      "state_exact": true,
+      "losses_exact": true,
+      "elapsed_s": 12.0097,
+      "median_rtt_ms": 273.657,
+      "fast": true
+    }
+  ],
+  "maximum_stages": [
+    {
+      "workers": 0,
+      "losses": [
+        1.3150526285171509
+      ],
+      "state_sha256": "314579a679e272d19c429b4f7da4c9c27fe589fa70c2492da02e94d824cda7b0",
+      "task_sha256": "af967d165acbce488fe97155847d1a75f0da2a8080370440c53cb62b2efc7e47",
+      "seed": 2026
+    },
+    {
+      "workers": 8,
+      "added_rtt_ms": 0,
+      "step_ms": [
+        3733.24
+      ],
+      "steps": 1,
+      "cuts": [
+        0,
+        4,
+        8,
+        11,
+        14,
+        18,
+        20,
+        21,
+        22,
+        24
+      ],
+      "transport": "standard",
+      "reuses": 0,
+      "state_sha256": "314579a679e272d19c429b4f7da4c9c27fe589fa70c2492da02e94d824cda7b0",
+      "losses": [
+        1.3150526285171509
+      ],
+      "state_exact": true,
+      "losses_exact": true,
+      "elapsed_s": 6.7899,
+      "median_rtt_ms": 1.424,
+      "fast": true
+    }
+  ]
+}

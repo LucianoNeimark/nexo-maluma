@@ -36,7 +36,7 @@ mkdir -p "$model" "$lib"/{runtime,data,licenses,nexo/pipeline,nexo/product,examp
 cp nexo/{__init__,weights,worker}.py "$lib/nexo/"
 cp nexo/pipeline/{__init__,checkpoint,encoding,engine,manifest,model,profile,runtime,session,tasks,transport}.py "$lib/nexo/pipeline/"
 cp nexo/product/{__init__,wan,wan_bundle,wan_calibrate,wan_fit,wan_lab,wan_pipeline,wan_probe}.py "$lib/nexo/product/"
-cp nexo/product/swarm_{hub,monitor,pieces,plan,share,state,train}.py "$lib/nexo/product/"
+cp nexo/product/swarm_{dynamic,hub,monitor,pieces,plan,share,state,train}.py "$lib/nexo/product/"
 cp examples/product/{lab,swarm}.py "$lib/examples/product/"
 cp scripts/split_worker.py "$lib/scripts/"
 touch "$lib"/{scripts,examples,examples/product}/__init__.py
@@ -77,8 +77,9 @@ Las demás abren Aportar.command y siguen las indicaciones en Terminal.
 Para ver el progreso, abrí https://nexo-rondas.vercel.app/sesion/ en la
 Mac que coordina. El navegador lee las métricas desde esa misma Mac.
 
-Cada Mac informa su capacidad y velocidad. Durante la sesión procesa
-capas, intercambia tensores y puede guardar una réplica. Al finalizar,
+Nexo mide el tiempo de cómputo y la red. Reparte las 24 capas entre 2 y 9
+Macs y puede dejar equipos de reserva. Si cambia el grupo, retoma desde
+el último paso confirmado cuando hay capacidad suficiente. Al finalizar,
 las Macs comparten entre sí partes verificadas del adaptador entrenado.
 Dejá la Mac despierta hasta que termine. Control+C para salir.
 No publiques el ZIP, la invitación ni las claves. Si macOS bloquea el

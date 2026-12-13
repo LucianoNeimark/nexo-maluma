@@ -3,9 +3,13 @@ from time import perf_counter
 
 import numpy as np
 
-from nexo.pipeline.profile import MVP
+from nexo.pipeline.profile import MAX_STAGES, MVP
 from nexo.pipeline.runtime import require, tensor
 from nexo.pipeline.session import Pipeline, batch, together
+
+
+_Y = {f"y{j}" for j in range(4)}
+_DX = {f"dx{j}" for j in range(4)}
 
 
 def _inputs(micros):
@@ -17,7 +21,31 @@ def _inputs(micros):
 class BundledPipeline(Pipeline):
     """Trade stage overlap for fewer RPCs. Adam and checkpoint barriers stay intact."""
 
+    async def _local_group(self, stage, op, arrays):
+        """The local subprocess still uses its standard per-microbatch protocol."""
+        require(op in ("bundle_forward", "bundle_backward", "bundle_tail"))
+        out, losses = {}, []
+        if op != "bundle_backward":
+            for j in range(4):
+                inputs = {k: arrays[f"{k}{j}"] for k in ("x", "last", "targets")}
+                _, result = await self.call(stage, "forward", inputs, train=True, micro=j)
+                require(result.keys() == {"y"})
+                out[f"y{j}"] = result["y"]
+        if op != "bundle_forward":
+            for j in range(4):
+                grad = {} if op == "bundle_tail" else {"dy": arrays[f"dy{j}"]}
+                info, result = await self.call(stage, "backward", grad, micro=j)
+                require(result.keys() == {"dx"})
+                out[f"dx{j}"] = result["dx"]
+                if op == "bundle_tail":
+                    losses.append(info.get("loss"))
+        return {"losses": losses}, out
+
     async def _bundle(self, stage, op, arrays):
+        if self.nodes[stage] is None:
+            return await self._local_group(stage, op, arrays)
+        # Keep each activation and gradient rank-3. The negotiated wire codec
+        # can compress these independently when the FP32 round trip is exact.
         start = perf_counter()
         info, result = await self.call(stage, op, arrays)
         elapsed = perf_counter() - start
@@ -35,9 +63,11 @@ class BundledPipeline(Pipeline):
         return value
 
     async def train_step(self, rows, trace=False):
-        if (trace or self.layout != MVP or len(rows) != 8 or self.size not in (2, 3)
-                or self.nodes[1] is not None or not self.nodes[0]
-                or (self.size == 3 and (not self.nodes[2] or self.nodes[0] == self.nodes[2]))):
+        local = self.size // 2
+        peers = self.nodes[:local] + self.nodes[local + 1:]
+        if (trace or self.layout != MVP or len(rows) != 8 or not 2 <= self.size <= MAX_STAGES
+                or self.nodes[local] is not None or not all(isinstance(n, str) and n for n in peers)
+                or len(set(peers)) != len(peers)):
             return await super().train_step(rows, trace=trace)
 
         micros = [batch(rows[j:j + 2]) for j in range(0, 8, 2)]
@@ -46,39 +76,26 @@ class BundledPipeline(Pipeline):
 
         # No fallback after this point. The workers may have pending activations.
         shapes = [(*x.shape, MVP.hidden) for x, _, _ in micros]
-        _, head = await self._bundle(0, "bundle_head", _inputs(micros))
-        require(head.keys() == {f"y{j}" for j in range(4)})
-        local_final = self.size == 2
-        logits, tail_inputs = [], []
-        for j, (_, last, targets) in enumerate(micros):
-            x = self._boundary(head[f"y{j}"], shapes[j])
-            _, out = await self.call(1, "forward", dict(x=x, last=last, targets=targets),
-                                     train=True, micro=j)
-            if local_final:
-                logits.append(tensor(out["y"], np.float32, (2, 4)))
-            else:
-                tail_inputs.append((self._boundary(out["y"], shapes[j]), last, targets))
+        last_stage = self.size - 1
+        for i in range(last_stage):
+            op = "bundle_forward" if i else "bundle_head"
+            _, out = await self._bundle(i, op, _inputs(micros))
+            require(out.keys() == _Y)
+            micros = [(self._boundary(out[f"y{j}"], shapes[j]), last, targets)
+                      for j, (_, last, targets) in enumerate(micros)]
 
-        losses, gradients = [], []
-        if not local_final:
-            info, tail = await self._bundle(2, "bundle_tail", _inputs(tail_inputs))
-            require(tail.keys() == {f"{field}{j}" for j in range(4) for field in ("y", "dx")})
-            losses = info.get("losses")
-            require(isinstance(losses, list) and len(losses) == 4)
-            for j, shape in enumerate(shapes):
-                logits.append(tensor(tail[f"y{j}"], np.float32, (2, 4)))
-                gradients.append(self._boundary(tail[f"dx{j}"], shape))
-
-        dy = {}
-        for j, shape in enumerate(shapes):
-            arrays = {} if local_final else {"dy": gradients[j]}
-            info, out = await self.call(1, "backward", arrays, micro=j)
-            if local_final:
-                losses.append(info.get("loss"))
-            dy[f"dy{j}"] = self._boundary(out["dx"], shape)
+        # The final stage seeds its own backward pass, saving one exchange.
+        info, out = await self._bundle(last_stage, "bundle_tail", _inputs(micros))
+        require(out.keys() == _Y | _DX)
+        losses = info.get("losses")
+        require(isinstance(losses, list) and len(losses) == 4)
         require(all(type(v) is float and 0 <= v <= float(np.finfo(np.float32).max) for v in losses))
-        _, out = await self._bundle(0, "bundle_grad", dy)
-        require(not out)
+        logits = [tensor(out[f"y{j}"], np.float32, (2, 4)) for j in range(4)]
+
+        for i in reversed(range(last_stage)):
+            dy = {f"dy{j}": self._boundary(out[f"dx{j}"], shape) for j, shape in enumerate(shapes)}
+            _, out = await self._bundle(i, "bundle_backward" if i else "bundle_grad", dy)
+            require(out.keys() == (_DX if i else set()))
 
         updates = await together(self.call(i, "update", {}, count=4, trace=False)
                                  for i in range(self.size))

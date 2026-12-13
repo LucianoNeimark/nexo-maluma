@@ -36,3 +36,13 @@ def test_role_flags():
     assert (demo.steps, demo.min_peers) == (4, 2)
     with pytest.raises(SystemExit):
         swarm.arguments(["join", "private-code"])
+
+
+def test_default_dynamic_and_stage_limits():
+    args = swarm.arguments(["host"])
+    assert (args.policy, args.min_stages, args.max_stages) == ("dynamic", 2, 9)
+    assert swarm.arguments(["demo", "--workers", "3"]).min_peers == 3
+    for flags in [["--max-stages", "10"], ["--min-stages", "4", "--max-stages", "3"],
+                  ["--policy", "rotate", "--min-stages", "4"]]:
+        with pytest.raises(SystemExit):
+            swarm.arguments(["host", *flags])

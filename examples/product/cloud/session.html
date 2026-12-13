@@ -37,9 +37,15 @@
       <dl id="metrics"></dl>
       <progress id="progress" aria-label="Progreso del entrenamiento"></progress>
       <div class="row"><h2>Reparto de capas</h2><span class="mono" id="count"></span></div>
+      <p id="plan" hidden></p>
       <div id="layers" aria-hidden="true"></div>
       <p id="empty" hidden>Todavía no hay capas asignadas.</p>
       <div id="roster" role="list" aria-label="Computadoras y asignaciones"></div>
+      <details id="standby" hidden>
+        <summary id="reserves"></summary>
+        <p>Estos repartos son alternativas. La Mac coordinadora participa en todos.</p>
+        <div id="groups"></div>
+      </details>
     </section>
     <noscript>Activá JavaScript para consultar la sesión local.</noscript>
   </main>

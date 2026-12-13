@@ -25,10 +25,25 @@ class Pool:
     def __init__(self):
         self.measured = {P, Q}
         self.batches = []
+        self.refreshes = 0
+        self.route_ms = {}
+        self.caps = {}
+        self.sessions = {}
+
+    async def refresh(self):
+        self.refreshes += 1
+
+    def session_id(self, name):
+        return self.sessions.get(name, name) if name in self.measured else None
 
     def available(self):
-        return {n: (calibration(n), dict(rtt_ms=1, p95_ms=5, up_mbps=500, down_mbps=500, samples=5))
-                for n in self.measured}
+        samples = {}
+        for name in self.measured:
+            ms = self.route_ms.get(name, 1)
+            capacity = self.caps.get(name, 12)
+            samples[name] = (dict(calibration(name), capacity=capacity, first_capacity=capacity),
+                             dict(rtt_ms=ms, p95_ms=ms+1, up_mbps=500, down_mbps=500, samples=5))
+        return samples
 
     def nodes(self):
         # R is connected but cannot participate until its measurement finishes.
@@ -44,6 +59,7 @@ def pool(monkeypatch):
 
     class CPU(swarm.Pipeline):
         async def __aenter__(self):
+            self.sessions = {n: self.hub.session_id(n) for n in self.nodes if n}
             self.manifest = manifest.build(self.cuts)
             self.base = checkpoint.fingerprint(self.manifest)
             if self.saved:
@@ -90,7 +106,7 @@ def test_lost_ack_and_early_new_arrival_resume_exactly(pool, tmp_path):
         if step == 2:
             pool.measured.add(R)
 
-    result = asyncio.run(swarm.train(pool, calibration("B"), tmp_path, quantum=4, min_peers=2,
+    result = asyncio.run(swarm.train(pool, calibration("B"), tmp_path, quantum=4, min_peers=2, policy="rotate",
                                     on_commit=hook, progress=None))
     assert seen == [1, 2, 3, 4]
     assert result["contributions"] == {P: 4, Q: 1, R: 2}
@@ -109,7 +125,7 @@ def test_lost_ack_and_early_new_arrival_resume_exactly(pool, tmp_path):
 
 def test_quantum_uses_waiting_worker_after_barrier(pool, tmp_path):
     pool.measured.add(R)
-    result = asyncio.run(swarm.train(pool, calibration("B"), tmp_path, steps=2, quantum=1, progress=None))
+    result = asyncio.run(swarm.train(pool, calibration("B"), tmp_path, steps=2, quantum=1, policy="rotate", progress=None))
     assert sorted(result["contributions"].values()) == [1, 1, 2]
     assert len(pool.batches) == 2
 
@@ -128,8 +144,66 @@ def test_refuse_mismatched_mode(pool, tmp_path):
 
 
 @pytest.mark.parametrize("kwargs", [{"steps": 21}, {"steps": True}, {"quantum": 0},
-                                    {"wait": float("nan")}, {"min_peers": 0}])
+                                    {"wait": float("nan")}, {"min_peers": 0}, {"min_stages": 5, "max_stages": 4},
+                                    {"min_stages": True}, {"max_stages": 10}, {"policy": "all"},
+                                    {"rehearse_all": True}, {"policy": "rotate", "min_stages": 4}])
 def test_bad_budget(pool, tmp_path, kwargs):
     with pytest.raises(ValueError):
         asyncio.run(swarm.train(pool, calibration("B"), tmp_path, **kwargs))
     assert not list(tmp_path.iterdir())
+
+
+def test_dynamic_changes_group_when_route_slows_and_reuses_model(pool, tmp_path):
+    pool.route_ms = {P: 1, Q: 240}
+
+    async def degrade(step):
+        if step == 2:
+            pool.route_ms = {P: 240, Q: 1}
+
+    result = asyncio.run(swarm.train(pool, calibration("B"), tmp_path, quantum=1,
+                                    max_stages=2, on_commit=degrade, progress=None))
+    plans = [e for e in result["events"] if e["event"] == "plan"]
+    assert [e["stages"][0] for e in plans] == [P, P, Q, Q]
+    assert [e["clusters"][1]["stages"][0] for e in plans] == [Q, Q, P, P]
+    assert result["loads"] == result["reuses"] == 2
+    assert pool.refreshes == 3 and result["contributions"] == {P: 2, Q: 2}
+    assert all(e["estimate_ms"] > 0 for e in plans)
+
+
+def test_dynamic_four_stages_for_capacity_survive_lost_replica(pool, tmp_path):
+    pool.measured.add(R)
+    pool.caps = {P: 5, Q: 5, R: 5}
+    pool.die = True
+    # Three small workers plus B fit. A fourth qualified peer can take Q's place.
+    replacement = "N-00000004"
+
+    async def reserve(step):
+        if step == 1:
+            pool.measured.add(replacement)
+            pool.caps[replacement] = 5
+            pool.route_ms[replacement] = 250
+
+    report = asyncio.run(swarm.train(pool, calibration("B"), tmp_path, quantum=2,
+                                     progress=None, on_commit=reserve))
+    assert len(report["stages"]) == 4 and replacement in report["stages"]
+    assert report["contributions"][Q] == 1
+    assert report["contributions"][replacement] == 3
+    assert pool.batches[1] == pool.batches[2]
+    assert len(pool.batches) == 5
+    assert [e["step"] for e in report["events"] if e["event"] == "recovery"] == [1]
+    ref = asyncio.run(swarm.train(Pool(), calibration("B"), tmp_path / "ref", progress=None))
+    assert ref["state_sha256"] == report["state_sha256"]
+
+
+def test_new_session_with_same_node_id_forces_reload(pool, tmp_path):
+    pool.measured = {P}
+
+    async def reconnect(step):
+        if step == 1:
+            pool.sessions[P] = "replacement"
+
+    report = asyncio.run(swarm.train(pool, calibration("B"), tmp_path, steps=2, quantum=2,
+                                     progress=None, on_commit=reconnect))
+    assert report["loads"] == 2 and report["reuses"] == 0
+    assert [e["step"] for e in report["events"] if e["event"] == "recovery"] == [1]
+    assert len(pool.batches) == 2

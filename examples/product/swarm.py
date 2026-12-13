@@ -23,6 +23,7 @@ from fastapi import FastAPI
 
 from examples.product.lab import TAILNET, calibration, log, tailnet_host
 from nexo.pipeline import tasks
+from nexo.pipeline.profile import MAX_STAGES
 from nexo.pipeline.transport import MIME
 from nexo.product.swarm_hub import SwarmHub
 from nexo.product.swarm_pieces import PieceStore, seeder
@@ -55,7 +56,7 @@ def decode(code):
 
 class Volunteer(Participant):
     def __init__(self, info, folder, share):
-        super().__init__(info, folder / "replica")
+        super().__init__(dict(info, stage_limit=MAX_STAGES), folder / "replica")
         self.share = share
 
     def execute(self, meta, arrays):
@@ -67,7 +68,8 @@ class Volunteer(Participant):
         result = super().execute(meta, arrays)
         if op == "init":
             start, end = meta["cuts"][meta["stage"]:meta["stage"] + 2]
-            log(f"Procesando las capas {start+1}–{end}")
+            log(f"Procesando la capa {end}" if start + 1 == end
+                else f"Procesando las capas {start+1}–{end}")
         return result
 
 
@@ -139,7 +141,7 @@ class Rehearsal:
         copies = sorted(set(self.children) - {self.stopped})
         plans = [len(e["stages"]) for e in report["events"] if e["event"] == "plan"]
         report["demo_checks"] = dict(
-            recovery=bool(self.stopped and plans[:3] == [3, 2, 3] and
+            recovery=bool(self.stopped and plans[:3] == [len(copies)+1, len(copies), len(copies)+1] and
                           report["contributions"].get(self.stopped) == 1 and
                           any(e["event"] == "recovery" and e["step"] == 1 for e in report["events"])),
             state_exact=state_digest(saved) == report["state_sha256"],
@@ -199,8 +201,8 @@ async def session(args, local, folder, address, view=None):
             observe(None)
             if test:
                 log("Demo local · un solo equipo · procesos y entrenamiento reales")
-                await test.add()
-                await test.add()
+                for _ in range(args.min_peers):
+                    await test.add()
             else:
                 if view and view.enabled:
                     log("Seguí la sesión en esta Mac · https://nexo-rondas.vercel.app/sesion/")
@@ -211,7 +213,9 @@ async def session(args, local, folder, address, view=None):
                 log("Dejá esta ventana abierta. El código vence cuando se cierra la sesión.")
             report = await train(hub, local, folder, steps=args.steps, quantum=args.quantum,
                                  wait=args.wait, min_peers=args.min_peers, demo=demo, progress=log,
-                                 on_commit=replacement if test else None, observe=observe)
+                                 on_commit=replacement if test else None, observe=observe,
+                                 policy=args.policy, min_stages=args.min_stages,
+                                 max_stages=args.max_stages, rehearse_all=demo)
             hub.freeze()
             report["distribution"] = await distribute(
                 hub, (folder / "adapter.safetensors").read_bytes(), progress=log)
@@ -247,18 +251,27 @@ def arguments(argv=None):
     for mode in ("host", "join", "demo"):
         cmd = commands.add_parser(mode)
         if mode == "demo":
-            cmd.set_defaults(max_layers=24, steps=4, quantum=2, min_peers=2, wait=60)
+            cmd.add_argument("--workers", dest="min_peers", type=int, default=2, choices=range(2, 9))
+            cmd.set_defaults(max_layers=24, steps=4, quantum=2, wait=60, policy="dynamic",
+                             min_stages=2, max_stages=MAX_STAGES)
             continue
         cmd.add_argument("--max-layers", type=int, default=24, choices=range(1, 25), metavar="1..24")
         if mode == "join":
             cmd.add_argument("--no-seed", action="store_true", help="No servir piezas a otros nodos")
             continue
+        cmd.add_argument("--policy", choices=("dynamic", "rotate"), default="dynamic",
+                         help="Optimizar el tiempo estimado o rotar grupos de hasta tres Macs")
+        cmd.add_argument("--min-stages", type=int, default=2, choices=range(2, MAX_STAGES+1))
+        cmd.add_argument("--max-stages", type=int, default=MAX_STAGES, choices=range(2, MAX_STAGES+1))
         cmd.add_argument("--port", type=int, default=8790)
         cmd.add_argument("--steps", type=int, default=20, choices=range(1, 21), metavar="1..20")
         cmd.add_argument("--quantum", type=int, default=2, choices=range(1, 21), metavar="1..20")
         cmd.add_argument("--min-peers", type=int, default=1, choices=range(1, 9))
         cmd.add_argument("--wait", type=int, default=900)
     args = parser.parse_args(argv)
+    if args.command == "host" and (args.min_stages > args.max_stages or (
+            args.policy == "rotate" and (args.min_stages != 2 or args.max_stages != MAX_STAGES))):
+        parser.error("Los límites de etapas requieren el modo dinámico y un intervalo válido.")
     if args.command == "host" and not (1024 <= args.port <= 65535 and 1 <= args.wait <= 3600):
         parser.error("Puerto o tiempo de espera inválido.")
     return args

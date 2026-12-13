@@ -53,8 +53,11 @@ class Link:
     rtt_ms: float
     up_mbps: float    # worker to coordinator
     down_mbps: float  # coordinator to worker
+    fast: bool = False  # training results double as the next poll
 
     def __post_init__(self):
+        if type(self.fast) is not bool:
+            raise ValueError("Expected a boolean fast-handoff flag")
         if type(self.rtt_ms) not in (int, float) or not isfinite(self.rtt_ms) or self.rtt_ms < 0:
             raise ValueError("Expected a nonnegative RTT")
         if not all(map(_positive, (self.up_mbps, self.down_mbps))):
@@ -75,7 +78,7 @@ class Estimate:
         return self.stages[len(self.stages) // 2]
 
 
-def _simulate(order, cuts, paths, steps, *, bundled=False):
+def _simulate(order, cuts, paths, steps, *, bundled=False, offset=0):
     """Start with warm polls and serialize RPCs per stage."""
     widths = [b - a for a, b in pairwise(cuts)]
     n = len(order)
@@ -91,10 +94,11 @@ def _simulate(order, cuts, paths, steps, *, bundled=False):
         if link is None:
             ready[i] = finish
         else:
-            # Pending poll delivers job, result returns. The 204 and next poll
-            # need another RTT which can overlap other stages.
+            # A fast result carries the next poll. Other workers must receive a
+            # 204 and send a new poll. Keep the full RTT and raw payload sizes
+            # for each actual training RPC, regardless of wire compaction.
             finish += link.rtt_ms + .008 * (up / link.up_mbps + down / link.down_mbps)
-            ready[i] = finish + link.rtt_ms
+            ready[i] = finish if link.fast else finish + link.rtt_ms
         return finish
 
     def pipeline(start, slots):
@@ -123,25 +127,27 @@ def _simulate(order, cuts, paths, steps, *, bundled=False):
         return call(0, t, _MICROS * backward_ms[0], down=payload)
 
     schedule = bundle if bundled and n > 1 else pipeline
-    for offset in range(0, steps * _MICROS, _MICROS):
-        end = schedule(end, SLOTS[offset:offset + _MICROS])
+    slots = SLOTS[offset * _MICROS:(offset + steps) * _MICROS]
+    for start in range(0, len(slots), _MICROS):
+        end = schedule(end, slots[start:start + _MICROS])
         end = max(call(i, end) for i in stages)  # Adam barrier
         end = max(call(i, end, up=widths[i] * STATE_BYTES) for i in stages)
         # The first remote stage receives a complete replica after all snapshots.
         if n > 1:
             end = call(0, end, down=LAYERS * STATE_BYTES)
     return Estimate(end, tuple(p.name for p in order), cuts,
-                    sum(SLOTS[:steps * _MICROS]) * _SLOT_BYTES * 2 * (n - 1),
+                    sum(slots) * _SLOT_BYTES * 2 * (n - 1),
                     sum(w for w, link in zip(widths, paths) if link) * STATE_BYTES * steps,
                     LAYERS * STATE_BYTES * steps if n > 1 else 0)
 
 
-def plans(nodes, links, steps=20, *, bundled=False):
-    """Rank feasible layouts for a pipelined or bundled microbatch schedule."""
+def plans(nodes, links, steps=20, *, bundled=False, offset=0):
+    """Rank feasible layouts for the next steps after offset completed updates."""
     if type(bundled) is not bool:
         raise ValueError("Expected a boolean schedule flag")
-    if type(steps) is not int or not 1 <= steps <= len(SLOTS) // _MICROS:
-        raise ValueError("Choose 1 to 20 training steps")
+    if (type(offset) is not int or type(steps) is not int
+            or offset < 0 or not 1 <= steps <= len(SLOTS) // _MICROS - offset):
+        raise ValueError("Choose a nonempty interval within the first 20 training steps")
     names = {node.name for node in nodes}
     if not 1 <= len(nodes) <= 3 or len(names) != len(nodes):
         raise ValueError("Expected 1 to 3 distinct nodes")
@@ -164,5 +170,5 @@ def plans(nodes, links, steps=20, *, bundled=False):
             for middle in combinations(range(1, LAYERS), size - 1):
                 cuts = (0, *middle, LAYERS)
                 if all(b - a <= cap for (a, b), cap in zip(pairwise(cuts), limits)):
-                    results.append(_simulate(order, cuts, paths, steps, bundled=bundled))
+                    results.append(_simulate(order, cuts, paths, steps, bundled=bundled, offset=offset))
     return sorted(results)

@@ -205,3 +205,23 @@ def test_unverified_coordinator_and_wrong_secret(monkeypatch):
         assert not hub.nodes() and not hub.available()
 
     asyncio.run(exercise())
+
+
+def test_refresh_preserves_session_and_caps_old_workers():
+    async def exercise():
+        hub = swarm.SwarmHub("test", demo=True)
+        seen = []
+        running = asyncio.create_task(worker(hub, seen))
+        await until_ready(hub)
+        before = hub.session_id(NAME)
+        assert hub.available()[NAME][0]["stage_limit"] == 3
+        await hub.refresh()
+        assert len(seen) == 10
+        await hub.refresh(age=0)
+        assert len(seen) == 17
+        assert hub.session_id(NAME) == before
+        assert hub.available()[NAME][1]["samples"] == 2
+        await hub.finish()
+        await running
+
+    asyncio.run(exercise())

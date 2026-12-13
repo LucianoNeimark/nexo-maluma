@@ -5,6 +5,8 @@ import math
 
 from nexo.weights import MODEL, REVISION, SHA256, WEIGHTS
 
+from .profile import MAX_STAGES
+
 # Pins from the same conversion as nexo.weights.SHA256. The encoder consumes
 # tokenizer.json directly and uses the system/user template from this revision.
 FILES = {
@@ -55,9 +57,9 @@ def inventory(file):
 
 
 def build(cuts: list[int]) -> dict:
-    if (not 2 <= len(cuts) <= 4 or cuts[0] != 0 or cuts[-1] != 24
+    if (not isinstance(cuts, list) or not 2 <= len(cuts) <= MAX_STAGES + 1 or cuts[0] != 0 or cuts[-1] != 24
             or any(type(c) is not int for c in cuts) or cuts != sorted(set(cuts))):
-        raise ValueError("Se requieren de una a tres etapas contiguas entre 0 y 24")
+        raise ValueError(f"Se requieren de 1 a {MAX_STAGES} etapas contiguas entre 0 y 24")
     config = verify_config()
     with (WEIGHTS / "model.safetensors").open("rb") as file:
         tensors = inventory(file)

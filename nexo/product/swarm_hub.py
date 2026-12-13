@@ -6,9 +6,11 @@ import secrets
 from collections import deque
 from contextvars import ContextVar
 from dataclasses import dataclass
+from time import monotonic
 
 from fastapi import HTTPException, Request
 
+from nexo.pipeline.profile import MAX_STAGES
 from nexo.pipeline.transport import Hub, machine_id
 from .wan_probe import measure
 
@@ -25,6 +27,7 @@ class _Member:
     sample: tuple | None = None
     probe: asyncio.Task | None = None
     interrupted: bool = False
+    measured_at: float = 0.
 
 
 class SwarmHub(Hub):
@@ -84,20 +87,37 @@ class SwarmHub(Hub):
             raise HTTPException(409, "Session closed")
         return result
 
-    async def _calibrate(self, name, member):
+    async def _calibrate(self, name, member, samples=3):
         try:
-            profile, metrics = await measure(self, name, samples=3)
+            profile, metrics = await measure(self, name, samples=samples)
+            # Legacy kits support the head and tail but not remote middle stages.
+            profile.setdefault("stage_limit", 3)
             if (profile.get("protocol") != "nexo-wan-v2" or profile.get("name") != name
                     or profile.get("coordinator") is not False
+                    or type(profile["stage_limit"]) is not int
+                    or not 2 <= profile["stage_limit"] <= MAX_STAGES
+                    or (member.sample and profile != member.sample[0])
                     or not all(type(profile.get(k)) is int for k in ("first_capacity", "capacity"))
                     or not 0 <= profile["first_capacity"] <= profile["capacity"] <= 24
                     or not all(0 < profile.get(k, 0) <= 1e12
                                for k in ("peak_mib", "ram_mib", "forward_ms", "backward_ms"))
                     or profile["peak_mib"] > profile["ram_mib"]):
                 raise ValueError("Incompatible calibration")
+            metrics["fast"] = member.peer.fast
             member.sample = profile, metrics
+            member.measured_at = monotonic()
         except (OSError, ValueError, TypeError, KeyError):
             self._retire(name, member)
+
+    async def refresh(self, age=30.):
+        """Remeasure stale routes in parallel, only at a drained training barrier."""
+        now = monotonic()
+        self.nodes()
+        pending = [self._calibrate(name, member, samples=2)
+                   for name, member in self._members.items()
+                   if member.sample and not member.peer.job and now - member.measured_at >= age]
+        if pending:
+            await asyncio.gather(*pending)
 
     def _retire(self, name, member):
         # A delayed callback from an old connection cannot evict a replacement.

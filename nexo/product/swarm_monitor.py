@@ -23,17 +23,50 @@ def _number(n):
     return float(n) if type(n) in (int, float) and 0 <= n <= 1e12 else None
 
 
-def _ranges(report, events):
-    # A new plan precedes the first commit with its new cuts.
-    source = next((e for e in reversed(events) if e.get("event") == "plan"), report)
+def _layout(source):
+    """Copy only the fields required to describe a valid 24-layer placement."""
+    if not isinstance(source, dict):
+        return None
     names, cuts = source.get("stages"), source.get("cuts")
-    if (not isinstance(names, list) or len(names) not in (2, 3) or names[1] != "B"
+    if (not isinstance(names, list) or not 2 <= len(names) <= 9 or names[len(names) // 2] != "B"
             or not all(n == "B" or _worker(n) for n in names) or len(set(names)) != len(names)
             or not isinstance(cuts, list) or len(cuts) != len(names) + 1
             or not all(type(i) is int for i in cuts) or cuts != sorted(set(cuts))
             or cuts[0] != 0 or cuts[-1] != 24):
-        return {}
-    return dict(zip(names, zip(cuts, cuts[1:])))
+        return None
+    mode = source.get("transport")
+    return dict(stages=names.copy(), cuts=cuts.copy(),
+                transport=mode if mode in ("standard", "bundled") else None,
+                estimate_ms=_number(source.get("estimate_ms")))
+
+
+def _groups(source):
+    """A standby group can never replace or extend the current assignment."""
+    groups = source.get("clusters")
+    first = _layout(groups[0]) if isinstance(groups, list) and groups else None
+    active = _layout(source) if "stages" in source or "cuts" in source else first
+    if not active:
+        return []
+    result = [active]
+    if not first or first["stages"] != active["stages"] or first["cuts"] != active["cuts"]:
+        return result
+    for field in ("transport", "estimate_ms"):
+        if active[field] is None:
+            active[field] = first[field]
+    workers = set(active["stages"]) - {"B"}
+    for entry in groups[1:8]:
+        candidate = _layout(entry)
+        if not candidate:
+            continue
+        names = set(candidate["stages"]) - {"B"}
+        if not names & workers and len(workers | names) <= 8:
+            workers.update(names)
+            result.append(candidate)
+    return result
+
+
+def _rtt(measurement):
+    return _number(measurement.get("rtt_ms")) if isinstance(measurement, dict) else None
 
 
 class _View:
@@ -47,10 +80,16 @@ class _View:
         report = report or {}
         self._target = _count(target or report.get("target_steps"), 20) or self._target
         steps = _count(report.get("steps"), self._target)
-        events = report.get("events") or []
+        events = [e for e in report.get("events") or [] if isinstance(e, dict)]
         last = events[-1].get("event") if events else None
         recoveries = sum(e.get("event") == "recovery" for e in events)
-        spans = _ranges(report, events)
+        # The new placement is known before the first commit with its cuts.
+        source = next((e for e in reversed(events) if e.get("event") == "plan"), report)
+        clusters = _groups(source)
+        primary = clusters[0] if clusters else {}
+        cuts = primary.get("cuts", [])
+        spans = dict(zip(primary.get("stages", []), zip(cuts, cuts[1:])))
+        links = source.get("links") if isinstance(source.get("links"), dict) else {}
         status = "training" if spans or steps else "waiting"
         if last == "waiting":
             status = "recovering" if recoveries else "waiting"
@@ -62,20 +101,26 @@ class _View:
             status = "stopped"
 
         counts = report.get("contributions") or {}
-        names = set(spans) | {"B"} | {n for n in (*available, *counts) if _worker(n)}
+        members = {name for group in clusters for name in group["stages"]}
+        names = members | {"B"} | {n for n in (*available, *counts) if _worker(n)}
         nodes = []
         for name in [*spans, *sorted(names - spans.keys())]:
             active = not stopped and (name == "B" or name in available)
             sample = available.get(name)
             metrics = sample[1] if isinstance(sample, tuple) and len(sample) == 2 else None
+            latency = _rtt(metrics)
+            if latency is None:
+                latency = _rtt(links.get(name))
             start, end = spans.get(name, (None, None))
             nodes.append(dict(name=name, start=start, end=end, active=active,
-                              rtt_ms=_number(metrics.get("rtt_ms")) if isinstance(metrics, dict) else None,
+                              rtt_ms=None if name == "B" else latency,
                               contributions=steps if name == "B" else _count(counts.get(name), steps)))
         losses = report.get("losses") or []
         distribution = report.get("distribution") or {}
         copies = distribution.get("complete")
         snapshot = dict(id=self._session, status=status, steps=steps, target=self._target, nodes=nodes,
+                        transport=primary.get("transport"), estimate_ms=primary.get("estimate_ms"),
+                        clusters=clusters,
                         loss=_number(losses[-1]) if losses else None, recoveries=recoveries,
                         replicas=len({n for n in copies if _worker(n)}) if isinstance(copies, list) else None,
                         peer_pieces=_count(distribution.get("peer_pieces"), 1024, None))

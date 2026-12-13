@@ -97,3 +97,16 @@ def test_reject_invalid_telemetry(field, invalid):
 def test_invalid_input(peers, counts, steps):
     with pytest.raises(ValueError):
         select(_profile(), peers, counts, steps)
+
+
+def test_legacy_select_respects_worker_capability_handoff_and_offset():
+    peers = _peers(2, cap=12, rtt=100)
+    for profile, metrics in peers.values():
+        profile["stage_limit"] = 2
+        metrics["up_mbps"] = metrics["down_mbps"] = 1e12
+    peers[IDS[1]][1]["fast"] = True
+    plan, _ = select(_profile(cap=12), peers, {}, steps=1, offset=2)
+    assert plan.stages == (IDS[1], "B")
+    assert plan.boundary_bytes == 616 * 896 * 4 * 2
+    with pytest.raises(ValueError):
+        select(_profile(), peers, {}, steps=2, offset=19)

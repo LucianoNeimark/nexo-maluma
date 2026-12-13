@@ -2,7 +2,10 @@
 import http.client
 import json
 import re
+import shutil
+import subprocess
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 
 import pytest
 
@@ -59,7 +62,8 @@ def test_lifecycle_filters_payload_and_uses_uncommitted_plan():
         view.update(report, available)
         observed = snapshot(view)
         assert observed.keys() == {"id", "status", "steps", "target", "nodes", "loss",
-                                   "recoveries", "replicas", "peer_pieces"}
+                                   "recoveries", "replicas", "peer_pieces", "estimate_ms",
+                                   "transport", "clusters"}
         assert observed["id"] == waiting["id"] and observed["status"] == "training"
         assert observed["loss"] == 1.3 and observed["steps"] == 1
         assert [node["end"] for node in observed["nodes"]] == [12, 24]
@@ -85,6 +89,112 @@ def test_lifecycle_filters_payload_and_uses_uncommitted_plan():
         view.update(report, available, stopped=True)
         assert snapshot(view)["status"] == "stopped"
     assert not view.enabled
+
+
+@pytest.mark.parametrize("size", range(2, 10))
+def test_dynamic_layout_at_every_supported_depth(size):
+    workers = [f"N-{i:08x}" for i in range(size - 1)]
+    names = workers.copy()
+    names.insert(size // 2, "B")
+    cuts = [i * 24 // size for i in range(size + 1)]
+    plan = dict(stages=names, cuts=cuts, transport="standard", estimate_ms=217.25)
+    available = {name: ({}, {"rtt_ms": 2.25}) for name in workers}
+    with monitor.monitor(0) as view:
+        view.update(dict(events=[dict(plan, event="plan", clusters=[plan])]), available)
+        data = snapshot(view)
+        assert data["clusters"] == [plan]
+        assert data["transport"] == "standard" and data["estimate_ms"] == 217.25
+        assert [node["name"] for node in data["nodes"]] == names
+        assert [(n["start"], n["end"]) for n in data["nodes"]] == list(zip(cuts, cuts[1:]))
+        assert sum(n["end"] - n["start"] for n in data["nodes"]) == 24
+        assert all(n["rtt_ms"] == (None if n["name"] == "B" else 2.25) for n in data["nodes"])
+
+
+def test_latest_plan_distinguishes_standby_from_actual_assignments():
+    active = dict(stages=[A, "B"], cuts=[0, 9, 24], transport="bundled", estimate_ms=301.)
+    standby = dict(stages=[C, "B"], cuts=[0, 11, 24], transport="standard", estimate_ms=371.)
+    events = [dict(event="plan", **active, clusters=[active, dict(standby, private=SECRET)],
+                   links={A: {"rtt_ms": 21}, C: {"rtt_ms": 0, "private": SECRET}})]
+    with monitor.monitor(0) as view:
+        view.update(dict(events=events), {A: ({}, {"rtt_ms": 7.5})})
+        data = snapshot(view)
+        assert data["clusters"] == [active, standby]
+        assert data["nodes"][0]["rtt_ms"] == 7.5
+        assert data["nodes"][-1] == dict(name=C, start=None, end=None, active=False,
+                                         rtt_ms=0., contributions=0)
+        events.extend([dict(event="plan", **standby, clusters=[standby]), dict(event="repartition")])
+        view.update(dict(active, events=events), {A: ({}, {}), C: ({}, {})})
+        data = snapshot(view)
+        assert data["clusters"] == [standby] and data["estimate_ms"] == 371.
+        assert [n["name"] for n in data["nodes"]] == [C, "B", A]
+        assert data["nodes"][-1]["start"] is None
+        assert all(n["rtt_ms"] is None for n in data["nodes"])
+
+
+def test_reject_bad_layout_without_reverting_to_an_old_plan():
+    layout = dict(stages=[A, "B"], cuts=[0, 9, 24])
+    bad = [
+        dict(stages=["B"], cuts=[0, 24]),
+        dict(stages=["B", A], cuts=[0, 10, 24]),
+        dict(stages=[A, "B", A], cuts=[0, 8, 16, 24]),
+        dict(stages=[A, "B"], cuts=[0, True, 24]),
+        dict(stages=[A, "B"], cuts=[0, 24, 24]),
+        dict(stages=[SECRET, "B"], cuts=[0, 8, 24]),
+        dict(stages=[f"N-{i:08x}" if i != 5 else "B" for i in range(10)],
+             cuts=[*range(10), 24]),
+    ]
+    with monitor.monitor(0) as view:
+        for invalid in bad:
+            view.update(dict(layout, events=[dict(event="plan", **invalid)]), {})
+            data = snapshot(view)
+            assert data["clusters"] == [] and all(n["start"] is None for n in data["nodes"])
+        plan = dict(layout, transport=SECRET, estimate_ms=float("inf"))
+        view.update(dict(events=[dict(event="plan", **plan, clusters=[plan, *bad])]), {})
+        data = snapshot(view)
+        assert data["clusters"] == [dict(layout, transport=None, estimate_ms=None)]
+        assert data["estimate_ms"] is None and data["transport"] is None
+
+
+def test_reserves_share_only_the_coordinator():
+    first = dict(stages=[A, "B"], cuts=[0, 4, 24])
+    other = dict(stages=[C, "B"], cuts=[0, 16, 24])
+    with monitor.monitor(0) as view:
+        view.update(dict(events=[dict(event="plan", clusters=[
+            first, dict(first, cuts=[0, 8, 24]), other, other])]), {})
+        data = snapshot(view)
+        assert [item["stages"] for item in data["clusters"]] == [[A, "B"], [C, "B"]]
+        assert [item["end"] for item in data["nodes"]] == [4, 24, None]
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="Node is required to check the monitor client")
+def test_browser_accepts_monitor_contract_and_rejects_bad_groups():
+    script = Path(__file__).resolve().parents[1] / "examples/product/cloud/session.js"
+    names = [f"N-{i:08x}" for i in range(8)]
+    names.insert(4, "B")
+    layout = dict(stages=names, cuts=[0, 2, 5, 7, 9, 12, 15, 18, 21, 24],
+                  transport="bundled", estimate_ms=1250)
+    view = monitor._View(0)
+    view.update(dict(events=[dict(event="plan", **layout)]), {})
+    # Exercise the same payload the loopback bridge publishes. No browser
+    # permission, actual network calls or credentials are involved.
+    js = """
+import assert from "node:assert/strict"
+globalThis.fetch = () => assert.fail("monitor must start only after user input")
+globalThis.window = {addEventListener(){}}
+globalThis.document = {getElementById: () => ({addEventListener(){}})}
+""" + script.read_text() + "\nconst snapshot = " + view.body.decode() + """
+assert.equal(valid(snapshot),true)
+assert.equal(layerRange(0,1),"Capa 1")
+assert.equal(layerRange(21,24),"Capas 22–24")
+assert.match(description(snapshot.clusters[0]),/1,25 s estimados por paso/)
+const primary = snapshot.clusters[0]
+assert.equal(valid({...snapshot, clusters:[primary,primary]}),false)
+assert.equal(valid({...snapshot, clusters:[{...primary, transport:"unrecognized"}]}),false)
+assert.equal(valid({...snapshot, clusters:[{...primary, cuts:[0,24]}]}),false)
+delete snapshot.clusters
+assert.equal(valid(snapshot),true)
+"""
+    subprocess.run(["node", "--input-type=module"], input=js, text=True, check=True, timeout=10)
 
 
 def test_metadata_cannot_escape_allowed_types():
