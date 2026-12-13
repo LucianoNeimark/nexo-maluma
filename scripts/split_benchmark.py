@@ -9,6 +9,7 @@ import os
 import resource
 import sys
 import time
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 import numpy as np
@@ -97,28 +98,41 @@ async def measure(task, cuts, steps, hub=None):
                     suggested_cuts=rebalance(stages, pipe.manifest))
 
 
+@asynccontextmanager
+async def listener(ip, port, stages):
+    if not ip:
+        yield None
+        return
+    if not any(ipaddress.IPv4Address(ip) in network for network in PRIVATE_NETWORKS):
+        raise ValueError("Usá la dirección de la VPN privada.")
+    if not 1 <= port <= 65535:
+        raise ValueError("Puerto inválido.")
+    token = os.environ.pop("NEXO_TOKEN", "") or getpass.getpass("Clave compartida: ")
+    if not 24 <= len(token) <= 256 or not all(33 <= ord(c) < 127 for c in token):
+        raise ValueError("Se requiere una clave efímera de 24 a 256 caracteres ASCII.")
+    hub = Hub(token)
+    app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
+    app.mount("/pipeline", hub.app)
+    server = uvicorn.Server(uvicorn.Config(app, host=ip, port=port, log_level="warning",
+                                            proxy_headers=False, access_log=False))
+    serving = asyncio.create_task(server.serve())
+    try:
+        required = {1: set(), 2: {"A"}, 3: {"A", "C"}}[stages]
+        print("Esperando nodos de la VPN", sorted(required), file=sys.stderr, flush=True)
+        async with asyncio.timeout(180):
+            while not server.started or not required <= hub.nodes().keys():
+                if serving.done() or server.should_exit:
+                    raise RuntimeError("El listener se detuvo.")
+                await asyncio.sleep(.2)
+        yield hub
+    finally:
+        server.should_exit = True
+        await serving
+
+
 async def benchmark(args):
     task = tasks.load(Path("runs"), None)
-    server = serving = hub = None
-    if args.vpn_ip:
-        token = os.environ.pop("NEXO_TOKEN", "") or getpass.getpass("Clave compartida: ")
-        if not 24 <= len(token) <= 256 or not all(33 <= ord(c) < 127 for c in token):
-            raise ValueError("Se requiere una clave efímera de 24 a 256 caracteres ASCII.")
-        hub = Hub(token)
-        app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
-        app.mount("/pipeline", hub.app)
-        server = uvicorn.Server(uvicorn.Config(app, host=args.vpn_ip, port=args.port,
-                                log_level="warning", proxy_headers=False, access_log=False))
-        serving = asyncio.create_task(server.serve())
-    try:
-        if hub:
-            required = {1: set(), 2: {"A"}, 3: {"A", "C"}}[max(args.stages)]
-            print("Esperando nodos de la VPN", sorted(required), file=sys.stderr)
-            async with asyncio.timeout(180):
-                while not required <= hub.nodes().keys():
-                    if serving.done():
-                        raise RuntimeError("No se pudo abrir el listener.")
-                    await asyncio.sleep(.2)
+    async with listener(args.vpn_ip, args.port, max(args.stages)) as hub:
         results = []
         for n in args.stages:
             cuts = list(range(0, 25, 24 // n))
@@ -127,10 +141,6 @@ async def benchmark(args):
             if args.rebalance and first["suggested_cuts"] != cuts:
                 results.append(await measure(task, first["suggested_cuts"], args.steps, hub))
         return results
-    finally:
-        if server:
-            server.should_exit = True
-            await serving
 
 
 def main():
@@ -145,8 +155,6 @@ def main():
     args = parser.parse_args()
     if not 1 <= args.steps <= 1000 or not 1 <= args.port <= 65535:
         parser.error("Cantidad de pasos o puerto inválido.")
-    if args.vpn_ip and not any(ipaddress.IPv4Address(args.vpn_ip) in n for n in PRIVATE_NETWORKS):
-        parser.error("Usá la dirección de la VPN privada.")
     print(json.dumps(asyncio.run(benchmark(args)), indent=2, allow_nan=False))
 
 

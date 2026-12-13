@@ -8,7 +8,9 @@ from pathlib import Path
 import numpy as np
 
 from nexo.pipeline import tasks
+from nexo.pipeline.engine import mode
 from nexo.pipeline.manifest import SEED
+from scripts.split_benchmark import listener
 from nexo.pipeline.session import Pipeline
 
 # FP16 boundary values round-trip exactly through FP32. Permit a few FP32
@@ -45,7 +47,7 @@ def check_first_stage(trace, end):
         raise ValueError("La primera etapa no se actualizó")
 
 
-async def run(steps):
+async def run(steps, hub=None):
     if not 1 <= steps <= 100:
         raise ValueError("Usá entre 1 y 100 pasos por ensayo de paridad")
     task = tasks.load(Path("runs"), None)
@@ -59,9 +61,17 @@ async def run(steps):
     async with Pipeline([0, 24]) as mono:
         reference = [await mono.train_step(batch(i), trace=True) for i in range(steps)]
     results = []
+    where = "local_processes"
     for cuts in CUTS:
         overall = {k: {"max_abs": 0., "max_rel": 0.} for k in ATOL}
-        async with Pipeline(cuts) as split:
+        options = {}
+        if hub:
+            nodes = ["A", None] if len(cuts) == 3 else ["A", None, "C"]
+            where = mode(nodes, hub.nodes())
+            if where is None:
+                raise RuntimeError("Distribución de equipos sin verificar.")
+            options = dict(nodes=nodes, hub=hub)
+        async with Pipeline(cuts, **options) as split:
             for i, expected in enumerate(reference):
                 actual = await split.train_step(batch(i), trace=True)
                 try:
@@ -74,13 +84,20 @@ async def run(steps):
                 for name, metrics in errors.items():
                     for key, value in metrics.items():
                         overall[name][key] = max(value, overall[name][key])
-        results.append(dict(cuts=cuts, first=first, overall=overall, first_stage_changed=True))
-    return dict(mode="local_processes", seed=SEED, task_sha256=task.digest, steps=steps,
+        results.append(dict(mode=where, cuts=cuts, first=first, overall=overall, first_stage_changed=True))
+    return dict(mode=where, seed=SEED, task_sha256=task.digest, steps=steps,
                 microbatches=2, microbatch_size=2, atol=ATOL, rtol=RTOL, relative_floor=EPS,
                 comparisons=results, parity_passed=True, elapsed_s=time.perf_counter() - start)
+
+
+async def main(args):
+    async with listener(args.vpn_ip, args.port, 3) as hub:
+        return await run(args.steps, hub)
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--steps", type=int, default=100)
-    print(json.dumps(asyncio.run(run(parser.parse_args().steps)), indent=2, allow_nan=False))
+    parser.add_argument("--vpn-ip", help="IPv4 privada del coordinador, nodos A y C")
+    parser.add_argument("--port", type=int, default=8766)
+    print(json.dumps(asyncio.run(main(parser.parse_args())), indent=2, allow_nan=False))

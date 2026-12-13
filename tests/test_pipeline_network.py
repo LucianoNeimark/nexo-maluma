@@ -70,3 +70,51 @@ def test_real_worker_via_mounted_listener(tmp_path):
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
         asyncio.run(asyncio.wait_for(exercise(sock), 120))
+
+
+@pytest.mark.skipif(os.getenv("NEXO_E2E") != "1", reason="NEXO_E2E=1 habilita TCP y Metal.")
+def test_parity_over_two_outbound_connections():
+    from scripts.split_benchmark import listener
+    from scripts.split_parity import run
+
+    async def exercise(port):
+        token = secrets.token_urlsafe(32)
+        env = {**os.environ, "NEXO_TOKEN": token, "HF_HUB_OFFLINE": "1"}
+        clients = []
+
+        async def join():
+            for _ in range(100):
+                try:
+                    _, writer = await asyncio.open_connection("127.0.0.1", port)
+                    writer.close()
+                    await writer.wait_closed()
+                    break
+                except ConnectionRefusedError:
+                    await asyncio.sleep(.02)
+            for name in ("A", "C"):
+                proc = await asyncio.create_subprocess_exec(
+                    sys.executable, "-m", "scripts.split_worker", "--name", name,
+                    "--url", f"http://127.0.0.1:{port}", cwd=ROOT, env=env)
+                clients.append(proc)
+
+        from unittest.mock import patch
+        start = asyncio.create_task(join())
+        try:
+            with patch.dict(os.environ, NEXO_TOKEN=token):
+                async with listener("127.0.0.1", port, 3) as hub:
+                    await start
+                    result = await run(2, hub)
+                    assert result["parity_passed"] and result["mode"] == "local_processes"
+                    assert len(result["comparisons"]) == 2
+                    assert hub.transfer_bytes > 1_000_000
+        finally:
+            await start
+            for proc in clients:
+                if proc.returncode is None:
+                    proc.terminate()
+                await proc.wait()
+
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        port = sock.getsockname()[1]
+    asyncio.run(asyncio.wait_for(exercise(port), 120))
