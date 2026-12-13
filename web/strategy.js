@@ -21,7 +21,7 @@ function scenario(row) {
     (shown < row.partitions ? "…" : "")+'</div>'
 }
 
-export function mount(product) {
+export function mount(product, onPlan) {
   const engine = byId("engine")
   const option = new Option("Auto · Choose by performance","auto")
   engine.prepend(option)
@@ -38,6 +38,7 @@ export function mount(product) {
     '<div id="strategy-choices"></div><div id="strategy-sim"></div></details>'
   engine.after(card)
   let serial = 0, lastKey, running, actual = "fedavg", lastPlan
+  let expires = 0, blocked = false
   const auto = () => engine.value === "auto"
   function render(plan, state) {
     const {local, options, scenarios} = plan
@@ -79,15 +80,21 @@ export function mount(product) {
     card.hidden = !auto()
     const key = JSON.stringify([state?.status, state?.run, state?.capabilities,
       (state?.workers || []).map(w=>[w.id,w.status !== "offline",w.enabled]), byId("data-kind").value])
-    if(!auto()) { serial++; lastKey = null; return }
+    if(!auto()) { serial++; lastKey = null; blocked = false; return }
+    if(!force && (document.hidden || card.closest("[hidden]"))) return
     if(state?.run && state.run === running && lastPlan && active(state)) {
       render(lastPlan,state)
       return
     }
-    if(!force && key === lastKey) return
+    // A business job or a second browser can take the training lock without
+    // changing FedAvg's state. Poll only while this preview is on screen.
+    if(!force && key === lastKey && performance.now() < expires) return
+    expires = performance.now() + 3500
     lastKey = key
     const requestId = ++serial
     if(byId("data-kind").value !== "demo") {
+      blocked = false
+      onPlan()
       byId("strategy-title").textContent = "Plan for your data"
       byId("strategy-why").textContent = "When you press Play, Nexo checks your files before choosing an engine."
       byId("strategy-count").textContent = ""
@@ -99,11 +106,15 @@ export function mount(product) {
       const recommendation = await product("plan",{rounds:8})
       if(serial === requestId && auto()) {
         card.querySelector("details").hidden = false
+        blocked = !recommendation.engine
         render(recommendation, state)
+        onPlan()
       }
     } catch {
       if(serial === requestId) {
         lastKey = null
+        blocked = false
+        onPlan()
         byId("strategy-title").textContent = "Estimate unavailable"
         byId("strategy-why").textContent = "The cluster did not respond. Press Play to check availability again."
         byId("strategy-summary").textContent = ""
@@ -113,7 +124,7 @@ export function mount(product) {
   }
 
   return {
-    auto, update,
+    auto, update, blocked:()=>auto() && blocked,
     engine:()=>auto() ? actual : engine.value,
     select(state) {
       if(!active(state || {})) {

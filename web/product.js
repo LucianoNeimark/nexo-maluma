@@ -121,7 +121,7 @@ function buttons() {
   const multi = engine() === "pipeline"
   const count = (current?.workers || []).filter(w=>w.status!=="offline").length
   const canResume = current?.checkpoint?.resumable && caps.resume && !busy && sameCall
-  $("#flow-play").disabled = !ready || busy || !selected || (strategy?.auto() ? !count && !caps.pipeline : multi ? !caps.pipeline : !count)
+  $("#flow-play").disabled = !ready || busy || !selected || strategy?.blocked() || (strategy?.auto() ? !count && !caps.pipeline : multi ? !caps.pipeline : !count)
   $("#flow-play").hidden = active(current || {})
   $("#flow-stop").hidden = !active(current || {})
   $("#flow-stop").disabled = !ready
@@ -338,7 +338,7 @@ export function setupProduct() {
         ref:$("#ref-input").value.trim() || "HEAD"})
       if(result.planner && !strategy) {
         const {mount} = await import("./strategy.js")
-        strategy = mount(product)
+        strategy = mount(product, buttons)
       }
       candidates(result)
     })

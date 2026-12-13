@@ -20,7 +20,7 @@ CONFLICT = "El checkpoint cambió. Actualizá la corrida."
 STATIC = {"/", "/index.html", "/app.js", "/product.js", "/report.js", "/review.js",
           "/style.css", "/product.css", "/dm-sans.woff2", "/icons.svg",
           "/geist.woff2", "/geist-mono.woff2", "/board.css", "/board.js",
-          "/globe.js", "/earth-dots.json", "/places.css", "/places.js",
+          "/globe.js", "/earth-dots.json", "/places.css", "/places.js", "/strategy.css", "/strategy.js",
           "/logo.svg", "/hub.svg", "/laptop.svg", "/favicon.ico"}
 
 
@@ -55,6 +55,7 @@ class Coordinator:
         self.posts = []
         self.errors = []
         self.report = None
+        self.preview = None
         self.candidate = "mock-call"
         self.main = state()
         self.pipeline = dict(state(), task_id=None, checkpoint=None,
@@ -96,7 +97,9 @@ class Coordinator:
                              confidence="high", dynamic=False, wrappers=["classify"], id=self.candidate,
                              evidence="OpenAI · cuatro etiquetas")
             return route.fulfill(json=dict(kind="sample", files=1, sha="1" * 64,
-                                           candidates=[candidate], warnings=[]))
+                                           candidates=[candidate], warnings=[], planner=self.preview is not None))
+        if path == "/api/product/plan" and self.preview is not None:
+            return route.fulfill(json=self.preview)
         if path == "/api/product/tasks/demo":
             return route.fulfill(json=dict(task_id=TASK, counts={"train": 160, "eval": 40, "test": 40}))
         if path == "/api/product/evaluate":
@@ -206,6 +209,22 @@ def legacy(page: Page, api: Coordinator):
     page.locator("#confirm").click()
     expect(page.locator("#status")).to_have_text("Training")
     assert api.posts == [("/api/start", {"rounds": 8})], api.posts
+
+
+def shared_group(page: Page, api: Coordinator):
+    api.preview = dict(engine=None, options=[], local=True, workers=1, scenarios=[],
+                       reason="Busy with another job", saved=True)
+    page.goto(api.origin + "/#producto")
+    page.locator("#scan-submit").click()
+    page.locator("[data-candidate]").click()
+    expect(page.locator("#strategy-why")).to_have_text("Busy with another job")
+    expect(page.locator("#flow-play")).to_be_disabled()
+    # The shared lock changed without any change to the FedAvg state.
+    api.preview.update(engine="fedavg", options=[dict(engine="fedavg", seconds=None)],
+                       reason="The cluster is available")
+    expect(page.locator("#strategy-why")).to_have_text("The cluster is available", timeout=9500)
+    expect(page.locator("#flow-play")).to_be_enabled()
+    assert all(p in ("/api/product/scan", "/api/product/plan") for p, _ in api.posts)
 
 
 def pipeline(page: Page, api: Coordinator):
@@ -336,7 +355,7 @@ def main():
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch(headless=True, executable_path=chromium_path())
         try:
-            for scenario in (landing, locations, legacy, pipeline, review):
+            for scenario in (landing, locations, legacy, pipeline, shared_group, review):
                 api = Coordinator(origin, product=scenario is not legacy)
                 page = browser.new_page(service_workers="block")
                 page.set_default_timeout(6000)

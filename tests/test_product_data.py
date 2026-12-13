@@ -151,3 +151,16 @@ def test_failed_publication_leaves_no_visible_or_partial_task(api, tmp_path, mon
     with pytest.raises(OSError):
         api("tasks/demo", {})
     assert not list((tmp_path / "tasks").iterdir())
+
+
+def test_split_limit_applies_across_batches_before_upload_mutates(monkeypatch):
+    monkeypatch.setattr(datasets, "COORDINATOR_LIMITS", {"eval.jsonl": 4})
+    upload = datasets.Upload("demo")
+    upload.add("eval", TRAIN[:3])
+    upload.add("eval", TRAIN[3:])
+    before = upload.counts()
+    extra = [{"text": "Necesito una factura fiscal", "label": "pagos"}]
+    with pytest.raises(ValueError, match="4 messages in eval"):
+        upload.add("eval", extra)
+    assert upload.counts() == before
+    upload.add("train", extra)

@@ -20,6 +20,13 @@ from nexo.weights import ROOT
 LABELS = ["envios", "pagos", "devoluciones", "cuenta"]
 SPLITS = ("train", "eval", "test")
 MAX_ROWS = 10_000
+try:
+    from nexo.tasks import LIMITS as COORDINATOR_LIMITS
+except ModuleNotFoundError as exc:
+    if exc.name != "nexo.tasks":
+        raise
+    COORDINATOR_LIMITS = {}  # Standalone v1 has no checkpoint manifest.
+
 _ID = re.compile(r"[a-f0-9]{32}")
 _SCHEMA = dict(schema="nexo.task.v1", kind="support_classification", labels=LABELS)
 
@@ -140,6 +147,9 @@ class Upload:
     def add(self, split: str, rows: list[dict]) -> None:
         if len(self.seen) + len(rows) > MAX_ROWS:
             raise ValueError("Each task can include up to 10,000 messages.")
+        limit = COORDINATOR_LIMITS.get(split + ".jsonl", MAX_ROWS)
+        if len(self.parts[split]) + len(rows) > limit:
+            raise ValueError(f"The coordinator allows up to {limit:,} messages in {split}.")
         keys = {_key(r["text"]) for r in rows}
         if len(keys) != len(rows) or self.seen.intersection(keys):
             raise ValueError("Remove duplicate messages from this batch and across data splits.")
