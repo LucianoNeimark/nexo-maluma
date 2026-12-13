@@ -14,11 +14,15 @@ body:not(.linked)>:not(#pair-mac):not(#contribute) {display:none!important}
 #pair-team:hover{border-color:#bfc6ce;background:#f7f8fa}
 .pair-shell{flex:1;display:grid;align-items:center}
 .pair-copy{min-width:0}
-#pair-menu{text-align:center;padding:clamp(36px,7svh,92px) 0 clamp(22px,4svh,48px)}
+#pair-menu{text-align:center;padding:clamp(32px,5svh,72px) 0 30px}
 #pair-menu h1{font-size:clamp(46px,6.1vw,84px);font-weight:600;letter-spacing:-.058em;line-height:1.05;text-wrap:balance}
 #pair-menu h1 span{white-space:nowrap}
-#pair-menu .pair-idea{margin:19px auto 25px;max-width:26em;text-wrap:balance;font-size:clamp(17px,1.55vw,21px);color:#57595f;letter-spacing:-.026em;line-height:1.45}
-.swarm-actions{justify-content:center}
+#pair-menu .pair-idea{margin:19px auto 25px;max-width:34em;text-wrap:balance;font-size:clamp(17px,1.55vw,21px);color:#57595f;letter-spacing:-.026em;line-height:1.45}
+#swarm-invite{justify-content:center;min-height:47px;gap:12px;border:1px solid #d7dce4;border-radius:9px;letter-spacing:-.018em;padding:0 19px;font-size:15px;font-weight:530;background:white}
+#swarm-invite:hover{border-color:#aeb8c7;background:#f7f9fc}
+#swarm-copied:not(:empty){max-width:450px;margin:12px auto 0;color:#146548;font-size:14px;line-height:1.45}
+#swarm-copied textarea{display:block;width:100%;padding:10px;font:14px/1.4 Geist,system-ui,sans-serif;margin-top:8px;color:#181b22;resize:vertical}
+.swarm-actions{justify-content:center;gap:10px}
 .swarm-actions a{font-size:15px;min-height:47px;padding:0 21px;font-weight:530;background:#101010;color:white;border-color:#101010;gap:16px}
 .swarm-actions a:hover{background:#2d2d2d}
 .swarm-actions a svg{transition:transform .18s}
@@ -29,7 +33,7 @@ body:not(.linked)>:not(#pair-mac):not(#contribute) {display:none!important}
 .swarm-guides a+a:before{content:"";width:1px;height:13px;background:#d5d7dc;margin:0 16px}
 .swarm-guides a:hover{color:var(--blue)}
 #swarm-network{position:relative;isolation:isolate;margin:clamp(20px,3svh,48px) auto 0;width:min(100%,1010px)}
-.hardware{position:relative;padding:0 0 14px}
+.hardware{position:relative}
 .hardware:before{content:"";position:absolute;inset:-12px -5% 0;z-index:-1;background:radial-gradient(#b4c6df .8px,transparent .9px) center/15px 15px;mask-image:radial-gradient(ellipse 59% 51%,black 40%,transparent 100%)}
 .hardware>svg{width:100%;overflow:visible;display:block}
 .bus,.signal{stroke-width:1.3;fill:none;stroke:#b3ceff;stroke-linejoin:round;transition:opacity .3s}
@@ -39,9 +43,17 @@ body:not(.linked)>:not(#pair-mac):not(#contribute) {display:none!important}
 .socket{transition:filter .3s,opacity .3s}
 .blade{animation:stack .4s ease-out both;animation-delay:calc(var(--i)*20ms)}
 @keyframes stack{from{opacity:.15;translate:0 -6px}}
-.node-legend{display:grid;grid-template-columns:repeat(3,1fr);line-height:1.5;letter-spacing:-.018em}
-.node-legend strong{display:block;font-size:15px;font-weight:560}
-.node-legend span{font:12px/1.5 var(--mono);color:#586376}
+.node-legend{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));list-style:none;padding:0;margin:7px 0 0;letter-spacing:-.018em}
+.node-legend li{padding:0 15px}
+.node-legend h2{font-size:18px;line-height:1.3;letter-spacing:-.035em;font-weight:610}
+.node-legend h2 span{font:13px var(--mono);color:var(--blue);margin-right:4px;letter-spacing:-.04em}
+.node-legend p{font-size:15px;line-height:1.48;color:#535860;max-width:300px;margin:8px auto 0;text-wrap:pretty}
+.node-legend code,.node-legend b{color:#141b25;font-weight:550;letter-spacing:-.022em}
+.node-legend code{font:13px var(--mono)}
+.node-legend a,.swarm-follow a{color:#064edc;font-weight:520}
+.node-legend a:hover,.swarm-follow a:hover{text-decoration:underline;text-underline-offset:3px}
+.swarm-follow{margin:17px auto 0;font-size:14px;letter-spacing:-.01em;color:#555b66}
+.swarm-follow a{display:inline-block;margin-left:4px}
 .pair-foot{padding:19px 0 26px;border-top:1px solid var(--edge);color:#656970;font-size:13px}
 .pair-foot>span>span{margin:0 3px}
 .pair-utilities{font-weight:450;font-size:13px;gap:19px}
@@ -96,11 +108,7 @@ body:not(.linked)>:not(#pair-mac):not(#contribute) {display:none!important}
   #pair-menu .pair-idea{font-size:16px;line-height:1.45;text-wrap:balance;margin:17px auto 21px;max-width:340px}
   .swarm-guides{font-size:13px}
   #swarm-network{margin-top:26px}
-  .hardware{padding-bottom:23px}
   .hardware:before{inset:-18% -4% 0;opacity:.48;background-size:10px 10px}
-  .node-legend span{font-size:11px;font-family:Geist,system-ui,sans-serif}
-  .node-legend strong{font-size:12px}
-  .node-legend{margin-top:13px}
   .pair-foot{font-size:11px;flex-direction:column-reverse;justify-content:center;gap:14px;padding:18px 0}
   .pair-utilities{font-size:12px;gap:12px}
   #pair-help>p{font-size:15px}
@@ -108,8 +116,6 @@ body:not(.linked)>:not(#pair-mac):not(#contribute) {display:none!important}
   body.linked .topright #mode{display:none}
 }
 @media(max-width:380px){
-  .node-legend strong{font-size:11px}
-  .node-legend span{display:none}
   .pair-foot{justify-content:center}
 }
 @media(prefers-reduced-motion:reduce){#pair-mac *{animation:none;transition:none}}
@@ -120,7 +126,6 @@ body:not(.linked)>:not(#pair-mac):not(#contribute) {display:none!important}
   #pair-menu h1{font-size:clamp(45px,5.6vw,68px)}
   #pair-menu .pair-idea{margin:14px auto 20px;font-size:18px}
   #swarm-network{width:min(940px,100%);margin-top:23px}
-  .hardware{padding-bottom:21px}
 }
 
 #pair-team{display:flex;align-items:center}
@@ -134,4 +139,29 @@ body:not(.linked)>:not(#pair-mac):not(#contribute) {display:none!important}
 }
 @media(max-width:340px){
   #pair-contribute span{display:none}
+}
+
+@media(max-width:800px){
+  .node-legend{grid-template-columns:1fr;gap:18px;max-width:475px;margin:17px auto 0;text-align:left}
+  .node-legend li{position:relative;padding:0 0 0 34px}
+  .node-legend h2 span{position:absolute;left:0;top:3px}
+  .node-legend p{margin:4px 0 0;max-width:none}
+  .swarm-follow{line-height:1.65}
+}
+@media(max-width:550px){
+  #pair-menu{padding-top:32px}
+  .swarm-actions{gap:8px}
+  .swarm-actions a,#swarm-invite{flex:1 0 auto;font-size:14px;min-height:45px;padding:0 10px;gap:7px}
+  .mac-delivery{font-size:12px}
+  .mac-delivery span:last-child{white-space:nowrap}
+}
+@media(max-width:395px){
+  #swarm-invite svg{display:none}
+}
+@media(max-width:354px){
+  .swarm-actions{flex-direction:column}
+  .swarm-actions a,#swarm-invite{width:100%}
+  #swarm-invite svg{display:block}
+  .mac-delivery span:first-child{display:none}
+  .mac-delivery span:last-child{display:block;margin-top:4px}
 }

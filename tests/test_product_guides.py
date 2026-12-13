@@ -100,6 +100,9 @@ def test_mac_zip_published_as_an_immutable_external_asset(tmp_path):
 
     root = cloud.build(tmp_path / "site")
     release = json.loads(Path(cloud.__file__).with_name("mac-release.json").read_text())
+    home = (root / "connect.js").read_text()
+    assert f'Nexo-Mac.zip · {round(release["bytes"] / 1_000_000)} MB' in home
+    assert "@@MAC_SIZE@@" not in home
     config = json.loads((root / 'vercel.json').read_text())
     rules = [r for r in config["redirects"] if r["source"] == "/descargar/mac"]
     assert len(rules) == 1 and not rules[0]["permanent"]

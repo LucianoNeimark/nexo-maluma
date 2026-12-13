@@ -105,7 +105,10 @@ def build(destination):
     public["api/nexo.mjs"] = once(endpoint, '"../coordinator.mjs"', '"./_core/coordinator.mjs"').encode()
 
     # Keep the executable, release tools and credentials out of the site directory.
-    redirect, package = download(asset(cloud, "mac-release.json"))
+    release = asset(cloud, "mac-release.json")
+    redirect, package = download(release)
+    size_mb = round(json.loads(release)["bytes"] / 1_000_000)
+    public["connect.js"] = once(public["connect.js"].decode(), "@@MAC_SIZE@@", str(size_mb)).encode()
     config = json.loads(public["vercel.json"])
     config["redirects"].insert(0, redirect)
     public["vercel.json"] = json.dumps(config, indent=2).encode()

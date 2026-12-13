@@ -66,11 +66,6 @@ export function showNetwork(root) {
         </defs>
         ${circuit()}${centers.map((_,i)=>chip(i)).join("")}
       </svg>
-      <div class="node-legend">
-        <div><strong>Tu computadora</strong><span>Aporta cómputo</span></div>
-        <div><strong>Coordinador</strong><span>Asigna el trabajo</span></div>
-        <div><strong>Otros nodos</strong><span>Procesan su parte</span></div>
-      </div>
     </div>`
   // Decorative illustration. These stacked dies are independent of model depth.
   centers.forEach((_,i)=>{

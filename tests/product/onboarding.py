@@ -102,6 +102,28 @@ def exercise(browser, site, width, route_name, stale=False):
             check_fit(page)
             if not route_name:
                 expect(page.locator("#pair-team")).to_have_attribute("href", "/equipo/")
+                expect(page.locator("#pair-menu .swarm-actions a")).to_have_attribute("href", "/descargar/mac")
+                expect(page.locator(".mac-delivery")).to_contain_text("Nexo-Mac.zip")
+                expect(page.locator("#swarm-network li")).to_have_count(3)
+                expect(page.locator("#swarm-network")).to_contain_text("Coordinar.command")
+                expect(page.locator("#swarm-network")).to_contain_text("Nexo.app")
+                expect(page.locator("#swarm-network a[href='/sesion/']")).to_be_visible()
+                # The invitation must be reusable without sharing the sender's state.
+                page.evaluate("history.replaceState(null,'','/?id=omit-this#private-test')")
+                button = page.locator("#swarm-invite")
+                button.focus()
+                page.keyboard.press("Enter")
+                expect(page.locator("#swarm-copied")).to_contain_text("Copiado")
+                message = page.evaluate("window.invitation")
+                assert re.findall(r"https?://\S+", message) == [ORIGIN+"/descargar/mac", ORIGIN+"/unirse/"]
+                assert all(v not in message for v in ("omit-this", "private-test", "nexo1.", "nxw_", "nxo_"))
+                page.evaluate("() => { navigator.clipboard.writeText = async () => { throw new Error('denied') } }")
+                button.click()
+                field = page.locator("#swarm-copied textarea")
+                expect(field).to_have_value(message)
+                expect(field).to_be_focused()
+                check_fit(page)
+                page.evaluate("history.replaceState(null,'','/')")
             target = page.locator("#retry-local" if route_name == "#entrenar" else "#pair-local")
             expect(target).to_be_visible()
             assert page.evaluate("window.requests") == []

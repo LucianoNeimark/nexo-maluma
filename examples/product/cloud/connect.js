@@ -67,16 +67,35 @@ gate.innerHTML = `
     <div class="pair-copy">
       <div id="pair-menu">
         <h1>Entrená IA <span>en equipo.</span></h1>
-        <p class="pair-idea">Uní la potencia de varias Macs para entrenar un mismo modelo, aunque estén en distintos países.</p>
+        <p class="pair-idea">Conectá tu Mac con la de un amigo. Nexo reparte el entrenamiento según la capacidad y la conexión de cada una.</p>
         <div class="swarm-actions">
           <a href="/descargar/mac">Descargar para Mac <svg aria-hidden="true" width="18" height="18" viewBox="0 0 20 20"><path d="M10 2v11m-4-4 4 4 4-4M3 13v4h14v-4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
+          <button type="button" id="swarm-invite">Copiar invitación <svg aria-hidden="true" width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round"><rect x="7" y="7" width="10" height="11" rx="2"/><path d="M4.5 13H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h7a2 2 0 0 1 2 2v.5"/></svg></button>
         </div>
-        <p class="mac-delivery">Un solo ZIP para coordinar o sumarte.</p>
+        <p class="mac-delivery">Nexo-Mac.zip · @@MAC_SIZE@@ MB <span>·</span> <span>Apple Silicon · macOS 14+</span></p>
+        <div id="swarm-copied" role="status"></div>
         <nav class="swarm-guides" aria-label="Guías de Nexo">
           <a href="/unirse/">Cómo sumarme</a>
           <a href="/coordinar/">Coordinar un equipo</a>
         </nav>
-        <section id="swarm-network" aria-label="Cómo se distribuye el entrenamiento"></section>
+        <section id="swarm-network" aria-label="Cómo entrenar por capas con un amigo">
+          <div id="swarm-diagram" aria-hidden="true"></div>
+          <ol class="node-legend" role="list">
+            <li>
+              <h2><span>01</span> Preparen las Macs</h2>
+              <p>Un solo ZIP para coordinar o sumarte. Descompriman <b>Nexo-Mac.zip</b> y conecten ambas Macs a <a href="https://tailscale.com/download/mac" target="_blank" rel="noopener noreferrer">Tailscale</a>.</p>
+            </li>
+            <li>
+              <h2><span>02</span> Creá la sesión</h2>
+              <p>Compartí tu Mac en <a href="https://login.tailscale.com/admin/machines" target="_blank" rel="noopener noreferrer">Machines → Share</a>. Abrí <code>Coordinar.command</code> y dejá abierta la Terminal con el código.</p>
+            </li>
+            <li>
+              <h2><span>03</span> Invitá a tu amigo</h2>
+              <p>Pasale el enlace y el código por privado. Tu amigo acepta el enlace, abre <b>Nexo.app</b>, pega el código y elige <b>Aportar</b>.</p>
+            </li>
+          </ol>
+          <p class="swarm-follow">Dejen las dos Macs despiertas. <a href="/sesion/">Ver sesión en vivo <span aria-hidden="true">→</span></a></p>
+        </section>
       </div>
       <section id="pair-help" aria-labelledby="start-heading" hidden>
         <a class="setup-link" href="#inicio">← Volver</a>
@@ -96,9 +115,8 @@ gate.innerHTML = `
     </div>
   </div>
   <div class="pair-foot">
-    <span>Apple Silicon <span aria-hidden="true">·</span> macOS 14+</span>
+    <span>App con firma local, sin notarización de Apple.</span>
     <div class="pair-utilities">
-      <a href="/sesion/">Ver sesión</a>
       <button id="pair-local" type="button">Panel local</button>
       <details id="pair-other"><summary>Vincular pantalla</summary>
         <form>
@@ -112,7 +130,14 @@ gate.innerHTML = `
     </div>
   </div>`
 document.body.append(gate)
-showNetwork($("#swarm-network"))
+showNetwork($("#swarm-diagram"))
+// Only fixed, public links are shareable. Never copy the current page URL.
+copyMessage($("#swarm-invite"), $("#swarm-copied"),
+  "¿Te sumás a entrenar conmigo en Nexo? Descargá el ZIP para Mac desde " +
+  new URL("/descargar/mac", location.origin).href +
+  " y descomprimilo. Te paso por privado el acceso de Tailscale y el código. " +
+  "Abrí Nexo.app, pegá el código y elegí Aportar. Guía paso a paso en " +
+  new URL("/unirse/", location.origin).href)
 let connecting = false
 copyMessage($("#request-project"), $("#project-status"),
   "Quiero entrenar mi primer modelo en Nexo. ¿Me compartís por privado la carpeta del proyecto con Abrir Nexo Web.command y las instrucciones para preparar mi Mac?")
