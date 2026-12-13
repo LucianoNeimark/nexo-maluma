@@ -24,17 +24,18 @@ export function copyMessage(button, feedback, message) {
 }
 
 export function roleChoices(hosted) {
-  const action = hosted ? 'button type="button" id="pair-local"' : 'a href="#entrenamiento" id="home-start"'
   return `<div class="role-choices">
-    <${action} aria-label="Entrenar mi modelo">
-      ${icon("Layers3")}<span><b>Entrenar mi modelo</b><small>Elegí los ejemplos, sumá Macs y probá el resultado.</small></span>${icon("ArrowRight")}
-    </${hosted ? "button" : "a"}>
+    <a href="${hosted ? "/equipo/" : "#entrenamiento"}" id="${hosted ? "pair-team" : "home-start"}" aria-label="Entrenar mi modelo">
+      ${icon("Layers3")}<span><b>Entrenar mi modelo</b><small>${hosted ? "Definí los aciertos que buscás e invitá a tu equipo." : "Elegí los ejemplos, sumá Macs y probá el resultado."}</small></span>${icon("ArrowRight")}
+    </a>
     <button id="${hosted ? "pair" : "home"}-contribute" type="button" data-contribute aria-label="Aportar mi computadora">
       ${icon("Laptop")}<span><b>Aportar mi computadora</b><small>Prestá la potencia de tu Mac a otro equipo.</small></span>${icon("ArrowRight")}
     </button>
   </div>`
 }
 
+const cloud = !!document.querySelector('script[src="/connect.js"]')
+const cloudRequest = "Quiero aportar mi Mac al entrenamiento en Nexo. ¿Me pasás por privado el código de aporte y el proyecto actualizado con Aportar-en-Nexo.command?"
 const dialog = document.createElement("dialog")
 dialog.id = "contribute"
 dialog.lang = "es-AR"
@@ -47,12 +48,21 @@ dialog.innerHTML = `
   <div class="join-body">
     <p>Tu Mac procesa ejemplos y devuelve los ajustes al equipo. Podés desconectarte cuando quieras.</p>
     <div class="requirements">${icon("Laptop")} Mac con Apple Silicon · macOS 14 o posterior</div>
+    ${cloud ? `<ol class="nexo-steps">
+      <li><b>Pedí el código de aporte</b><p>Quien abrió el equipo lo genera en Nexo. Se comparte por privado y dura una hora.</p></li>
+      <li><b>Conectá tu Mac</b><p>Con el proyecto actualizado y preparado, abrí <strong>examples/product/Aportar-en-Nexo.command</strong> e ingresá el código en la terminal. Funciona sin VPN.</p></li>
+      <li><b>Dejá la ventana abierta</b><p>Nexo te asigna trabajo y confirma cada aporte. Para salir, presioná Ctrl+C.</p></li>
+    </ol>
+    <p>La Mac envía los ajustes del modelo y métricas de los ejemplos sintéticos a Nexo.</p>
+    <details><summary>¿Usás el kit privado por VPN?</summary>
+    <!-- private-kit -->` : ""}
     <ol class="nexo-steps">
       <li><b>Conectate a la VPN del equipo</b><p>Pedile a quien coordina <strong>Nexo-Nodo.zip</strong>, la IP privada y la clave de sesión.</p></li>
       <li><b>Abrí Nexo Nodo</b><p>Descomprimí el ZIP. Ingresá la IP y la clave solo en la app y elegí <strong>Conectar nodo</strong>.</p></li>
       <li><b>Avisale al equipo que ya estás</b><p>Cuando veas <strong>Listo para entrenar</strong>, dejá la app abierta. Para salir, elegí <strong>Desconectar</strong>.</p></li>
     </ol>
     <div class="join-result">${icon("CheckCircle2")}<span>Cuando la app diga <b>Aporte recibido</b>, tu trabajo llegó al coordinador.</span></div>
+    ${cloud ? "</details>" : ""}
     <button class="primary" type="button" id="ask-invite">Copiar pedido de invitación</button>
     <div id="invite-copy" class="copy-notice" role="status"></div>
     <details><summary>¿Te asignaron un puesto de equipo?</summary>
@@ -61,11 +71,11 @@ dialog.innerHTML = `
   </div>`
 document.body.append(dialog)
 const feedback = dialog.querySelector("#invite-copy")
-copyMessage(dialog.querySelector("#ask-invite"),feedback,request)
+copyMessage(dialog.querySelector("#ask-invite"),feedback,cloud ? cloudRequest : request)
 function showContribution() {
   if (dialog.open) return
   feedback.replaceChildren()
-  dialog.querySelector("details").open=false
+  for (const details of dialog.querySelectorAll("details")) details.open=false
   dialog.showModal()
   dialog.scrollTop=0
 }

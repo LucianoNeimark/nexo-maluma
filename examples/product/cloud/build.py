@@ -1,4 +1,4 @@
-"""Package the public Nexo UI, two-Mac guides and /rondas/ replay into a new directory.
+"""Package the public Nexo UI, private team API, guides and replay into a new directory.
 
 The build includes a private browser connector and no access codes.
 Run with python3 examples/product/cloud/build.py /path/to/new-site.
@@ -54,7 +54,7 @@ def transform(name, source):
                       "Your code stays on the coordinator.",
                       "Use the local panel to scan private repositories.")
     elif name == "contribute.js":
-        source = once(source, '<div class="join-body">', '<div class="join-body">'
+        source = once(source, '<!-- private-kit -->',
                       '<p class="split-route"><a class="pair-guide" href="/unirse/">'
                       '¿Recibiste Nexo-A.zip? Seguí la guía para dos Macs →</a></p>')
     elif name == "product.js":
@@ -88,6 +88,15 @@ def build(destination):
         public[name] = data
     for name in ("connect.js", "connect.css", "vercel.json"):
         public[name] = asset(Path(__file__).resolve().parent, name)
+    # Vercel only bundles the coordinator inside the function. No worker
+    # runtime, model, datasets, operator credentials or checkout files.
+    cloud = Path(__file__).resolve().parent
+    for name in ("package.json", "package-lock.json", "equipo.js", "equipo.css"):
+        public[name] = asset(cloud, name)
+    public["equipo/index.html"] = asset(cloud, "equipo.html")
+    public["api/_core/coordinator.mjs"] = asset(cloud, "coordinator.mjs")
+    endpoint = asset(cloud / "api", "nexo.mjs").decode()
+    public["api/nexo.mjs"] = once(endpoint, '"../coordinator.mjs"', '"./_core/coordinator.mjs"').encode()
     for name in SHARED:
         public["rondas/" + name] = public[name]
     for name in REPLAY_ASSETS:
@@ -95,7 +104,6 @@ def build(destination):
 
     # The public guide only links to the Tailscale console and its official download.
     # A private kit, invitation URLs and session keys never belong in this build.
-    cloud = Path(__file__).resolve().parent
     for name in ("guide.css", "guide.js"):
         public[name] = asset(cloud, name)
     template = asset(cloud, "guide.html").decode()
@@ -120,7 +128,7 @@ def build(destination):
             raise ValueError("Unresolved guide template")
         public[route + "/index.html"] = data.encode()
     destination.mkdir(parents=True, exist_ok=False)
-    for directory in ("rondas", "unirse", "coordinar"):
+    for directory in ("rondas", "unirse", "coordinar", "equipo", "api", "api/_core"):
         (destination / directory).mkdir()
     for name, data in public.items():
         (destination / name).write_bytes(data)

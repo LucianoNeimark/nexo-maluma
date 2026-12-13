@@ -2,12 +2,21 @@
 
 Nexo conecta las Macs de tu equipo para ajustar Qwen. En el ejemplo, el modelo aprende a clasificar consultas de soporte sobre envíos, pagos, devoluciones y cuentas.
 
-## Probalo en una Mac
+## Entrená con el agente de Nexo
+
+Abrí [Nexo Equipo](https://nexo-rondas.vercel.app/equipo/) con el archivo privado de operador `nexo-equipo.txt`. Elegí una meta de aciertos y el máximo de rondas. Podés cerrar el panel. Nexo mantiene el pedido en la nube y reparte los ejemplos entre los nodos disponibles.
+
+- **Invitá al equipo.** Generá el código de aporte y compartilo por privado con personas de confianza. Guardá el archivo de operador para vos.
+- **Aportá tu Mac.** Con el proyecto actualizado y preparado mediante `./nexo.sh setup`, abrí [Aportar-en-Nexo.command](examples/product/Aportar-en-Nexo.command), ingresá el código en la terminal y dejá esa ventana abierta. Este modo funciona sin VPN.
+
+El agente guarda los ajustes y las métricas del conjunto sintético. Para calcular cada ronda necesita al menos una Mac. La [guía del agente](docs/agente-nexo.md) explica qué aprende, qué mide y qué queda en la nube.
+
+## Opción local
 
 En una Mac con Apple Silicon y Python 3.12, hacé doble clic en [Abrir Nexo Web.command](examples/product/cloud/Abrir%20Nexo%20Web.command) y dejá la terminal abierta. Desde [Nexo en Vercel](https://nexo-rondas.vercel.app/) controlás el coordinador local. La primera prueba usa tres nodos en esa misma Mac.
 
-- [Entrenar mi modelo](https://nexo-rondas.vercel.app/#entrenar) te guía para conectar el navegador con tu Mac. Pulsá **Entrenar**, elegí las rondas y confirmá con **Empezar a entrenar**. En esa misma ventana podés elegir **Usar mis propios datos**.
-- [Aportar mi computadora](https://nexo-rondas.vercel.app/#aportar) abre los pasos para sumarte al equipo. Conectate a su VPN e ingresá la dirección privada y la clave en **Nexo Nodo**. La app muestra **Listo para entrenar** cuando espera trabajo y **Aporte recibido** cuando el coordinador confirma tu aporte.
+- [Usar solo esta Mac](https://nexo-rondas.vercel.app/#entrenar) te guía para conectar el navegador con tu Mac. Pulsá **Entrenar**, elegí las rondas y confirmá con **Empezar a entrenar**. En esa misma ventana podés elegir **Usar mis propios datos**.
+- Para el kit privado por VPN, abrí [Aportar mi computadora](https://nexo-rondas.vercel.app/#aportar) y elegí **¿Usás el kit privado por VPN?**. Conectate a su VPN e ingresá la dirección privada y la clave en **Nexo Nodo**. La app muestra **Listo para entrenar** cuando espera trabajo y **Aporte recibido** cuando el coordinador confirma tu aporte.
 
 Para sumar otras Macs, abrí [Nexo Coordinador.command](Nexo%20Coordinador.command) en la VPN del grupo y usá el panel que abre. En **Invitar → Copiar invitación** obtenés un mensaje con la guía. Compartí `Nexo-Nodo.zip`, la IP y la clave de sesión por privado con las personas de confianza. Esperá a que aparezcan sus Macs en el gráfico antes de entrenar.
 

@@ -79,7 +79,7 @@ def exercise(browser, site, width, route_name, stale=False):
             dialog.locator("#ask-invite").click()
             expect(dialog.locator("#invite-copy")).to_contain_text("Copiado")
             message = page.evaluate("window.invitation")
-            assert "Nexo-Nodo.zip" in message and "privad" in message.lower()
+            assert "Aportar-en-Nexo.command" in message and "privad" in message.lower()
             assert not re.search(r"[a-zA-Z0-9_-]{32,}|https?://|\d+\.\d+\.\d+\.\d+", message)
             # The package instructions can be directly visible or expandable.
             visible = dialog.inner_text()
@@ -103,6 +103,8 @@ def exercise(browser, site, width, route_name, stale=False):
                 expect(help_box).to_be_visible()
                 assert "Abrir Nexo Web.command" in help_box.inner_text()
             check_fit(page)
+            if not route_name:
+                expect(page.locator("#pair-team")).to_have_attribute("href", "/equipo/")
             target = page.locator("#retry-local" if route_name == "#entrenar" else "#pair-local")
             expect(target).to_be_visible()
             assert page.evaluate("window.requests") == []

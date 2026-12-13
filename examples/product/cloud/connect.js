@@ -63,9 +63,12 @@ gate.innerHTML = `
     <div class="pair-copy">
       <div id="pair-menu">
         <h1>Un modelo.<br>Varias Macs.</h1>
-        <p class="pair-idea">Nexo reparte el entrenamiento de un modelo de IA entre las computadoras de tu equipo.</p>
+        <p class="pair-idea">Dale una meta al agente de Nexo. Reparte el trabajo entre las Macs y elige cuándo parar.</p>
         ${roleChoices(true)}
-        <a class="setup-link" href="#entrenar">¿Primera vez? Cómo empezar a entrenar</a>
+        <div class="pair-local-actions">
+          <button type="button" id="pair-local">Usar solo esta Mac</button>
+          <a class="setup-link" href="#entrenar">Cómo prepararla</a>
+        </div>
         <details id="pair-other"><summary>Vincular otro dispositivo</summary>
           <p>Para manejar el panel desde otro dispositivo, pedí un código en <b>Dispositivos</b>. Si querés aportar tu Mac, elegí <a href="#aportar">Aportar mi computadora</a>.</p>
           <form>
@@ -77,7 +80,7 @@ gate.innerHTML = `
       </div>
       <section id="pair-help" aria-labelledby="start-heading" hidden>
         <a class="setup-link" href="#inicio">← Volver</a>
-        <h1 id="start-heading" tabindex="-1">Tu primer entrenamiento</h1>
+        <h1 id="start-heading" tabindex="-1">Entrená en esta Mac</h1>
         <p>Enseñale a Qwen a clasificar mensajes de clientes. Empezá con una Mac o <a class="pair-guide" href="/coordinar/">repartí las capas entre dos Macs</a>.</p>
         <ol class="nexo-steps">
           <li><b>Prepará tu Mac</b><p>Necesitás Apple Silicon, Python 3.12 y la carpeta del proyecto Nexo.</p>
@@ -116,7 +119,11 @@ function controls(slug, rpc) {
   button.id = "device-link"
   button.textContent = "Dispositivos"
   button.title = "Administrar conexión"
-  $(".topright").prepend(button)
+  const teamLink = document.createElement("a")
+  teamLink.href="/equipo/"
+  teamLink.id="agent-link"
+  teamLink.textContent="Agente"
+  $(".topright").prepend(teamLink,button)
   const box = document.createElement("dialog")
   box.lang = "es-AR"
   box.id = "pair-controls"
