@@ -1,5 +1,7 @@
 # Nexo · Tres Mac, un producto
 
+[Estado del roadmap, evidencia y siguiente ensayo](CHECKPOINT.md) · 13 de diciembre de 2026
+
 **Objetivo de hoy.** Importar un repositorio de GitHub, identificar una llamada a OpenAI o Anthropic y elegir Play. Entrenar en las tres Mac, demostrar una caída y su recuperación, medir calidad y costo, sustituir la llamada en un ejemplo funcional y revertir el cambio. Probar también un modelo dividido por capas con gradientes entre equipos y medir el límite real de memoria.
 
 ## Copiá tu prompt completo en el agente de tu Mac

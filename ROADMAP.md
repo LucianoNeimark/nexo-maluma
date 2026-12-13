@@ -1,5 +1,7 @@
 # Nexo · Roadmap para las tres Mac
 
+[**Checkpoint del equipo · 13 de diciembre, 13:42 ART**](docs/hackathon/CHECKPOINT.md) · Ya se probó el entrenamiento federado con tres Mac y la recuperación de una ronda. Los dos modelos por capas pasaron pruebas locales. El siguiente ensayo distribuye las capas entre tres equipos físicos.
+
 [Plan de ejecución y prompts por persona](docs/hackathon/README.md)
 
 **Objetivo del piloto.** Elegir una llamada cara de un repositorio, entrenar un modelo propio en las Mac del equipo y entregar un cambio reversible que baje el costo por tarea resuelta sin degradar el servicio. La primera candidata es clasificar tickets de soporte. Permite medir aciertos, errores y derivaciones con el modelo que ya tenemos.
@@ -19,7 +21,7 @@ El equipo confirmó tres Mac físicas. El [resumen de dos corridas VPN](docs/lin
 
 Cada proceso carga Qwen2.5 0.5B a 4 bits. [El entrenador](nexo/model.py) congela la base y ajusta la matriz B de LoRA en las últimas ocho capas. [El coordinador](nexo/coordinator.py) promedia adaptadores por cantidad de ejemplos. Los 160 ejemplos de entrenamiento y los 40 de evaluación son sintéticos. Falta demostrar aceleración, capacidad para un modelo mayor y ahorro en una aplicación real. En la última corrida hubo 37 aciertos en la ronda 7 y 36 en la 8. Conviene guardar cada ronda y elegir la versión con validación independiente.
 
-## Alcance para la hackathon
+## Alcance inicial para la hackathon
 
 El [plan vigente para hoy](docs/hackathon/README.md) apunta al recorrido completo con ambos motores. Este recorte sirve como respaldo demostrable mientras avanzan las tres ramas en paralelo.
 
@@ -43,7 +45,7 @@ Secuencia técnica por dependencias. Cada frente avanza al siguiente hito en cua
 
 ## 1. Que ninguna caída obligue a empezar de cero
 
-Hoy se conserva el último adaptador finalizado. Una nueva corrida arranca desde la base. El conjunto de participantes queda fijo y una espera de 60 segundos sin un aporte puede abortar el entrenamiento. Hay tres interrupciones distintas que resolver.
+El MVP original conservaba el último adaptador finalizado y exigía un conjunto fijo de participantes. El motor FedAvg integrado ya guarda rondas y reasigna particiones. La [guía de recuperación](docs/recuperacion.md) registra qué interrupciones se probaron y en qué equipos.
 
 | Interrupción | Qué implementar | Prueba de aceptación |
 |---|---|---|
