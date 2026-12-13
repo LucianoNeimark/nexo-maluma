@@ -96,8 +96,9 @@ def build(destination):
     # Vercel only bundles the coordinator inside the function. No worker
     # runtime, model, datasets, operator credentials or checkout files.
     cloud = Path(__file__).resolve().parent
-    for name in ("package.json", "package-lock.json", "equipo.js", "equipo.css"):
+    for name in ("package.json", "package-lock.json", "equipo.js", "equipo.css", "session.js", "session.css"):
         public[name] = asset(cloud, name)
+    public["sesion/index.html"] = asset(cloud, "session.html")
     public["equipo/index.html"] = asset(cloud, "equipo.html")
     public["api/_core/coordinator.mjs"] = asset(cloud, "coordinator.mjs")
     endpoint = asset(cloud / "api", "nexo.mjs").decode()
@@ -129,7 +130,7 @@ def build(destination):
             raise ValueError("Unresolved guide template")
         public[route + "/index.html"] = data.encode()
     destination.mkdir(parents=True, exist_ok=False)
-    for directory in ("unirse", "coordinar", "equipo", "api", "api/_core"):
+    for directory in ("unirse", "coordinar", "sesion", "equipo", "api", "api/_core"):
         (destination / directory).mkdir()
     for name, data in public.items():
         (destination / name).write_bytes(data)

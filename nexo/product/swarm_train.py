@@ -72,7 +72,7 @@ async def _step(pipe, task, order, before, after, folder):
 
 
 async def train(hub, local, folder: Path, *, steps=4, quantum=2, wait=90, min_peers=1,
-                demo=False, progress=print, on_commit=None) -> dict:
+                demo=False, progress=print, on_commit=None, observe=None) -> dict:
     """Use a fresh session folder. On peer loss, replay only the uncommitted step."""
     if (any(type(v) is not int or not 1 <= v <= 20 for v in (steps, quantum))
             or type(min_peers) is not int or not 1 <= min_peers <= 8
@@ -100,6 +100,8 @@ async def train(hub, local, folder: Path, *, steps=4, quantum=2, wait=90, min_pe
         events.append(entry)
         report["elapsed_s"] = monotonic() - started
         _publish(folder, report)
+        if observe:
+            observe(report)
         if progress:
             progress(f"Swarm {kind} · {len(losses)}/{steps} · {json.dumps(fields)}")
 

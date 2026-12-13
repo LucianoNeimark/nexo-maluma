@@ -154,7 +154,7 @@ class Rehearsal:
             raise RuntimeError("La prueba no coincide con la referencia. Revisá report.json.")
 
 
-async def session(args, local, folder, address):
+async def session(args, local, folder, address, view=None):
     demo = args.command == "demo"
     token = secrets.token_hex(24)
     with socket.socket() as sock:
@@ -167,6 +167,18 @@ async def session(args, local, folder, address):
         server = uvicorn.Server(uvicorn.Config(app, access_log=False, log_level="error",
                                  proxy_headers=False, timeout_graceful_shutdown=4))
         serving = asyncio.create_task(server.serve(sockets=[sock]))
+
+        latest = None
+
+        def observe(report, *, stopped=False):
+            nonlocal latest
+            latest = report
+            if view and view.enabled:
+                # Publish completion only after the verified adapter exchange.
+                if (not stopped and report and report["events"][-1]["event"] == "complete"
+                        and "distribution" not in report):
+                    return
+                view.update(report, hub.available(), target=args.steps, stopped=stopped)
 
         async def replacement(step):
             if step == 2:
@@ -184,21 +196,30 @@ async def session(args, local, folder, address):
                     if serving.done():
                         raise RuntimeError("No se pudo iniciar el coordinador.")
                     await asyncio.sleep(.05)
+            observe(None)
             if test:
                 log("Demo local · un solo equipo · procesos y entrenamiento reales")
                 await test.add()
                 await test.add()
             else:
+                if view and view.enabled:
+                    log("Seguí la sesión en esta Mac · https://nexo-rondas.vercel.app/sesion/")
+                else:
+                    log("Monitor local no disponible. El entrenamiento sigue en Terminal.")
                 log("Compartí este código solo con participantes de confianza, por privado.")
                 log(invitation(address, port, token))
                 log("Dejá esta ventana abierta. El código vence cuando se cierra la sesión.")
             report = await train(hub, local, folder, steps=args.steps, quantum=args.quantum,
                                  wait=args.wait, min_peers=args.min_peers, demo=demo, progress=log,
-                                 on_commit=replacement if test else None)
+                                 on_commit=replacement if test else None, observe=observe)
             hub.freeze()
             report["distribution"] = await distribute(
                 hub, (folder / "adapter.safetensors").read_bytes(), progress=log)
             _publish(folder, report)
+            observe(report)
+        except BaseException:
+            observe(latest, stopped=True)
+            raise
         finally:
             hub.freeze()
             try:
@@ -215,6 +236,9 @@ async def session(args, local, folder, address):
         log(f"Aportes por nodo en pasos confirmados · {report['contributions']}")
         log(f"SHA-256 · {report['adapter_sha256']}")
         log(f"Informe · {folder / 'report.json'}")
+        if view and view.enabled:
+            # Leave the final, read-only snapshot available for a polling browser.
+            await asyncio.sleep(4)
 
 
 def arguments(argv=None):
@@ -260,7 +284,10 @@ def main():
         info = dict(calibration("A", args.max_layers), name="N-" + secrets.token_hex(4))
         contribute(tailnet_host(), tailnet_host(address), port, token, info, folder, not args.no_seed)
     else:
-        asyncio.run(session(args, calibration("B", args.max_layers), folder, own))
+        from nexo.product.swarm_monitor import monitor
+        local = calibration("B", args.max_layers)
+        with monitor() if args.command == "host" else nullcontext(None) as view:
+            asyncio.run(session(args, local, folder, own, view))
 
 
 if __name__ == "__main__":

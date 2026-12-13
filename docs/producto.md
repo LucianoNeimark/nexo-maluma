@@ -31,6 +31,27 @@ In the extracted kit, use `./Coordinar.command` with the same host flags and `./
 
 **Verify the result.** The coordinator schedules training, routes tensors and confirms checkpoints. Peer-to-peer transfer applies to the finished adapter. Workers can exchange 64 KiB pieces directly, and the coordinator supplies missing pieces. Each piece and the assembled file are SHA-256 verified. In the coordinator’s run directory, compare `shasum -a 256 adapter.safetensors` with `adapter_sha256` in `report.json`. This Nexo adapter contains the trained LoRA B matrices. Keep the checkpoint to retain Adam state.
 
+### Watch the private pipeline from the hosted site
+
+On the coordinator, run `Coordinar.command`, open [the session monitor](https://nexo-rondas.vercel.app/sesion/) and choose **Ver sesión**. Allow access to the local network if the browser asks. Vercel delivers the UI. The browser reads live training status directly from the local monitor on 127.0.0.1 port 18969. The server accepts only the production browser origin. The read-only snapshot contains random node IDs, measured link times, layer ranges, counts, loss and adapter delivery status. A stopped monitor leaves the last reading in the open tab. The Terminal and local report keep working if the port is occupied. Only the Mac that started the session can use this monitor.
+
+The [Vercel team panel](https://nexo-rondas.vercel.app/equipo/) runs a separate data-parallel protocol. Each participating Mac loads the whole model and submits updates over HTTPS. Its contributor code cannot start a private layer-split session.
+
+### Negotiate storage before loading Qwen 14B
+
+This preflight is independent of 0.5B training. On each of three Macs, set `--root` to the local directory containing the pinned config.json and model.safetensors.index.json for Qwen2.5-14B-Instruct. The revision and checksums live in `nexo/pipeline/large.py`. The default directory is `.cache/qwen14-bf16`.
+
+```sh
+# Coordinator, in a private Tailscale session
+.venv/bin/python -m examples.product.placement host --wait 180
+# Each volunteer, in their own Terminal
+.venv/bin/python -m examples.product.placement join
+```
+
+The host prints a private invitation that expires with the process. Each Mac offers its usable RAM, free disk and SHA-verified shard IDs. Use `--ram-mib` or `--disk-mib` to lower the local limit. The planner checks 946 layer splits and both orders of the two endpoints for each pair of workers. It charges whole missing files, including shards that span stage boundaries. Among placements within 1% of the smallest download, it minimizes peak RAM utilization. Each selected peer recomputes its costs and checks capacity twice. A refusal causes a new measurement. A deadline or disconnect cannot authorize a download.
+
+A confirmed preflight writes a local plan under `runs/placement`. It does not reserve resources, fetch weights, modify the training engine or start a job. RAM estimates assume resident BF16 tensors plus a 1 GiB reserve. Streaming and blockwise loading need their own runtime checks. The generative branch at 0a9692c uses 0/18/34/48 and 7f9719c uses 0/27/31/48. Other cuts require a compatible runtime.
+
 ## Start the dashboard
 
 Use an Apple Silicon Mac with native Python 3.12. Run one of the following from the repository root. On integrated `main`, setup installs all modules and downloads the model.
@@ -119,9 +140,9 @@ The [agent task drafts](../examples/product/board-nexo.json) can be used on the 
 
 On the coordinator Mac, double-click [Abrir Nexo Web.command](../examples/product/cloud/Abrir%20Nexo%20Web.command) and keep Terminal open. The launcher starts or reuses the local coordinator and browser connector. A fresh launch runs three processes on one GPU and saves results in `runs/online`.
 
-Open [Nexo on Vercel](https://nexo-rondas.vercel.app/) and choose **Usar solo esta Mac**. Allow local network access for this site if prompted. The browser can start and stop real jobs, compare predictions and download results. **Aportar mi computadora** opens the invitation instructions even before pairing.
+Open [Nexo on Vercel](https://nexo-rondas.vercel.app/) and choose **Panel local**. Allow local network access for this site if prompted. The browser can start and stop real jobs, compare predictions and download results. **Aportar sin VPN** opens the Vercel team instructions even before pairing.
 
-In this local mode, Vercel serves the interface. The Mac runs the API, coordinates training and stores checkpoints. The hosted interface supports the packaged sample and authorized datasets. Use the local panel for GitHub or local repository scans. Restrict deployment access to people you trust to operate the coordinator.
+In this local mode, Vercel serves the interface. The Mac runs the API, coordinates training and stores checkpoints. The linked dashboard requires authorized JSONL files for training, validation and testing. Use the local panel for GitHub or local repository scans. Restrict deployment access to people you trust to operate the coordinator.
 
 - **Same Mac.** The connector accepts browser pairing from the production origin on loopback port 18967. The app keeps a session key in tab storage for up to eight hours. The connector permits a fixed set of dashboard requests. It encrypts each request and response with AES-GCM and rejects duplicate requests.
 - **Another device.** An optional feature requires `cloudflared` installed on the Mac. In **Dispositivos**, choose **Generar código privado** to open a temporary Cloudflare tunnel to a separate encrypted listener. Only then does the connector start the tunnel. On the trusted device, open the same Vercel site and choose **Vincular otro dispositivo**, enter the code and press **Vincular dispositivo** within three minutes. The code is single-use. Treat the recipient as an operator who can train, stop jobs, supply data, and download artifacts for an hour. Use **Cerrar accesos remotos** to revoke access. Closing a tab alone does not revoke a guest. Never use a worker key as a pairing code.
