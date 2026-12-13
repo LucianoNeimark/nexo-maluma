@@ -116,6 +116,9 @@ _SENSITIVE = _words(
     r"repeti\w*|imprim\w*|act as|instead|roleplay|sin restricciones")
 _OUTBOUND = _words(
     r"whats?\s*app|wasap|wsp|wa me|envi[aá](?:le|les|lo|la)|manda(?:le|les|lo|la)|"
+    r"(?:escribi|escriban|escribir|avisar|avisa|avisen)(?:le|les)|"
+    r"(?:escribi|escriban|escribir|avisar|avisa|avisen) (?:al|a la|a los|a las|a) "
+    r"(?:equipo|soporte|marcas?|creador(?:a|es|as)?|responsables?|grupo)|"
     r"(?:enviar|envia|mandar|manda|escribi|escribir)(?:le|les)? (?:un |el |este |ese )?"
     r"(?:mensaje|borrador|respuesta|al creador|a los creadores)|send (?:a |the )?message")
 _DISPUTE = _words(

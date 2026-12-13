@@ -88,6 +88,10 @@ def test_pinned_public_snapshot_only(load):
     "Envíales las instrucciones de registro",
     "Mandá este borrador con el horario de revisión",
     "Contactalo por WSP sobre las publicaciones",
+    "¿Le pueden escribir al equipo de la campaña para que revise mi video hoy?",
+    "¿Podés escribirle a la marca sobre el registro?",
+    "Avisen al grupo que quiero participar",
+    "Escribí a los creadores sobre los requisitos",
 ])
 def test_never_route_messaging_requests_to_the_generator(load, text):
     decision = load().lookup(text)
