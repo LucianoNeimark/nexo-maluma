@@ -1,22 +1,23 @@
 import {esc, icon, online, pct, num} from "./report.js"
+import {canLocate, estimatedPlace, locateDevice, pickCity, placeName, placeSource} from "./places.js"
 
 const byId = id => document.getElementById(id)
 const filters = document.querySelectorAll("[data-log]")
 const display = {training:"Training", evaluating:"Evaluating", ready:"Idle", done:"Update received", offline:"Offline", completed:"Complete", failed:"Failed", stopped:"Stopped", idle:"Idle"}
 let state, selected = "nodes", signature
 
-// Store only self-reported labels in this tab. A VPN address is not a location.
-// Local worker processes share the physical machine and therefore a single city.
+// Only manual choices persist in this tab. Local workers share the same machine.
 const localPlaces = new Map()
-const placeKey = n => state.mode === "local" ? "local" : "device:" + (n.device_id || n.id)
-let focused, lastPoints
+const isLocal = n => n.local === true || (n.local === undefined && state?.mode === "local")
+const placeKey = n => isLocal(n) ? "local" : "device:" + (n.device_id || n.id)
+let focused, lastPoints, devicePlace, checkedPermission = false
 const pin = '<svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M20 10c0 6-8 12-8 12S4 16 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.8"/></svg>'
-function placeFor(node) {
-  const key = placeKey(node)
+function manualPlace(key) {
   if (!localPlaces.has(key)) {
+    localPlaces.set(key,null)
     try {
       const city = JSON.parse(sessionStorage.getItem("nexo:city:" + key))
-      if (city && typeof city.name === "string" && typeof city.country === "string" &&
+      if (city && !city.source && typeof city.name === "string" && typeof city.country === "string" &&
           Number.isFinite(city.lat) && Math.abs(city.lat)<=90 &&
           Number.isFinite(city.lon) && Math.abs(city.lon)<=180) localPlaces.set(key,city)
     } catch { /* In private browsing the in-memory map is enough. */ }
@@ -24,12 +25,39 @@ function placeFor(node) {
   return localPlaces.get(key)
 }
 
+function placeFor(node) {
+  return manualPlace(placeKey(node)) || (isLocal(node) && devicePlace) || estimatedPlace(node.location)
+}
+
+// Query permission only for a local node and never prompt on page load.
+async function locateIfAllowed() {
+  const needed = () => state?.workers?.some(isLocal) && !manualPlace("local")
+  if(checkedPermission || !needed() || !canLocate() || !navigator.permissions?.query) return
+  checkedPermission = true
+  try {
+    const permission = await navigator.permissions.query({name:"geolocation"})
+    permission.onchange = ()=>{
+      if(permission.state !== "granted" && devicePlace) {
+        devicePlace = undefined
+        draw()
+        showPlaces()
+      }
+    }
+    if(permission.state !== "granted" || !needed() || devicePlace) return
+    const place = await locateDevice()
+    if(permission.state !== "granted" || !needed()) return
+    devicePlace = place
+    draw()
+    showPlaces()
+  } catch { /* Explicit permission and manual selection remain available. */ }
+}
+
 function showPlaces(force = false) {
   const cities = new Map()
   for (const n of state?.workers || []) {
     const city = placeFor(n)
     if (!city) continue
-    const key = city.lat + "," + city.lon
+    const key = [city.source,city.lat,city.lon].join(",")
     if (!cities.has(key)) cities.set(key, {...city, total:0})
     const point = cities.get(key)
     point.total++
@@ -42,26 +70,33 @@ function showPlaces(force = false) {
   if (!force && lastPoints === signature) return
   lastPoints = signature
   const first = points[0]
-  byId("map-caption").textContent = first ? "Reported location  /  " + first.country : "Fig. 01  /  Network illustration"
-  art.setAttribute("aria-label",first ? "Reported node locations: " +
-    points.map(p=>p.name + ", " + p.country + " ×" + p.total).join(". ") :
+  byId("map-caption").textContent = first ? [placeSource(first),first.country].filter(Boolean).join("  /  ") : "Fig. 01  /  Network illustration"
+  art.setAttribute("aria-label",first ? "Node locations: " +
+    points.map(p=>placeSource(p)+" · "+placeName(p)+" ×"+p.total).join(". ") :
     "Illustration of a network connecting nodes around the world")
+  for(const p of points) {
+    if(p.source === "timezone") p.name += " · Time zone estimate"
+    if(p.source === "device" && !p.country) p.name = "Approximate device location"
+  }
   art.dispatchEvent(new CustomEvent("locations",{detail:points}))
 }
 
 function nodeRow(n) {
   const place = placeFor(n)
-  const title = place ? place.name + ", " + place.country : "Set location"
-  const label = place ? "Show " + title + " on the globe" : "Set location for " + n.name
+  const title = place ? placeName(place) : "Set location"
+  const detail = place?.source ? placeSource(place) : ""
+  const full = detail ? detail+" · "+title : title
+  const label = place ? "Show " + full + " on the globe" : "Set location for " + n.name
   return '<div class="log-row log-node"><span class="log-title">'+icon("Cpu")+esc(n.name)+'</span>'+
     '<span class="log-detail">'+esc(n.chip || "Unknown processor")+'</span>'+
     '<div class="log-location" data-node="'+esc(n.id)+'"><button data-place="'+(place?"focus":"set")+
-    '" aria-label="'+esc(label)+'" title="'+esc(title)+'">'+pin+'<span>'+esc(title)+'</span></button>'+
+    '" aria-label="'+esc(label)+'" title="'+esc(full)+'">'+pin+'<span>'+esc(title)+
+    (detail ? '<small>'+esc(detail)+'</small>' : '')+'</span></button>'+
     (place ? '<button data-place="set" aria-label="Edit location for '+esc(n.name)+'" title="Edit location">'+icon("Settings2")+'</button>' : "")+
     '</div><span class="log-value">'+indicator(n.status)+esc(display[n.status] || "Idle")+'</span></div>'
 }
 
-byId("board-feed").addEventListener("click", async event => {
+byId("board-feed").addEventListener("click", event => {
   const button = event.target.closest("[data-place]")
   if (!button) return
   const id = button.closest("[data-node]").dataset.node
@@ -74,9 +109,11 @@ byId("board-feed").addEventListener("click", async event => {
     art.scrollIntoView({block:"nearest",behavior:matchMedia("(prefers-reduced-motion: reduce)").matches?"instant":"smooth"})
     return
   }
-  const {pickCity} = await import("./places.js")
-  if (!state) return
-  pickCity(state.mode === "local" ? "All local nodes on this machine" : node.name, placeFor(node), city => {
+  const local = isLocal(node)
+  pickCity(local ? "all local nodes on this machine" : node.name, placeFor(node), choice => {
+    if(!state?.workers?.some(n=>placeKey(n)===key)) return
+    const city = choice?.source ? null : choice
+    if(local && choice?.source === "device") devicePlace = choice
     focused = key
     localPlaces.set(key,city)
     try {
@@ -85,10 +122,11 @@ byId("board-feed").addEventListener("click", async event => {
     } catch { /* Preserve the selection for this session. */ }
     draw()
     showPlaces()
+    if(local && !city) locateIfAllowed()
     const target = [...document.querySelectorAll("[data-node]")].find(row=>row.dataset.node===id)
     target?.querySelector("button")?.focus({preventScroll:true})
-    if (city) art.scrollIntoView({block:"nearest",behavior:matchMedia("(prefers-reduced-motion: reduce)").matches?"instant":"smooth"})
-  })
+    if (choice) art.scrollIntoView({block:"nearest",behavior:matchMedia("(prefers-reduced-motion: reduce)").matches?"instant":"smooth"})
+  }, local)
 })
 
 function indicator(status) {
@@ -145,8 +183,10 @@ export function updateBoard(s) {
   const key = JSON.stringify([s.workers,s.history,s.run,s.round,s.status,s.capabilities,s.mode,s.checkpoint,s.available_run,s.candidate_run])
   if(key === signature) return
   signature = key
-  state = s
+  // The training panel sorts its roster in place. Keep the map’s focus stable.
+  state = {...s, workers:[...(s.workers || [])]}
   showPlaces()
+  locateIfAllowed()
   const product = !!s.capabilities?.product
   byId("home-start").href = product ? "#producto" : "#entrenamiento"
   byId("home-start").querySelector("span").textContent = product ? "Scan a repo" : "View cluster"

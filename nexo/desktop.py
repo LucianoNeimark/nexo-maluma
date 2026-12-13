@@ -17,7 +17,7 @@ if __name__ == "__main__":
 from nexo import weights, worker
 
 
-def read_settings(stream):
+def read_settings(stream, location=None):
     """Parse only the fields of the native app protocol, never a URL or shell command."""
     try:
         line = stream.readline(8193)
@@ -43,16 +43,43 @@ def read_settings(stream):
         raise worker.WorkerError("Revisá la clave del coordinador.")
     if not 1 <= len(name) <= 36 or not name.isprintable() or re.search("[<>]", name):
         raise worker.WorkerError("El nombre del nodo es inválido.")
+    if location is not None and isinstance(fields.get("zone"), str):
+        # The native client includes this field only when sharing is enabled.
+        location["zone"] = fields["zone"]
     return url, token, name
 
 
-def watch_parent(pid):
+def accept_area(packet, location):
+    """Read at most one optional coarse update, after the initial opt-in."""
+    if "zone" not in location or len(packet) > 80:
+        return
+    from nexo.region import device_area
+    try:
+        area = json.loads(packet)["area"]
+    except (ValueError, TypeError, KeyError):
+        return
+    if device_area(area):
+        location["area"] = area
+
+
+def watch_parent(pid, location):
     # Stop even during an expensive model load, GPU step or network retry.
     # Read the raw fd instead of locking a buffered reader during interpreter exit.
+    pending = b""
     while os.getppid() == pid:
         readable, _, _ = select.select([0], [], [], 1)
-        if readable and not os.read(0, 256):
+        if not readable:
+            continue
+        chunk = os.read(0, 256)
+        if not chunk:
             break
+        if pending is not None:
+            pending += chunk
+            if b"\n" in pending:
+                accept_area(pending.split(b"\n", 1)[0], location)
+                pending = None
+            elif len(pending) > 80:
+                pending = None
     os.kill(os.getpid(), signal.SIGTERM)
 
 
@@ -63,15 +90,17 @@ def emit(event, message):
 def main():
     parent = os.getppid()
     try:
-        url, token, name = read_settings(sys.stdin.buffer)
-        threading.Thread(target=watch_parent, args=(parent,), daemon=True).start()
+        location = {}
+        # Do not prefetch the next frame. The supervisor also watches this fd for EOF.
+        url, token, name = read_settings(sys.stdin.buffer.raw, location)
+        threading.Thread(target=watch_parent, args=(parent, location), daemon=True).start()
         emit("loading", "Verificando y cargando Qwen en esta Mac…")
         os.environ.update(HF_HUB_OFFLINE="1", HF_HUB_DISABLE_TELEMETRY="1", DO_NOT_TRACK="1")
         if not weights.ready():
             raise worker.WorkerError("Falta el modelo o está dañado. Volvé a copiar la app.")
         from nexo.model import Model
 
-        worker.connect(Model(), url, token, name, notify=emit)
+        worker.connect(Model(), url, token, name, notify=emit, location=location)
         return 0
     except worker.WorkerError as exc:
         emit("error", str(exc))

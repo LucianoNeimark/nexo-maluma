@@ -83,7 +83,56 @@ const aliases = {Brazil:"brasil",Spain:"espana","United States":"usa us","United
   "Mexico City":"cdmx ciudad de mexico","Buenos Aires":"caba","New York":"nyc"}
 const keywords = cities.map(c => normalize([c.name,c.country,aliases[c.name],aliases[c.country]].join(" ")))
 
-export function pickCity(nodeName, current, onPick) {
+const countries = typeof Intl.DisplayNames === "function" ? new Intl.DisplayNames(["en"], {type:"region"}) : null
+const radians = degrees => degrees * Math.PI / 180
+
+// Haversine distance, evaluated against the bundled catalog only.
+function nearestCity(lat, lon) {
+  let nearest, limit = 30
+  for (const city of cities) {
+    const a = Math.sin(radians(city.lat-lat)/2)**2 +
+      Math.cos(radians(lat))*Math.cos(radians(city.lat))*Math.sin(radians(city.lon-lon)/2)**2
+    const km = 12742 * Math.asin(Math.sqrt(Math.min(a,1)))
+    if(km <= limit) { nearest = city; limit = km }
+  }
+  return nearest
+}
+
+export function estimatedPlace(location) {
+  if(!location) return
+  const {lat,lon,source,name,country} = location
+  if(!Number.isFinite(lat) || Math.abs(lat)>90 || !Number.isFinite(lon) || Math.abs(lon)>180) return
+  if(source === "timezone" && typeof name === "string" && name.trim() &&
+     typeof country === "string" && /^[a-z]{2}$/i.test(country)) {
+    const code = country.toUpperCase()
+    return {lat,lon,source,name,country:countries?.of(code) || code}
+  }
+  if(source === "device") {
+    const y = +lat.toFixed(1), x = +lon.toFixed(1)
+    const nearby = nearestCity(y,x)
+    return {lat:y,lon:x,source,name:nearby ? "Near "+nearby.name : "Device area",country:nearby?.country || ""}
+  }
+}
+
+export const placeName = place => [place.name,place.country].filter(Boolean).join(", ")
+export const placeSource = place => place.source === "timezone" ? "Time zone estimate" :
+  place.source === "device" ? "Approximate device location" : "Manual location"
+
+export const canLocate = () => ["127.0.0.1","localhost","[::1]"].includes(location.hostname) &&
+  window.isSecureContext && !!navigator.geolocation
+
+export function locateDevice() {
+  return new Promise((resolve,reject)=>{
+    if(!canLocate()) return reject()
+    navigator.geolocation.getCurrentPosition(({coords})=>{
+      const place = estimatedPlace({lat:coords.latitude,lon:coords.longitude,source:"device"})
+      if(place) resolve(place)
+      else reject()
+    },reject,{enableHighAccuracy:false,maximumAge:300000,timeout:8000})
+  })
+}
+
+export function pickCity(nodeName, current, onPick, local = false) {
   document.getElementById("places-dialog")?.close()
   const dialog = document.createElement("dialog")
   dialog.id = "places-dialog"
@@ -91,8 +140,10 @@ export function pickCity(nodeName, current, onPick) {
   dialog.setAttribute("aria-describedby","places-hint")
   dialog.innerHTML = '<div class="places-head"><h2 id="places-title">Set node city</h2>'+
     '<button class="bare" type="button" aria-label="Close"><svg class="icon" aria-hidden="true"><use href="/icons.svg#X"/></svg></button></div>'+
-    '<p id="places-hint">Choose a city for this local map. No GPS or location lookup.</p>'+
+    '<p id="places-hint">Choose a city for this map. Your selection stays in this tab.</p>'+
     '<div class="places-summary"><span></span><button type="button" id="places-remove">Remove city</button></div>'+
+    '<div id="places-device" hidden><button type="button">Use device location</button>'+
+    '<p role="status">With your permission, this tab uses coordinates rounded to one decimal place. Nexo never sends them to the server.</p></div>'+
     '<div id="places-browse"><label for="places-search">Search by city or country</label>'+
     '<input id="places-search" type="search" autocomplete="off" autofocus aria-controls="places-results" placeholder="Buenos Aires, Brazil, Tokyo…">'+
     '<p id="places-count" role="status"></p><div id="places-results" role="group" aria-label="Matching cities"></div></div>'+
@@ -105,10 +156,27 @@ export function pickCity(nodeName, current, onPick) {
   const $ = selector => dialog.querySelector(selector)
   const search = $("#places-search"), results = $("#places-results"), form = $("form")
   $("#places-title").textContent = "Set city for "+nodeName
-  $(".places-summary span").textContent = current ? current.name+", "+current.country : "No city selected"
-  $("#places-remove").hidden = !current
+  $(".places-summary span").textContent = current ? placeSource(current)+" · "+placeName(current) : "No city selected"
+  $("#places-remove").hidden = !current || !!current.source
   const choose = city => { dialog.close(); onPick(city) }
   $("#places-remove").onclick = ()=>choose(null)
+  if(local && canLocate()) {
+    $("#places-device").hidden = false
+    $("#places-device button").onclick = async e=>{
+      const button = e.currentTarget
+      button.disabled = true
+      $("#places-device p").textContent = "Checking this device’s approximate location…"
+      try {
+        const place = await locateDevice()
+        if(dialog.open) choose(place)
+      } catch(error) {
+        button.disabled = false
+        $("#places-device p").textContent = error?.code === 1 ?
+          "Location access denied. Check your browser permissions or choose a city." :
+          "Location unavailable. Try again or choose a city."
+      }
+    }
+  }
   $(".bare").onclick = ()=>dialog.close()
   dialog.onclose = ()=>dialog.remove()
   function render() {

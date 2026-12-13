@@ -28,6 +28,8 @@ from .tasks import SPLIT_SEED, load_task
 from .scheduler import Round, plan, partition_indices, split_rows
 from .checkpoints import Checkpoints
 from .worker import NodeCredentials
+from .node_location import detect_zone, zone_location
+from .region import device_area
 
 MAX_NODES = 8
 IDLE_TTL = 5
@@ -95,6 +97,8 @@ class Node:
     samples: int = 0
     seconds: float = 0
     loss: float | None = None
+    local: bool = False
+    location: dict | None = None
 
     def online(self):
         return time.monotonic() - self.seen < IDLE_TTL
@@ -124,6 +128,7 @@ class Coordinator:
         if not 0 < self.lease_seconds < timeout:
             raise ValueError("La reserva debe durar menos que el límite de inactividad.")
         self.vpn_url = vpn_url
+        self.local_place = zone_location(detect_zone())
         self.leader = leader
         self.store = Checkpoints(self.runs, engine, leader=leader)
         self.default_data = (train, getattr(engine, "rows", []))
@@ -320,6 +325,7 @@ class Coordinator:
             else:
                 status = "done" if node.loss is not None else "ready"
             workers.append(dict(id=uid, name=node.name, chip=node.chip, status=status,
+                                local=node.local, location=node.location,
                                 enabled=node.enabled, device_id=None if node.principal == "legacy" else node.principal,
                                 samples=node.samples, seconds=node.seconds, loss=node.loss))
         info = None
@@ -335,7 +341,7 @@ class Coordinator:
                     available_run=self.available_run, available_scores=self.available_scores,
                     generation=self.leader.generation if self.leader else 0, revision=REVISION)
 
-    def poll(self, info, principal):
+    def poll(self, info, principal, *, local=False, location=None):
         if info.revision != REVISION:
             raise HTTPException(409, "La revisión del modelo es diferente.")
         for value in (info.name, info.chip):
@@ -350,6 +356,10 @@ class Coordinator:
         node = self.nodes[info.id]
         if node.principal != principal:
             raise HTTPException(403, "El identificador ya pertenece a otra credencial.")
+        # Origin comes from the listener. Never infer a remote city from an IP,
+        # the coordinator clock, or an unauthenticated client-supplied flag.
+        node.local = local
+        node.location = location
         node.seen = now
         if self.work and node.enabled:
             self.assert_leader()
@@ -604,7 +614,12 @@ def create_app(engine, train: list[dict], token: str, runs: Path, *, timeout=60,
 
     @workers.post("/poll")
     async def poll(info: Poll, request: Request):
-        return cluster.poll(info, request.state.principal)
+        local = not request.scope.get("nexo_vpn", False)
+        location = cluster.local_place if local else (
+            device_area(request.headers.get("x-nexo-area"))
+            or zone_location(request.headers.get("x-nexo-timezone"))
+        )
+        return cluster.poll(info, request.state.principal, local=local, location=location)
 
     @workers.post("/heartbeat")
     async def heartbeat(msg: Heartbeat, request: Request):

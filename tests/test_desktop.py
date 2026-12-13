@@ -51,7 +51,7 @@ def packaged_worker(tmp_path):
     package = tmp_path / "Nexo Nodo.app" / "Contents" / "Resources" / "project" / "nexo"
     package.mkdir(parents=True)
     project = Path(desktop.__file__).parent
-    for filename in ["__init__.py", "desktop.py", "worker.py"]:
+    for filename in ["__init__.py", "desktop.py", "worker.py", "node_location.py", "region.py"]:
         shutil.copyfile(project / filename, package / filename)
     (package / "weights.py").write_text('REVISION = "test"\ndef ready(): return True\n')
     (package / "model.py").write_text(
@@ -83,6 +83,7 @@ def endpoint():
 
         def do_POST(self):
             data = json.loads(self.rfile.read(int(self.headers["content-length"])))
+            self.server.hints.append((self.headers.get("X-Nexo-Timezone"), self.headers.get("X-Nexo-Area")))
             self.server.requests.append((self.path, self.headers["Authorization"], data))
             status, body = self.server.replies.pop(0) if self.server.replies else (204, None)
             self.send_response(status)
@@ -91,7 +92,7 @@ def endpoint():
                 self.wfile.write(json.dumps(body).encode())
 
     with ThreadingHTTPServer(("127.0.0.1", 0), Handler) as server:
-        server.replies, server.requests = [], []
+        server.replies, server.requests, server.hints = [], [], []
         thread = threading.Thread(target=server.serve_forever, args=(0.05,), daemon=True)
         thread.start()
         try:
@@ -142,3 +143,24 @@ def test_reconnect_train_and_shutdown_on_eof(packaged_worker, endpoint):
     assert body["id"] == endpoint.requests[0][2]["id"]
     proc.stdin.close()
     proc.wait(timeout=3)
+
+@pytest.mark.parametrize("share", [True, False])
+def test_native_location_is_optional_and_can_arrive_after_the_first_poll(packaged_worker, endpoint, share):
+    import time
+
+    proc = packaged_worker
+    hint = {"zone": "Asia/Tokyo"} if share else {}
+    proc.stdin.write(settings(ip=f"127.0.0.1:{endpoint.server_port}", **hint))
+    event(proc, "loading")
+    event(proc, "connecting")
+    event(proc, "ready")
+    assert endpoint.hints[0] == ("Asia/Tokyo" if share else None, None)
+    # Split the optional JSON across two writes as a real pipe may do.
+    proc.stdin.write(b'{"area":"35.7,')
+    proc.stdin.write(b'139.7"}\n')
+    deadline = time.monotonic() + 6
+    while len(endpoint.hints) < 3 and time.monotonic() < deadline:
+        time.sleep(.025)
+    assert len(endpoint.hints) >= 3
+    assert endpoint.hints[-1] == (None, "35.7,139.7" if share else None)
+    assert all("zone" not in payload and "area" not in payload for _, _, payload in endpoint.requests)

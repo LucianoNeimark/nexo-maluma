@@ -245,12 +245,12 @@ def train(model, payload: bytes, node_id: str, notify=console, *, client=None, s
     }
 
 
-def post(client, endpoint, body, limit, stopping=None, notify=console):
+def post(client, endpoint, body, limit, stopping=None, notify=console, *, headers=None):
     """Retry the same payload on transient failures, never retraining a sent update."""
     delay = 0.65
     while not (stopping and stopping.is_set()):
         try:
-            with client.stream("POST", endpoint, json=body) as response:
+            with client.stream("POST", endpoint, json=body, headers=headers) as response:
                 code = response.status_code
                 if code == 200:
                     data = bytearray()
@@ -278,7 +278,23 @@ def post(client, endpoint, body, limit, stopping=None, notify=console):
         delay = min(5, delay * 2)
 
 
-def run(model, client, name, stopping=None, notify=console):
+def location_headers(location):
+    """Send only the opted-in hint on authenticated polls, not on model updates."""
+    if not location:
+        return {}
+    from .node_location import zone_location
+    from .region import device_area
+
+    area = location.get("area")
+    if device_area(area):
+        return {"X-Nexo-Area": area}
+    zone = location.get("zone")
+    if zone_location(zone):
+        return {"X-Nexo-Timezone": zone}
+    return {}
+
+
+def run(model, client, name, stopping=None, notify=console, *, location=None):
     node = {"id": uuid.uuid4().hex, "name": name, "chip": chip_name(), "revision": REVISION}
     notify("connecting", f"{name} · {node['chip']} · Conectando…")
     registered = False
@@ -292,7 +308,8 @@ def run(model, client, name, stopping=None, notify=console):
     # Base64 plus room for 160 short, JSON-escaped samples.
     limit = 4 * ((model.initial.nbytes + 2) // 3) + 600_000
     while not (stopping and stopping.is_set()):
-        payload = post(client, "/worker/poll", node, limit, stopping, network_event)
+        payload = post(client, "/worker/poll", node, limit, stopping, network_event,
+                       headers=location_headers(location))
         if stopping and stopping.is_set():
             return
         if payload is None:
@@ -313,10 +330,10 @@ def run(model, client, name, stopping=None, notify=console):
                            f"· pérdida {result['loss']:.3f}")
 
 
-def connect(model, url, token, name, stopping=None, notify=console):
+def connect(model, url, token, name, stopping=None, notify=console, *, location=None):
     with httpx.Client(base_url=url, timeout=10, trust_env=False, follow_redirects=False,
                       headers={"Authorization": f"Bearer {token}", "Accept-Encoding": "identity"}) as client:
-        run(model, client, name, stopping, notify=notify)
+        run(model, client, name, stopping, notify=notify, location=location)
 
 
 def main():
@@ -326,6 +343,8 @@ def main():
     parser.add_argument("--url", type=coordinator_url, default="http://127.0.0.1:8765",
                         help="Dirección privada del coordinador en la VPN")
     parser.add_argument("--name", default="Nodo-01", help="Nombre visible del nodo")
+    parser.add_argument("--share-location", action="store_true",
+                        help="Compartir con el coordinador la ciudad de referencia del huso horario.")
     args = parser.parse_args()
     name = args.name.strip()
     if not (1 <= len(name) <= 36 and name.isprintable() and not re.search("[<>]", name)):
@@ -338,7 +357,11 @@ def main():
 
     from .model import Model
 
-    connect(Model(), args.url, token, name)
+    location = None
+    if args.share_location:
+        from .node_location import detect_zone
+        location = {"zone": detect_zone()}
+    connect(Model(), args.url, token, name, location=location)
 
 
 if __name__ == "__main__":

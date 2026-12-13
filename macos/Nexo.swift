@@ -35,6 +35,7 @@ private struct NodeView: View {
     @ObservedObject var session: Session
     @State private var ip = ""
     @State private var key = ""
+    @State private var shareLocation = false
     @FocusState private var focused: Field?
     private enum Field { case address, secret }
     private var isActive: Bool { session.running }
@@ -57,7 +58,7 @@ private struct NodeView: View {
                     fields
                 }
             }
-            .frame(height: 212)
+            .frame(minHeight: 294)
 
             Button(action: toggle) {
                 HStack(spacing: 8) {
@@ -119,6 +120,15 @@ private struct NodeView: View {
                         .onSubmit { if !isActive && !ip.isEmpty && !key.isEmpty { toggle() } }
                 }.modifier(InputStyle(selected: focused == .secret))
             }
+            VStack(alignment: .leading, spacing: 5) {
+                Toggle("Compartir mi zona en esta conexión", isOn: $shareLocation)
+                    .toggleStyle(.switch)
+                    .fontWeight(.medium)
+                Text("Si activás esta opción, el coordinador verá la ciudad de referencia de tu huso horario. Con permiso de macOS, se actualizará una vez a tu zona redondeada a 0,1°.")
+                    .font(.system(size: 12))
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             if session.phase == .error {
                 Text(session.message)
                     .foregroundStyle(.red).font(.system(size: 12)).lineLimit(3)
@@ -154,7 +164,8 @@ private struct NodeView: View {
             session.stop()
         } else {
             ip = ip.trimmingCharacters(in: .whitespacesAndNewlines)
-            session.start(ip: ip, token: key)
+            session.start(ip: ip, token: key, shareLocation: shareLocation)
+            shareLocation = false
             key = ""
         }
     }
