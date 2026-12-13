@@ -569,7 +569,15 @@ def create_app(engine, train: list[dict], token: str, runs: Path, *, timeout=60,
     capabilities = {"resume": True, "product": False, "pipeline": False}
 
     def snapshot():
-        return dict(cluster.state(), capabilities=capabilities)
+        data = dict(cluster.state(), capabilities=capabilities)
+        if business is not None:
+            run = business.active or next(iter(business.runs), None)
+            if run:
+                result = run["history"][-1] if run["history"] else {}
+                data["community"] = dict(status=run["status"], round=run["round"],
+                                         rounds=run["rounds"], correct=result.get("correct"),
+                                         total=result.get("total"))
+        return data
 
     @admin.middleware("http")
     async def local_only(request: Request, call_next):

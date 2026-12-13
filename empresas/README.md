@@ -1,32 +1,27 @@
-# Nexo Empresas
+# Nexo · Entrenar y aportar cómputo
 
-Una tienda ya clasifica consultas con una llamada a IA. Este piloto toma el ejemplo de [Tienda Sur](tienda/support.py), entrena un clasificador en tres nodos y entrega un ajuste LoRA, un informe por ronda y un parche reversible para la llamada original.
+En **Nexo**, quien tiene una tarea aporta el problema y quien tiene una Mac disponible puede aportar cómputo. La tienda de este ejemplo es la primera usuaria del sistema. El mismo panel sirve para proyectos individuales y equipos.
 
-**El primer cliente es el repositorio de ejemplo.** El código se analiza en la Mac de quien coordina. Ningún nodo recibe el repositorio ni credenciales del proveedor. Las 200 consultas incluidas son ficticias. El piloto no hace llamadas al proveedor ni procesa dinero.
+## De un repositorio a un modelo
 
-## Abrir el panel
+En una Mac con Apple Silicon y Python 3.12, abrí **Nexo.command** en la raíz del repo o ejecutá `./nexo.sh demo`. La primera preparación necesita Internet. Cuando termine, abrí el [panel local](http://127.0.0.1:8765/).
 
-Desde el panel principal de Nexo, seguí **Business pilot** al pie de la página. También podés abrir [la vista integrada](http://127.0.0.1:8765/empresas/) si usás el puerto predeterminado. Lee la función de `examples/product/sample/support.py`, usa la cola de MLX ya activa y guarda los resultados en `runs/empresas/`. Los entrenamientos del panel principal y del piloto se turnan. El piloto integrado usa nodos locales.
+1. Seleccioná **Train a model → Repository** y pulsá **Scan code** con *Customer support example*. Nexo analiza la llamada en `examples/product/sample/support.py` sin ejecutarla. También admite GitHub y repositorios locales para el análisis.
+2. **Train with the community** lleva al [entrenamiento compartido](http://127.0.0.1:8765/#comunidad). El ejemplo usa tres nodos lógicos de una Mac. Las tres modalidades ejecutan MLX de verdad. Elegí **Use my cluster** para trabajar con archivos aprobados y los equipos conectados al coordinador de Nexo.
+3. Entrená con los 160 mensajes ficticios y compará los aciertos sobre 40 consultas aparte. Los nodos reciben lotes de 54, 53 y 53. El coordinador combina los ajustes de LoRA según la cantidad de ejemplos. La matriz A es fija. La evaluación compara contra el modelo base de Qwen, no mide ahorro frente a un proveedor.
+4. En **Run history** podés probar un mensaje en español y descargar el informe, el adaptador y un parche reversible. El cambio apunta al contrato de [support.py](tienda/support.py). La ruta local requiere `NEXO_LOCAL=1` y el panel en ejecución. Si falla o el puntaje baja de 0,90, el proveedor original puede recibir el mensaje. [Prueba y reversión](tienda/README.md).
 
-### Piloto independiente
+El ejemplo de la comunidad funciona con datos ficticios y sin claves de un proveedor. Un repositorio externo compatible permite probar la tarea sobre el ejemplo. Para adoptar el cambio en otro código, revisá su contrato y hacé una evaluación independiente. La interfaz se monta dentro de Nexo, comparte su cola de MLX, impide entrenamientos simultáneos y guarda los resultados locales en `runs/empresas/`. Los enlaces anteriores redirigen a **Community** y los parches ya descargados conservan su API.
 
-En una Mac con Apple Silicon y Python 3.12, abrí **Nexo Empresas.command**. Desde la raíz del repositorio también podés ejecutar lo siguiente.
+## Cómo aportar tu Mac
 
-```sh
-./nexo.sh empresas
-```
+Abrí **Contribute compute** para ver los saldos locales, los trabajos terminados y cómo entrar con un equipo real. Para experimentar, primero hacé una corrida de tres rondas en **Community**. El proyecto gasta nueve créditos de prueba. Cada nodo gana tres y puede usarlos en **Use credits** para financiar una ronda con las otras tres cuentas. El historial permite comprobar el reparto.
 
-La primera preparación desde Git necesita Internet y espacio para el entorno y los pesos de Qwen. Si recibiste la carpeta del piloto junto a **Nexo Nodo.app**, dejalas juntas y abrí el mismo lanzador dentro de la carpeta del piloto. Usa el motor instalado en la app.
+Para aportar a un trabajo por invitación, ambos equipos necesitan una VPN cifrada y la misma versión. Pedile al coordinador la dirección privada, el puerto y el puesto asignado. Recibí la clave por un canal privado. Abrí **Aportar a Nexo.command** en esta carpeta. Confirmá los datos de la tarea antes de ingresar la clave oculta. El asistente procesa un trabajo en modo comunidad, anuncia cada aporte recibido y termina. Ctrl+C desconecta el nodo. Esta invitación sirve para el modo `community` de abajo y usa un protocolo distinto al de **Layer split**.
 
-El [panel local](http://127.0.0.1:8790) se cierra con Ctrl+C en la terminal. Una sola Mac alcanza para probar las tres modalidades. Por defecto simula tres participantes con un modelo compartido y tres cachés distintas. Cada lote se entrena de verdad, por turno, mediante MLX. Con `--isolated` se ejecutan tres procesos de entrenamiento y un coordinador en la misma Mac, con mayor uso de memoria.
+## Arranque independiente
 
-## Recorrido de la demo
-
-1. Abrí **Llamada detectada**. Revisá la ubicación en `support.py`, el modelo y la revisión. El analizador es estático y acepta el contrato específico de [este ejemplo](tienda/README.md). Para elegir otra copia compatible usá `--repo /ruta/a/la/tienda`.
-2. Elegí una modalidad, dejá ocho rondas y pulsá **Iniciar entrenamiento**. Cada trabajo empieza en Qwen2.5 0.5B de 4 bits. Los 160 ejemplos se reparten en tres lotes de 54, 53 y 53. El coordinador promedia los ajustes de la matriz B de LoRA por cantidad de ejemplos. La matriz A es fija.
-3. Mirá los aciertos sobre las mismas 40 consultas reservadas. Es una comparación con Qwen sin ajustar. Para comparar contra el servicio que usa la empresa hay que medirlo aparte.
-4. Probá «Me cobraron dos veces el mismo pedido». Compará las dos etiquetas y los puntajes. Bajá el informe, el adaptador y el parche. Los resultados también quedan en `runs/`, separados por proyecto y revisión. El historial permite volver a una versión anterior.
-5. Probá el parche en una copia con un cliente de prueba. El cambio se activa con `NEXO_LOCAL=1` y el panel en ejecución. Si el puntaje es inferior a 0,90 o el servicio falla, el código conserva la llamada original. **Esa ruta puede enviar el texto al proveedor de la empresa.** [Aplicación, prueba y reversión](tienda/README.md).
+Para ensayar por VPN o iniciar solo la red, ejecutá `./nexo.sh comunidad` en la raíz. Se conserva el alias `./nexo.sh empresas`. El panel en español usa [el puerto 8790](http://127.0.0.1:8790/). Para procesar una copia local compatible, pasá `--repo /ruta/a/la/tienda`. Con `--isolated` corre un proceso de entrenamiento por nodo en la misma Mac, con mayor uso de memoria. Para el paquete portátil conservá la carpeta con los lanzadores al lado de **Nexo Nodo.app**.
 
 ## Quién aporta y qué recibe
 
@@ -36,7 +31,7 @@ El [panel local](http://127.0.0.1:8790) se cierra con Ctrl+C en la terminal. Una
 | Entre empresas | Cada participante lee su lote local. Recibe el ajuste vigente y devuelve sus parámetros actualizados y la cantidad de ejemplos. | El coordinador obtiene el ajuste común para entregarlo a los participantes según su acuerdo. |
 | Comunidad | Cada participante usa una partición ficticia incluida y verificada por SHA-256. El protocolo rechaza lotes arbitrarios en esta modalidad. | La empresa descarga el ajuste. Al completarse el trabajo se asigna un crédito de prueba por nodo y ronda. |
 
-El saldo inicial de prueba es 120 por proyecto y revisión. Ocho rondas en Comunidad cuestan 24 créditos y asignan ocho a cada puesto. La cotización se valida antes de empezar. Un trabajo interrumpido no descuenta créditos. El informe final registra el reparto. El saldo es local y sirve para ensayar el mecanismo de pago. No representa dinero, una cuenta transferible ni una garantía de cómputo.
+El saldo inicial de prueba es 120 por proyecto y revisión. Ocho rondas en Comunidad cuestan 24 créditos y asignan ocho a cada puesto. La cotización se valida antes de empezar. Un trabajo interrumpido no descuenta créditos. El informe final registra el reparto. Los cuatro perfiles de la demo comparten un saldo total fijo de 120. Solo el panel local permite cambiar quién paga. Por VPN los perfiles representan puestos dentro de una sesión de confianza. Los créditos carecen de valor monetario y no se transfieren entre instalaciones.
 
 ## Tres equipos de confianza
 

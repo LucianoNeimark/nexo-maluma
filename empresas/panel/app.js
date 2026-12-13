@@ -1,7 +1,7 @@
 const $ = id => document.getElementById(id);
 const modes = {
   private: {title: 'Red privada', names: ['Equipo 1', 'Equipo 2', 'Equipo 3']},
-  federated: {title: 'Entre empresas', names: ['Tienda Sur', 'Casa Río', 'Punto Norte']},
+  federated: {title: 'Federada', names: ['Tienda Sur', 'Casa Río', 'Punto Norte']},
   community: {title: 'Comunidad', names: ['Nodo 1', 'Nodo 2', 'Nodo 3']},
 };
 const statuses = {idle:'Todo listo', running:'Entrenando', completed:'Finalizado', failed:'Falló', stopped:'Detenido'};
@@ -35,7 +35,9 @@ for (let i = 0; i < 3; i++) {
 
 let state = null;
 let selection = null;
-let selectedMode = 'private';
+let selectedMode = 'community';
+let sponsor = 'project';
+const accountNames = {project:'Proyecto', node1:'Nodo 1', node2:'Nodo 2', node3:'Nodo 3'};
 let pending = false;
 let pendingTest = false;
 let online = false;
@@ -100,6 +102,7 @@ function select(run) {
     actionError = '';
   }
   if (run) selectedMode = run.mode;
+  sponsor = !state?.vpn_mode && run?.mode === 'community' ? run.sponsor || 'project' : 'project';
   selection = run?.id || null;
   modeInputs.forEach(input => input.checked = input.value === selectedMode);
 }
@@ -111,10 +114,22 @@ function update(next, forceLatest = false) {
   $('offline').hidden = true;
   displayRepo(next.repo);
   if (initial) {
-    selectedMode = next.vpn_mode || 'private';
+    selectedMode = next.vpn_mode || 'community';
     displaySession(next.vpn_mode);
   }
-  write('balance', next.balance);
+  const profiles = next.accounts || [];
+  const signature = profiles.map(a => a.id + ':' + a.balance).join(',');
+  if ($('sponsor').dataset.history !== signature) {
+    $('sponsor').dataset.history = signature;
+    $('sponsor').replaceChildren(...profiles.map(a => new Option(accountNames[a.id] + ' · ' + a.balance, a.id)));
+    $('accounts').replaceChildren();
+    for (const a of profiles) {
+      const k = document.createElement('dt'), v = document.createElement('dd');
+      k.textContent = accountNames[a.id];
+      v.textContent = a.balance + ' créditos';
+      $('accounts').append(k, v);
+    }
+  }
   const runs = runList();
   if (next.active || initial || forceLatest) {
     const latest = next.active || (initial ? runs[0] : runs.find(r => r.mode === selectedMode));
@@ -134,14 +149,16 @@ function renderNetwork(run, rounds) {
     (run ? run.data_source === 'local_files' : state?.require_local_data);
   write('network-kind', vpn ? '3 puestos por VPN' : '3 nodos en una Mac');
   write('data-kind', localData ? '3 lotes propios' : '160 ejemplos sintéticos');
-  const simulated = modes[selectedMode].names.map(name => ({name}));
+  const simulated = modes[selectedMode].names.map((name,i) => ({
+    name:selectedMode === 'community' && 'node'+(i+1) === sponsor ? accountNames.project : name
+  }));
   const visibleNodes = run?.nodes?.length === 3 ? run.nodes : simulated;
   $('map').dataset.state = status;
   $('status').dataset.state = status;
   write('status', !online ? 'Sin conexión' : statuses[status]);
   visibleNodes.forEach((node, i) => {
     const row = $('nodes').children[i];
-    row.querySelector('b').textContent = node.name;
+    row.querySelector('b').textContent = selectedMode === 'community' && node.account ? accountNames[node.account] : node.name;
     row.querySelector('span').textContent = node.samples && !(localData && !node.round)
       ? node.samples + (node.samples === 1 ? ' ejemplo' : ' ejemplos')
       : {private:'Equipo interno', federated:'Datos locales', community:'Comunidad'}[selectedMode];
@@ -242,7 +259,12 @@ function render() {
   const locked = pending || active || !online;
   const rounds = getRounds();
   const cost = selectedMode === 'community' ? 3 * rounds : 0;
-  const insufficient = state && cost > state.balance;
+  const balance = state?.accounts?.find(a => a.id === sponsor)?.balance ?? state?.balance;
+  write('balance', balance ?? '—');
+  $('sponsor-row').hidden = selectedMode !== 'community' || !!state?.vpn_mode || !state?.accounts;
+  $('sponsor').value = sponsor;
+  $('sponsor').disabled = locked;
+  const insufficient = state && cost > balance;
   $('modes').disabled = locked;
   $('rounds').disabled = locked;
   $('minus').disabled = locked || !rounds || rounds === 1;
@@ -303,6 +325,14 @@ $('modes').addEventListener('change', event => {
   select(runList().find(r => r.mode === selectedMode));
   render();
 });
+$('sponsor').addEventListener('change', () => {
+  const id = $('sponsor').value;
+  const limit = Math.floor(state.accounts.find(a => a.id === id).balance / 3);
+  select(null);
+  sponsor = id;
+  if (limit > 0) $('rounds').value = Math.min(limit, getRounds() || 8, 12);
+  render();
+});
 $('history').addEventListener('change', event => {
   const run = runList().find(r => r.id === event.target.value);
   if (!run) return;
@@ -319,7 +349,7 @@ $('plus').addEventListener('click', () => { $('rounds').stepUp(); adjust(); });
 $('rounds').addEventListener('input', adjust);
 $('start').addEventListener('click', () => {
   const rounds = getRounds();
-  if (rounds) action('start', {mode:selectedMode, rounds, budget:selectedMode === 'community' ? rounds * 3 : 0});
+  if (rounds) action('start', {mode:selectedMode, sponsor, rounds, budget:selectedMode === 'community' ? rounds * 3 : 0});
 });
 $('stop').addEventListener('click', () => action('stop', {}));
 

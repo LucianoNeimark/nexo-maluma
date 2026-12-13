@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Nexo Empresas · Entrenamiento</title>
+  <title>Nexo · Entrenamiento compartido</title>
   <link rel="icon" href="./logo.svg">
   <link rel="preload" as="font" href="./dm-sans.woff2" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="./style.css">
@@ -14,7 +14,7 @@
   <header>
     <div class="wrap top">
       <div class="brand"><img src="./logo.svg" width="31" height="31" alt="">Nexo</div>
-      <span class="division">Empresas</span>
+      <span class="division">Comunidad</span>
       <button class="wallet" data-dialog="credit-info"><i data-icon="Wallet"></i><span><b id="balance">—</b> créditos <span class="suffix">de prueba</span></span></button>
       <button class="help" data-dialog="guide" aria-label="Guía del piloto"><i data-icon="CircleHelp"></i></button>
     </div>
@@ -71,12 +71,12 @@
           <label>
             <input type="radio" name="mode" value="private" checked>
             <i data-icon="ShieldCheck"></i>
-            <span><b>Red privada</b>La empresa usa sus propios equipos y conserva el modelo.</span>
+            <span><b>Red privada</b>Usá tus propios equipos y conservá el modelo.</span>
           </label>
           <label>
             <input type="radio" name="mode" value="federated">
             <i data-icon="Network"></i>
-            <span><b>Entre empresas</b>Cada empresa conserva sus textos y aporta al modelo compartido.</span>
+            <span><b>Federada</b>Cada participante conserva sus textos y aporta al modelo compartido.</span>
           </label>
           <label>
             <input type="radio" name="mode" value="community">
@@ -84,6 +84,10 @@
             <span><b>Comunidad</b>Usá créditos de prueba para que otros nodos entrenen con datos ficticios.</span>
           </label>
         </fieldset>
+        <div class="row" id="sponsor-row" hidden>
+          <label for="sponsor">Usar créditos de</label>
+          <select id="sponsor"></select>
+        </div>
         <div class="row">
           <label for="rounds">Rondas</label>
           <div class="stepper">
@@ -145,8 +149,8 @@
   </dialog>
   <dialog id="credit-info" aria-labelledby="credit-title">
     <form method="dialog"><h2 id="credit-title">Créditos de prueba</h2><button aria-label="Cerrar"><i data-icon="X"></i></button></form>
-    <p>En Comunidad, cada nodo recibe un crédito por ronda cuando termina todo el entrenamiento. Con tres nodos, ocho rondas cuestan 24 créditos.</p>
-    <p>La red privada y el entrenamiento entre empresas no usan créditos. No hay pagos reales.</p>
+    <dl id="accounts"></dl><p>En Comunidad, cada nodo recibe un crédito por ronda cuando termina todo el entrenamiento. Con tres nodos, ocho rondas cuestan 24 créditos.</p>
+    <p>En la demo local podés elegir un nodo para pagar otra corrida con los créditos que ganó. La red privada y el entrenamiento federado no usan créditos. No hay pagos reales.</p>
   </dialog>
   <dialog id="repo-info" aria-labelledby="repo-title">
     <form method="dialog"><h2 id="repo-title">Llamada detectada</h2><button aria-label="Cerrar"><i data-icon="X"></i></button></form>
@@ -157,7 +161,7 @@
       <dt>Proveedor</dt><dd id="provider"></dd>
       <dt>Modelo</dt><dd id="model"></dd>
     </dl>
-    <p>El entrenamiento usa ejemplos ficticios de soporte. El código queda en esta Mac. Al finalizar podés revisar y descargar un parche para probar el modelo local.</p>
+    <p>El proyecto de ejemplo clasifica consultas de soporte. El código queda en esta Mac. Al finalizar podés revisar y descargar un parche para probar el modelo local.</p>
   </dialog>
   <template id="machine">
     <div class="machine">

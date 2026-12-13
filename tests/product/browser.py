@@ -17,7 +17,7 @@ from playwright.sync_api import Page, Route, expect, sync_playwright
 TASK = "a" * 32
 RUN = "b" * 32
 CONFLICT = "El checkpoint cambió. Actualizá la corrida."
-STATIC = {"/", "/index.html", "/app.js", "/product.js", "/report.js", "/review.js",
+STATIC = {"/community.js", "/community.css", "/", "/index.html", "/app.js", "/product.js", "/report.js", "/review.js",
           "/style.css", "/product.css", "/dm-sans.woff2", "/icons.svg",
           "/geist.woff2", "/geist-mono.woff2", "/board.css", "/board.js",
           "/globe.js", "/earth-dots.json", "/places.css", "/places.js", "/topology.css", "/forecast.css", "/forecast.js", "/strategy.css", "/strategy.js",
@@ -147,7 +147,7 @@ def landing(page: Page, api: Coordinator):
     expect(page.locator("#board-feed")).to_contain_text("Mock A")
     expect(page.locator("#log-nodes")).to_have_text("1")
     expect(page.locator("#home-start")).to_have_attribute("href", "#producto")
-    expect(page.locator("#business-link")).to_be_hidden()
+    expect(page.locator("#community-link")).to_be_hidden()
     page.locator("#board-connect").click()
     expect(page.locator("#modalTitle")).to_have_text("Connect a node")
     page.keyboard.press("Escape")
@@ -209,8 +209,8 @@ def comparison(page: Page, api: Coordinator):
     page.set_viewport_size({"width": 340, "height": 770})
     api.main["capabilities"]["business"] = True
     page.goto(api.origin + "/#probar")
-    expect(page.locator("#business-link")).to_have_attribute("href", "/empresas/")
-    expect(page.locator("#business-link")).to_have_attribute("target", "_blank")
+    expect(page.locator("#community-link")).to_have_attribute("href", "#comunidad")
+    assert not page.locator("#community-link").get_attribute("target")
     expect(page.locator("#examples [aria-pressed=true]")).to_have_text("Payments")
     page.locator("#test").click()
     expect(page.locator(".compare-row")).to_have_count(4)

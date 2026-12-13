@@ -35,11 +35,12 @@ def test_mounted_panel_lock_and_artifacts(tmp_path):
         app = create_app(engine, [], "test", tmp_path, business_port=8877)
         with TestClient(app, base_url="http://127.0.0.1:8877", client=("127.0.0.1", 65432)) as c:
             assert c.get("/api/state").json()["capabilities"]["business"]
-            assert c.get("/empresas/").is_success and c.get("/empresas/app.js").is_success
+            assert c.get("/empresas/", follow_redirects=False).headers["location"] == "/#comunidad"
+            assert c.get("/red/api/state").json() == c.get("/empresas/api/state").json()
             assert c.get("/empresas/api/state").json()["repo"]["name"] == "Tienda Sur"
             payload = {"mode":"community","rounds":1,"budget":3}
             headers = {"X-Nexo":"1"}
-            r = c.post("/empresas/api/start", json=payload, headers=headers)
+            r = c.post("/red/api/start", json=payload, headers=headers)
             uid = r.json()["active"]["id"]
             assert c.post("/api/start", json={"rounds":1}, headers=headers).status_code == 409
             for _ in range(200):
@@ -49,6 +50,7 @@ def test_mounted_panel_lock_and_artifacts(tmp_path):
                 time.sleep(.01)
             assert state["balance"] == 117 and not app.state.training_lock.locked()
             patch = c.get(f"/empresas/api/runs/{uid}/patch").text
-            assert "/empresas/api/predict" in patch and uid in patch
+            assert "/red/api/predict" in patch and uid in patch
         with TestClient(worker_app(app)) as vpn:
             assert vpn.get("/empresas/api/state").status_code == 404
+            assert vpn.get("/red/api/state").status_code == 404

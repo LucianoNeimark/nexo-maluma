@@ -189,7 +189,7 @@ export function updateBoard(s) {
   locateIfAllowed()
   const product = !!s.capabilities?.product
   byId("home-start").href = product ? "#producto" : "#entrenamiento"
-  byId("home-start").querySelector("span").textContent = product ? "Scan a repo" : "View cluster"
+  byId("home-start").querySelector("span").textContent = product ? (s.capabilities?.business ? "Train a model" : "Scan a repo") : "View cluster"
   byId("home-engines").hidden = !product
   const count = online({workers:s.workers || []}).length
   byId("board-mode").textContent = s.mode === "vpn" ? "VPN enabled" : "1 machine · Local nodes"

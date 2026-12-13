@@ -131,6 +131,7 @@ def test_mounted_patch_recognizes_existing_integration(tmp_path):
     assert '"/empresas/api/predict"' in first
     subprocess.run(["git", "apply", "-"], input=first, cwd=tmp_path, text=True, check=True)
     assert inspect_repo(tmp_path)["sha256"] == repo["sha256"]
-    second = make_patch(tmp_path, repo, "ff" * 16, PORT)
+    second = make_patch(tmp_path, repo, "ff" * 16, PORT, "/red")
     subprocess.run(["git", "apply", "-"], input=second, cwd=tmp_path, text=True, check=True)
-    assert '"/api/predict"' in target.read_text() and RUN not in target.read_text()
+    assert '"/red/api/predict"' in target.read_text() and RUN not in target.read_text()
+    assert inspect_repo(tmp_path)["sha256"] == repo["sha256"]

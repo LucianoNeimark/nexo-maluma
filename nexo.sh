@@ -33,9 +33,9 @@ fi
 export HF_HUB_OFFLINE=1
 case "$command_name" in
     setup) echo "Nexo listo para usar sin conexión." ;;
-    empresas) exec .venv/bin/python -B empresas/iniciar.py --open "$@" ;;
+    comunidad|empresas) exec .venv/bin/python -B empresas/iniciar.py --open "$@" ;;
     demo) exec .venv/bin/python -m nexo --open "$@" ;;
     server) exec .venv/bin/python -m nexo "$@" ;;
     worker) exec .venv/bin/python -m nexo.worker "$@" ;;
-    *) echo "Uso: ./nexo.sh [setup|demo|empresas|server|worker|test]" >&2; exit 2 ;;
+    *) echo "Uso: ./nexo.sh [setup|demo|comunidad|server|worker|test]" >&2; exit 2 ;;
 esac

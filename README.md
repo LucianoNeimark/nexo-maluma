@@ -1,14 +1,23 @@
-# Nexo Maluma
+# Nexo
 
-**[Nexo Empresas](empresas/README.md)** · Probá el clasificador del repositorio en una red privada, entre empresas o con créditos de prueba de la comunidad. Abrí **Business pilot** en el panel principal o ejecutá `./nexo.sh empresas`.
+Nexo conecta computadoras para entrenar un modelo en equipo. Podés identificar una llamada a IA en un repositorio, ajustar el modelo y llevarte un cambio de código reversible. También podés aportar tu Mac a un trabajo por invitación.
 
-[Plan de ejecución y prompts para Max, Luciano y Martín](docs/hackathon/README.md) · [MVP de las tres Mac](README-Nexo.md) · [Roadmap](ROADMAP.md)
+## Probalo en una Mac
 
-**¿Puede una comunidad de X entrenar un modelo especializado con las computadoras que ya tiene?** Alguien publica un problema, los colaboradores prestan cómputo y el grupo recibe un modelo abierto que puede seguir usando cuando todos se desconectan.
+Abrí **Nexo.command** en una Mac con Apple Silicon y Python 3.12. Si preferís usar la terminal, ejecutá `./nexo.sh demo`. La primera vez se descargan las dependencias y los pesos del modelo.
 
-> **Estado · Propuesta técnica para Ship BA, 13 de diciembre de 2026.** El nombre de trabajo es Vaquita. Este repositorio contiene el diseño y un [ensayo reproducible de búsqueda local](#pruebas). Quedan por demostrar la ejecución internacional, el ajuste de pesos y la mejora del modelo.
+1. **Train a model** abre el análisis del repositorio. Dejá seleccionado el ejemplo de soporte de Tienda Sur y pulsá **Scan code**.
+2. **Train with the community** abre el mismo proyecto en **Community**. Elegí tres rondas y pulsá **Start training**. Los tres nodos lógicos de esta Mac procesan los lotes ficticios y devuelven sus ajustes.
+3. **Compare predictions** permite probar una consulta. Descargá el adaptador, el informe y el parche para el ejemplo. La llamada al proveedor sigue disponible como respaldo.
+4. **Contribute compute** muestra los aportes. Al terminar esas tres rondas, cada nodo ganó tres créditos de prueba. Con **Use credits** puede pagar una ronda propia. En esta demo los créditos no tienen valor monetario.
 
-**Decisión para la primera versión.** Repartir intentos completos entre países, verificar los resultados en un servidor y ajustar el modelo en una GPU. La red debe encontrar mejores soluciones que una sola máquina con el mismo presupuesto. Después medimos cuánto de esa ventaja conserva el modelo cuando trabaja solo.
+Para un grupo de confianza, **Use my cluster** permite entrenar con los nodos del coordinador y evaluar una copia antes de activar el cambio. El piloto comunitario sigue limitado a ejemplos sintéticos. Al escanear otro repositorio, su código no se reparte entre los nodos.
+
+[Cómo aportar una Mac y probar la red](empresas/README.md) · [Guion para la primera empresa](empresas/PILOTO.md) · [Análisis del repositorio](docs/producto.md) · [Entrenamiento por capas](docs/pipeline.md) · [MVP de las tres Mac](README-Nexo.md) · [Roadmap](ROADMAP.md) · [Guía para el equipo](docs/hackathon/README.md)
+
+## Diseño inicial y otros experimentos
+
+La primera propuesta exploró cómo distribuir la búsqueda de soluciones para un problema industrial. El ejemplo del taller documenta esa etapa del proyecto.
 
 [Demo](#demo) · [Arquitectura](#arquitectura) · [Entrenamiento](#entrenamiento) · [Coordinador](#coordinador) · [Pruebas](#pruebas) · [Repositorios](#repositorios) · [Plan de entrega](#plan-de-entrega)
 

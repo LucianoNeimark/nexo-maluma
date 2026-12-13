@@ -38,6 +38,7 @@ class Start(Body):
     mode: Literal["private", "federated", "community"]
     rounds: int = Field(ge=1, le=12)
     budget: int = Field(ge=0)
+    sponsor: Literal["project", "node1", "node2", "node3"] = "project"
 
 
 class Query(Body):
@@ -64,8 +65,8 @@ class Platform:
                  require_local_data=False):
         self.folder, self.port, self.endpoint = repo, port, endpoint
         self.repo = inspect_repo(repo)
-        key = hashlib.sha256(os.fsencode(repo.absolute())).hexdigest()[:16]
-        self.home = output / key / self.repo["revision"]
+        self.project_key = hashlib.sha256(os.fsencode(repo.absolute())).hexdigest()[:16]
+        self.home = output / self.project_key / self.repo["revision"]
         self.home.mkdir(parents=True, exist_ok=True, mode=0o700)
         self.runs = sorted([json.loads(p.read_text()) for p in self.home.glob("*/report.json")],
                            key=lambda r: r["started"], reverse=True)
@@ -94,10 +95,21 @@ class Platform:
         if self.engine is None:
             self.engine = await self.compute(Motor)
 
+    def accounts(self):
+        if any(r.get("project") != self.repo["revision"]
+               or r.get("project_key", self.project_key) != self.project_key for r in self.runs):
+            raise HTTPException(409, "El historial contiene resultados de otro proyecto.")
+        try:
+            return red.accounts(self.runs)
+        except ValueError as exc:
+            raise HTTPException(409, str(exc)) from None
+
     def state(self):
         if self.active:
             self.active["seconds"] = round(time.monotonic() - self.start_time, 2)
-        return dict(repo=self.repo, balance=red.ledger(self.runs), runs=self.runs,
+        book = self.accounts()
+        return dict(repo=self.repo, balance=book["project"]["balance"], accounts=list(book.values()),
+                    runs=self.runs,
                     active=self.active, vpn_mode=self.vpn_mode, require_local_data=self.require_local_data,
                     online=[time.monotonic() - t < 8 for t in self.seen])
 
@@ -106,20 +118,25 @@ class Platform:
             raise HTTPException(409, "Hay un entrenamiento en curso.")
         if self.vpn_mode and spec.mode != self.vpn_mode:
             raise HTTPException(409, "La red VPN está configurada para otra modalidad.")
+        if spec.sponsor != "project" and (self.vpn_mode or spec.mode != "community"):
+            raise HTTPException(422, "Solo la comunidad local permite cambiar el perfil que paga.")
         try:
             if inspect_repo(self.folder)["sha256"] != self.repo["sha256"]:
                 raise ValueError("El proyecto cambió. Volvé a abrirlo.")
-            cost = red.quote(spec.mode, spec.rounds, spec.budget, red.ledger(self.runs))
+            cost = red.quote(spec.mode, spec.rounds, spec.budget, self.accounts()[spec.sponsor]["balance"])
         except ValueError as exc:
             raise HTTPException(422, str(exc)) from None
         if not self.vpn_mode:
             self.tokens = tuple(secrets.token_urlsafe(32) for _ in red.SHARDS)
         self.stop = False
-        nodes = [dict(name=n, samples=None if self.require_local_data else count, round=0, credits=0)
-                 for n, count in zip(red.NAMES[spec.mode], red.SHARDS)]
+        recipients = red.providers(spec.sponsor)
+        nodes = [dict(name=red.ACCOUNTS[key] if spec.mode == "community" else name,
+                      account=key, samples=None if self.require_local_data else count, round=0, credits=0)
+                 for key, name, count in zip(recipients, red.NAMES[spec.mode], red.SHARDS)]
         self.active = dict(id=secrets.token_hex(16), status="running", mode=spec.mode,
                            round=0, rounds=spec.rounds, seconds=0, started=time.time(), credits=0,
                            nodes=nodes, history=[], error=None, project=self.repo["revision"],
+                           project_key=self.project_key, sponsor=spec.sponsor,
                            data_source="local_files" if self.require_local_data else "synthetic",
                            transport="vpn" if self.vpn_mode else ("loopback" if self.isolated else "shared"), budget=spec.budget)
         self.start_time = time.monotonic()
@@ -316,8 +333,9 @@ def apps(p):
 
     @admin.middleware("http")
     async def protect(req: Request, call_next):
-        host = f"127.0.0.1:{p.port}"
-        if (req.headers.get("host") != host or req.headers.get("origin", "http://"+host) != "http://"+host
+        host = req.headers.get("host", "").lower()
+        if (host not in {f"127.0.0.1:{p.port}", f"localhost:{p.port}"} or
+                req.headers.get("origin", "http://"+host) != "http://"+host
                 or req.headers.get("sec-fetch-site") not in (None, "same-origin", "none")
                 or (req.method == "POST" and (req.headers.get("x-nexo") != "1"
                                               or not valid_post(req, 8192)))):

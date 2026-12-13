@@ -47,7 +47,7 @@ def _read(folder: Path) -> str:
 
 def _hook(run_id: str, port: int, prefix: str = "") -> str:
     if (not isinstance(run_id, str) or not _RUN.fullmatch(run_id)
-            or prefix not in ("", "/empresas") or type(port) is not int or not 1 <= port <= 65535):
+            or prefix not in ("", "/empresas", "/red") or type(port) is not int or not 1 <= port <= 65535):
         raise ValueError("Versión o puerto inválido.")
     return f'''    # Nexo local {run_id} {port}{prefix}
     import os
@@ -90,7 +90,7 @@ def _hook(run_id: str, port: int, prefix: str = "") -> str:
 
 def _original(source: str) -> tuple[str, str]:
     """Recognize only an exact prior patch. Other edits are never stripped."""
-    marker = re.search(r"^    # Nexo local ([a-f0-9]{1,64}) ([0-9]{1,5})(/empresas)?$", source, re.M)
+    marker = re.search(r"^    # Nexo local ([a-f0-9]{1,64}) ([0-9]{1,5})(/(?:empresas|red))?$", source, re.M)
     hook = _hook(marker[1], int(marker[2]), marker[3] or "") if marker else ""
     anchor = _SIGNATURE + hook + _RETURN
     if source.count(anchor) != 1:

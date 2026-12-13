@@ -247,6 +247,8 @@ function candidates(result) {
   $("#scan-meta").title = result.sha
   const rows = result.candidates.map((c,i) => {
     const ready = c.task === "support_classification" && !c.dynamic
+    const share = ready && caps.business
+    const demo = result.kind === "sample"
     const scope = c.wrappers?.length ? c.wrappers.join(" → ")+" → " : ""
     return '<article class="call">'+
       '<div class="split"><strong>'+esc(c.provider === "openai" ? "OpenAI" : "Anthropic")+
@@ -254,7 +256,14 @@ function candidates(result) {
       esc(names[c.task] || "Review")+'</span></div>'+
       '<code>'+esc(c.path)+':'+esc(c.line)+'</code><p>'+esc(scope+c.evidence)+'</p>'+
       '<p class="muted">Output · '+esc(c.contract)+'<br>Confidence · '+esc(certainty[c.confidence] || "Needs review")+'</p>'+
-      (ready ? '<button class="btn" data-candidate="'+i+'">Set up fine-tuning '+icon("ArrowRight")+'</button>'
+      (ready ? '<div class="call-actions">'+
+          (share ? '<a class="primary" href="#comunidad" data-community-view="train" data-community-example>'+
+            (demo ? 'Train with the community' : 'Try the community example')+icon("ArrowRight")+'</a>' : '')+
+          '<button class="btn" data-candidate="'+i+'">'+(share ? 'Use my cluster' : 'Set up fine-tuning')+
+            (share ? '' : ' '+icon("ArrowRight"))+'</button></div>'+
+          (share ? '<p class="footnote">'+(demo
+            ? 'Community uses three local nodes and synthetic examples. Your cluster can also train on approved files.'
+            : 'Community trains a copy of the support example. Your repository and files stay on this Mac.')+'</p>' : '')
         : '<p class="footnote">Needs review. Training requires the predefined support categories.</p>')+'</article>'
   })
   $("#candidates").innerHTML = rows.join("") || '<p class="pad muted">No compatible calls found in the scanned files. Try another revision or the sample.</p>'

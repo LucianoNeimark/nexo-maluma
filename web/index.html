@@ -14,6 +14,7 @@
   <link rel="stylesheet" href="/places.css">
   <link rel="stylesheet" href="/topology.css">
   <link rel="stylesheet" href="/forecast.css">
+  <link rel="stylesheet" href="/community.css">
   <script type="module" src="/app.js"></script>
 </head>
 <body>
@@ -24,13 +25,13 @@
       <nav aria-label="Main navigation">
         <a href="#inicio">Overview</a>
         <a id="product-link" href="#producto" hidden><i data-icon="Workflow"></i>Repository</a>
+        <a id="community-link" href="#comunidad" hidden><i data-icon="HandCoins"></i>Community</a>
         <a href="#entrenamiento"><i data-icon="Network"></i>Cluster</a>
         <a href="#probar"><i data-icon="FlaskConical"></i>Test</a>
         <a href="#costos"><i data-icon="ChartNoAxesCombined"></i>Costs</a>
       </nav>
       <div class="topright">
         <span class="connection" id="connection"><span class="dot"></span><span id="mode">Connecting…</span></span>
-        <a id="business-link" href="/empresas/" target="_blank" rel="noopener noreferrer" aria-label="Business pilot (opens in a new tab)" hidden>Business pilot <i data-icon="ArrowUpRight"></i></a>
         <button id="help" class="bare" aria-label="Open demo guide" title="Demo guide"><i data-icon="CircleHelp"></i></button>
       </div>
     </div>
@@ -42,9 +43,10 @@
         <div class="pitch">
           <div class="eyebrow"><i data-icon="Layers3"></i> Distributed fine-tuning</div>
           <h1>One model.<br>Many nodes.</h1>
-          <p>Train a model together using compute you already have. Test it against your current API before switching.</p>
+          <p>Find an AI call in your code and train a model on connected Macs. Or lend your Mac to a project and earn demo credits.</p>
           <div class="actions">
             <a class="primary" href="#entrenamiento" id="home-start"><span>View cluster</span><i data-icon="ArrowRight"></i></a>
+            <a class="btn" href="#comunidad" data-community-view="contribute" id="home-contribute" hidden><i data-icon="Cpu"></i>Contribute compute</a>
             <a class="btn" id="home-engines" href="#entrenamiento" hidden><i data-icon="Network"></i>View cluster</a>
           </div>
         </div>
@@ -54,6 +56,7 @@
         </figure>
         <span class="cross end-top" aria-hidden="true"></span><span class="cross end-bottom" aria-hidden="true"></span>
       </div>
+      <a id="home-community-status" class="network-link" href="#comunidad" data-community-view="train" hidden><span></span><i data-icon="ArrowRight"></i></a>
       <section class="live-board frame" aria-labelledby="board-title">
         <div class="board-bar">
           <h2 id="board-title"><i data-icon="Activity"></i> Cluster activity</h2>
@@ -72,6 +75,7 @@
         </div>
       </section>
     </section>
+    <section id="comunidad" hidden><h1>Community</h1></section>
     <section id="producto" hidden>
       <div class="intro">
         <div><h1>From repo to model</h1><p>Find a classification call, fine-tune Qwen and check whether it can take over.</p></div>

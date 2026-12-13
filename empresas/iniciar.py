@@ -48,7 +48,7 @@ async def serve(a):
             if any(t.done() for t in tasks) or stop.is_set():
                 return
             await asyncio.sleep(.1)
-        print(f"Nexo Empresas · {local} · Ctrl+C para cerrar", flush=True)
+        print(f"Nexo · {local} · Ctrl+C para cerrar", flush=True)
         if a.vpn_mode:
             print(f"Nodos de confianza · {endpoint} · {a.vpn_mode}")
             for i, key in enumerate(p.tokens, 1):

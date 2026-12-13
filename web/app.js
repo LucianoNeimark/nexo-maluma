@@ -1,4 +1,5 @@
 import {updateForecast} from "./forecast.js"
+import {setupCommunity, updateCommunity} from "./community.js"
 import {updateBoard, unavailable} from "./board.js"
 import {setupProduct, updateProduct, disconnected} from "./product.js"
 import { active, online, icon, esc, num, pct, overview, network, roster, plot, project } from "./report.js"
@@ -14,7 +15,7 @@ let requestVersion = 0, connected = false
 const labels = {envios:"Shipping", pagos:"Payments", devoluciones:"Returns", cuenta:"Account"}
 const statusLabels = {idle:"Idle", training:"Training", evaluating:"Evaluating", completed:"Completed", stopped:"Stopped", failed:"Failed"}
 function navigate() {
-  const page = ["#inicio","#entrenamiento","#costos","#probar","#producto"].includes(location.hash) ? location.hash : "#inicio"
+  const page = ["#inicio","#entrenamiento","#costos","#probar","#producto","#comunidad"].includes(location.hash) ? location.hash : "#inicio"
   for (const link of all("nav a")) {
     $(link.hash).hidden = link.hash !== page
     if (link.hash === page) link.setAttribute("aria-current","page")
@@ -30,6 +31,7 @@ $(".skip").onclick = event => {
   $("#contenido").focus()
 }
 setupProduct()
+setupCommunity()
 navigate()
 window.addEventListener("hashchange", navigate)
 
@@ -63,7 +65,19 @@ function render(s) {
   updateBoard(s)
   updateForecast(s,api)
   updateProduct(s)
-  $("#business-link").hidden = !s.capabilities?.business
+  const canShare = !!s.capabilities?.business
+  $("#community-link").hidden = $("#home-contribute").hidden = !canShare
+  $("#home-engines").hidden = canShare || !s.capabilities?.product
+  const status = $("#home-community-status")
+  const shared = s.community
+  status.hidden = !canShare || !shared
+  if (shared) {
+    const message = shared.status === "running" ? "Training · Round " + shared.round + " of " + shared.rounds
+      : shared.status === "completed" ? "Model ready · " + shared.correct + " of " + shared.total + " correct"
+      : shared.status === "stopped" ? "Training stopped" : "Training interrupted"
+    status.querySelector("span").textContent = "Community · " + message
+  }
+  updateCommunity(s)
   s.workers ??= []
   s.history ??= []
   state=s
@@ -123,6 +137,7 @@ function dialog(title,body){
   modal.showModal()
 }
 $("#guide").onclick=$("#help").onclick=()=>dialog("Demo guide",`
+  ${state?.capabilities?.business ? `<h3>Explore Nexo</h3><p>Start in <a class="jump" href="#producto">Repository</a> to find a support classifier. In <a class="jump" data-community-view="train" href="#comunidad">Community</a>, run the example with synthetic data, download the adapter and test a reversible patch. Contributors earn demo credits for completed jobs.</p>` : ""}
   <h3>1 · Distribute training</h3><p>Each node fine-tunes Qwen with LoRA on a share of 160 synthetic messages. In local mode, all nodes run on one machine. Select “Connect node” to add a remote node.</p>
   <h3>2 · Read the chart</h3><p>After each round, the coordinator averages the updates, weighting each node by its number of examples. It measures accuracy and loss on 40 separate messages. “pp” stands for percentage points.</p>
   <h3>3 · Test the model and estimate costs</h3><p>Classify a new message. In Costs, set the threshold for sending messages to the API and check how many local predictions would be wrong.</p>
