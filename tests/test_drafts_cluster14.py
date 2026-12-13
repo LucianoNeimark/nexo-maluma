@@ -109,6 +109,7 @@ def test_authenticated_forward_chain_and_checkpoint(tmp_path, monkeypatch):
     state = json.loads(path.read_text())
     assert stat.S_IMODE(path.stat().st_mode) == 0o600
     assert state["status"] == "completed" and state["step"] == 24 and state["transfer_bytes"] > 1200
+    assert 0 <= state["active_ms"] == state["elapsed_ms"] - state["wait_ms"]
     assert state["metrics"]["manifest_sha256"] and state["corpus_sha256"]
     assert state["local"] == {"budget_bytes": BUDGET, "block_layers": 4}
     for i, name in enumerate(cluster.NODES):
@@ -171,7 +172,7 @@ def test_expiry_and_invalid_signal(tmp_path):
     with pytest.raises(ValueError):
         asyncio.run(cluster.run(hub, signal, status, BUDGET))
     signal.unlink()
-    status.started -= 3601
+    status.started -= 7201
     with pytest.raises(TimeoutError):
         asyncio.run(cluster.run(hub, signal, status, BUDGET))
     assert status.data["status"] == "failed" and status.data["error"] == "TimeoutError"

@@ -1,4 +1,4 @@
-"""Ajuste 14B de una hora en tres Mac con diez ejemplos de soporte ficticios."""
+"""Ajuste de Qwen 14B en tres Mac con un límite de una hora de cómputo."""
 import argparse
 import asyncio
 import hashlib
@@ -92,6 +92,8 @@ class Status:
     def update(self, **changes):
         with self.lock:
             self.data.update(changes, elapsed_ms=round((time.monotonic() - self.started) * 1000))
+            if "wait_ms" in self.data:
+                self.data["active_ms"] = max(0, self.data["elapsed_ms"] - self.data["wait_ms"])
             with tempfile.NamedTemporaryFile(mode="w", dir=self.output, delete_on_close=False) as tmp:
                 json.dump(self.data, tmp, allow_nan=False, indent=2)
                 tmp.close()
@@ -199,7 +201,6 @@ async def prefixes(hub, rows, machines, status):
 
 
 async def run(hub, signal, status, budget_bytes):
-    deadline = status.started + 3600
     stop = threading.Event()
 
     def report(step):
@@ -208,9 +209,12 @@ async def run(hub, signal, status, budget_bytes):
         status.update(step=step)
 
     try:
-        async with asyncio.timeout(max(0, deadline - time.monotonic())):
+        # Waiting for the private signal and both clients never uses a GPU.
+        async with asyncio.timeout(max(0, status.started + 7200 - time.monotonic())):
             machines = await wait_ready(hub, signal, status)
-            status.update(status="preparing")
+        deadline = time.monotonic() + 3600
+        async with asyncio.timeout(3600):
+            status.update(status="preparing", wait_ms=round((time.monotonic() - status.started) * 1000))
             rows = await asyncio.to_thread(examples)
             memory = await asyncio.to_thread(train14.limits, budget_bytes, block_layers=4)
             corpus_sha = hashlib.sha256(json.dumps(rows, separators=(",", ":")).encode()).hexdigest()
