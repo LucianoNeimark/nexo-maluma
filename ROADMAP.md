@@ -1,6 +1,6 @@
 # Nexo · Roadmap para las tres Mac
 
-[**Checkpoint del equipo · 13 de diciembre, 13:42 ART**](docs/hackathon/CHECKPOINT.md) · Ya se probó el entrenamiento federado con tres Mac y la recuperación de una ronda. Los dos modelos por capas pasaron pruebas locales. El siguiente ensayo distribuye las capas entre tres equipos físicos.
+[**Checkpoint del equipo · 13 de diciembre, 13:48 ART**](docs/hackathon/CHECKPOINT.md) · Ya se probó el entrenamiento federado con tres Mac y la recuperación de una ronda. Los dos modelos por capas pasaron pruebas locales. El siguiente ensayo distribuye las capas entre tres equipos físicos.
 
 [Plan de ejecución y prompts por persona](docs/hackathon/README.md)
 

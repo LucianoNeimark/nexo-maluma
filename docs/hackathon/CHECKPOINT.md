@@ -1,10 +1,10 @@
 # Nexo · Checkpoint del 13 de diciembre de 2026
 
-**Corte de las 13:42 ART.** El equipo ya puede mostrar una clasificación entrenada con tres Mac, retirar un participante, retomar desde un checkpoint y revertir la integración de ejemplo. También puede generar borradores de soporte con un Qwen3 de 4B entrenado en tres procesos locales. **La próxima prueba es repartir las capas entre tres Mac físicas.**
+**Corte de las 13:48 ART.** El equipo ya puede mostrar una clasificación entrenada con tres Mac, retirar un participante, retomar desde un checkpoint y revertir la integración de ejemplo. También puede generar borradores de soporte con un Qwen3 de 4B entrenado en tres procesos locales. **La próxima prueba es repartir las capas entre tres Mac físicas.**
 
-Código evaluado en `0530fa6`, sobre `754fe52`. Incluye [coordinación y recuperación](../recuperacion.md), [producto](../producto.md), [Empresas](../../empresas/README.md), [capas](../pipeline.md) y [bandeja](../bandeja.md). El código está separado de los pesos, las guías privadas, los adaptadores entrenados y las credenciales. Las métricas históricas corresponden a las versiones que figuran en cada ensayo.
+Código evaluado en `7835895`. Integra la bandeja de `0530fa6` y los cambios de `main` hasta `0de13bd`, incluido el mapa de nodos y el uso del conjunto de prueba sólo después de calibrar el clasificador. Incluye [coordinación y recuperación](../recuperacion.md), [producto](../producto.md), [Empresas](../../empresas/README.md), [capas](../pipeline.md) y [bandeja](../bandeja.md). El código está separado de los pesos, las guías privadas, los adaptadores entrenados y las credenciales. Las métricas históricas corresponden a las versiones que figuran en cada ensayo.
 
-**Verificación del código integrado.** En la M5 pasaron 531 pruebas y 22 subpruebas en 138,98 s, sin omisiones. Para repetir la corrida con los pesos locales preparados según las guías y la GPU disponible, ejecutá desde la raíz del repo lo siguiente.
+**Verificación del código integrado.** En la M5 pasaron 582 pruebas y 22 subpruebas en 137,39 s, sin omisiones. Para repetir la corrida con los pesos locales preparados según las guías y la GPU disponible, ejecutá desde la raíz del repo lo siguiente.
 
 ```sh
 HF_HUB_OFFLINE=1 NEXO_E2E=1 NEXO_LAB_E2E=1 NEXO_DRAFT_E2E=1 ./nexo.sh test -rs
