@@ -8,6 +8,7 @@
   <link rel="icon" href="/logo.svg">
   <link rel="preload" href="/dm-sans.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/product.css">
   <script type="module" src="/app.js"></script>
 </head>
 <body>
@@ -16,6 +17,7 @@
     <div class="bar wrap">
       <a class="brand" href="#entrenamiento" translate="no"><img src="/logo.svg" width="34" height="34" alt="">Nexo</a>
       <nav aria-label="Principal">
+        <a id="product-link" href="#producto" hidden><i data-icon="Workflow"></i>Repo</a>
         <a href="#entrenamiento"><i data-icon="Network"></i>Entrenamiento</a>
         <a href="#probar"><i data-icon="FlaskConical"></i>Probar modelo</a>
         <a href="#costos"><i data-icon="ChartNoAxesCombined"></i>Costos</a>
@@ -28,6 +30,141 @@
   </header>
   <main id="contenido" class="wrap">
     <div id="error" role="alert" hidden></div>
+    <section id="producto" hidden>
+      <div class="intro">
+        <div><h1>Del repo al modelo</h1><p>Encontrá una llamada de clasificación, ajustá Qwen y verificá si conviene reemplazarla.</p></div>
+        <span class="lock-note"><i data-icon="ShieldCheck"></i> Análisis local</span>
+      </div>
+      <p id="product-legacy" class="muted">Este coordinador solo admite la <a href="#entrenamiento">demo de entrenamiento</a>.</p>
+      <div id="flow" hidden>
+        <div class="flow-tabs" aria-label="Etapas">
+          <button data-step="source" aria-current="step"><span>1</span> Código</button>
+          <button data-step="train" disabled><span>2</span> Ajuste</button>
+          <button data-step="audit" disabled><span>3</span> Validación</button>
+          <button data-step="deploy" disabled><span>4</span> Cambio</button>
+        </div>
+        <div id="flow-alert" role="alert" hidden></div>
+        <div id="flow-notice" role="status" hidden></div>
+        <div data-screen="source" class="flow-grid">
+          <section class="panel pad">
+            <h2>Elegí el código</h2>
+            <form id="scan-form">
+              <label for="source-kind">Origen</label>
+              <select id="source-kind">
+                <option value="sample">Ejemplo de soporte</option>
+                <option value="github">GitHub</option>
+                <option value="local">Carpeta con Git</option>
+              </select>
+              <div id="source-fields" hidden>
+                <label id="repo-label" for="repo-input">Organización / repositorio</label>
+                <input id="repo-input" autocomplete="off" spellcheck="false" maxlength="2048" placeholder="equipo/proyecto">
+                <label for="ref-input">Rama, etiqueta o commit</label>
+                <input id="ref-input" value="HEAD" maxlength="160" spellcheck="false">
+              </div>
+              <p class="muted" id="source-info">Una tienda clasifica consultas con una llamada a OpenAI. Podés explorarla sin claves ni cargos.</p>
+              <button class="primary wide" id="scan-submit"><i data-icon="Workflow"></i>Analizar código</button>
+            </form>
+            <p class="footnote">Leemos archivos Python y TypeScript sin ejecutarlos. El código queda en esta Mac.</p>
+          </section>
+          <section class="panel calls">
+            <div class="phead"><h2 id="calls-title">Llamada de ejemplo</h2><span id="scan-meta" class="mono"></span></div>
+            <div id="candidates">
+              <div class="flow-preview">
+                <div class="code-trace">
+                  <span class="mono">support.py</span>
+                  <code>client.chat.completions.<b>create</b>(<br>  model=<em>"gpt-4o-mini"</em>,<br>  messages=…<br>)</code>
+                </div>
+                <div class="trace-path"><i data-icon="ArrowRight"></i></div>
+                <div class="trace-result"><span>Salida esperada</span><strong>Una etiqueta</strong><span>Envíos · Pagos<br>Devoluciones · Cuenta</span></div>
+              </div>
+            </div>
+            <div id="scan-info" class="muted" role="status"></div>
+          </section>
+        </div>
+        <div data-screen="train" hidden>
+          <div class="selected-call"><i data-icon="Workflow"></i><span id="selected-call"></span></div>
+          <div class="flow-grid">
+            <section class="panel pad">
+              <h2>Datos y motor</h2>
+              <label for="data-kind">Ejemplos etiquetados</label>
+              <select id="data-kind"><option value="demo">Demo sintética · 160 / 40 / 40</option><option value="upload">Mis archivos JSONL</option></select>
+              <div id="upload-fields" hidden>
+                <p class="footnote">Una línea por mensaje con text y label. Usá envios, pagos, devoluciones o cuenta.</p>
+                <label for="provenance">Origen de los datos</label><input id="provenance" maxlength="80" placeholder="soporte-enero">
+                <label for="upload-train">Entrenamiento</label><input type="file" id="upload-train" accept=".jsonl,.ndjson">
+                <label for="upload-eval">Calibración</label><input type="file" id="upload-eval" accept=".jsonl,.ndjson">
+                <label for="upload-test">Prueba final</label><input type="file" id="upload-test" accept=".jsonl,.ndjson">
+                <label class="consent"><input type="checkbox" id="data-consent">Tengo permiso para procesar estos datos y compartir los de entrenamiento con las Mac.</label>
+              </div>
+              <label for="engine">Motor de entrenamiento</label>
+              <select id="engine"><option value="fedavg">Por datos · FedAvg</option><option value="pipeline" disabled>Por capas · Pipeline</option></select>
+              <p class="footnote">Las Mac reciben ejemplos de entrenamiento y parámetros. Reservamos las otras particiones para calibrar y probar el resultado. Revisá los datos sensibles antes de importar.</p>
+              <div class="actions run-actions">
+                <button class="primary" id="flow-play" disabled><i data-icon="Play"></i>Play · 8 rondas</button>
+                <button class="btn" id="flow-stop" hidden>Detener</button>
+                <button class="btn" id="flow-resume" hidden>Retomar</button>
+              </div>
+            </section>
+            <section class="panel pad" aria-labelledby="run-title">
+              <div class="split"><h2 id="run-title">Ejecución</h2><span class="pill" id="run-state">En espera</span></div>
+              <div id="run-view"></div>
+              <details class="test-costs">
+                <summary>Costos de la prueba, si los conocés</summary>
+                <p class="footnote">Ingresá el costo total en USD de cada recorrido para la muestra de prueba. Los campos vacíos se informan sin medir.</p>
+                <label for="cost-original">Proveedor original</label><input id="cost-original" type="number" min="0" step="any">
+                <label for="cost-base">Modelo base</label><input id="cost-base" type="number" min="0" step="any">
+                <label for="cost-tuned">Ajustado con respaldo</label><input id="cost-tuned" type="number" min="0" step="any">
+              </details>
+              <button id="validate" class="primary wide" disabled>Validar con datos reservados<i data-icon="ArrowRight"></i></button>
+              <p class="footnote">Primero calibramos con validación. Solo después usamos la prueba final para comparar las tres versiones.</p>
+            </section>
+          </div>
+          <details class="panel pad" id="estimate"><summary>Costos y telemetría de la llamada</summary>
+            <p class="muted">Importá un agregado mensual en JSON. Los costos futuros son una proyección. Dejá sin completar los datos que no tengas.</p>
+            <form id="telemetry-form">
+              <div class="actions"><input type="file" id="telemetry-file" accept=".json"><button type="button" class="subtle" id="telemetry-demo">Cargar ejemplo hipotético</button></div>
+              <label for="telemetry">Telemetría y costos en USD</label><textarea rows="6" id="telemetry" spellcheck="false" placeholder='{"source":"enero","calls":1000,"billed_usd":15}'></textarea>
+              <label class="consent"><input type="checkbox" required id="metrics-consent">Puedo usar estos datos para estimar costos.</label>
+              <button class="btn">Calcular ahorro neto</button>
+            </form>
+            <div id="estimate-results" role="status"></div>
+          </details>
+        </div>
+        <div data-screen="audit" hidden>
+          <section class="panel pad">
+            <div class="split"><h2>Prueba independiente</h2><span class="pill" id="gate"></span></div>
+            <p id="evaluation-note" class="muted"></p>
+            <div class="audit-body" id="audit-results"></div>
+            <button class="primary" id="review-change">Revisar cambio<i data-icon="ArrowRight"></i></button>
+          </section>
+        </div>
+        <div data-screen="deploy" hidden>
+          <div class="flow-grid">
+            <section class="panel pad">
+              <h2>Activación reversible</h2>
+              <p class="muted">Solo se modifica una copia del ejemplo. El proveedor original está simulado. El repositorio importado queda intacto.</p>
+              <p id="mode-live" role="status"></p>
+              <div class="actions"><button id="shadow" class="btn">Modo sombra</button><button id="rollback" class="btn"><i data-icon="Undo2"></i>Revertir</button></div>
+              <label for="rollout" class="split">Tráfico a Nexo <output id="rollout-value">10%</output></label>
+              <input id="rollout" type="range" min="1" max="100" value="10">
+              <button id="activate" class="primary wide">Activar en el ejemplo</button>
+              <p class="footnote" id="rollout-help"></p>
+              <form id="resolve"><label for="try-text">Probar la ruta actual</label>
+                <textarea id="try-text" maxlength="300" required rows="3">Me cobraron dos veces el pedido.</textarea>
+                <button class="btn">Probar consulta</button>
+              </form>
+              <p id="resolve-result" role="status"></p>
+            </section>
+            <section class="panel pad">
+              <h2>Parche local</h2>
+              <p class="muted">Antes de publicar, revisá la integración con tu propio proveedor.</p>
+              <pre id="change-diff"></pre>
+              <details><summary>Borrador del PR</summary><pre id="change-pr"></pre></details>
+            </section>
+          </div>
+        </div>
+      </div>
+    </section>
     <section id="entrenamiento">
       <div class="intro">
         <div>
