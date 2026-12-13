@@ -1,5 +1,6 @@
 """In-memory MLX stand-in and HTTP transport. Never contact a coordinator."""
 import base64
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -23,6 +24,12 @@ BASE = np.zeros(65536, dtype="<f4")
 UPDATED = np.linspace(-.125, .125, 65536, dtype="<f4")
 ENCODED = base64.b64encode(UPDATED.tobytes()).decode("ascii")
 SCRIPT = Path(node.__file__).parents[2] / "examples/product/Aportar-en-Nexo.command"
+
+
+def digests():
+    return {split: hashlib.sha256(json.dumps(node.read_rows(split), sort_keys=True,
+            separators=(",", ":"), ensure_ascii=False).encode()).hexdigest()
+            for split in ("train", "eval")}
 
 
 class Model:
@@ -128,7 +135,9 @@ def test_one_session_uses_fixed_origin_and_only_aggregate_results(monkeypatch, c
     uid = log[0]["id"]
     assert re.fullmatch("[0-9a-f]{32}", uid)
     assert [m["op"] for m in log] == ["poll", "poll", "result", "poll", "result", "poll", "leave"]
-    assert all(m == dict(op="poll", id=uid, revision=node.weights.REVISION, heartbeat=True)
+    expected = digests()
+    assert all(m == dict(op="poll", id=uid, revision=node.weights.REVISION, corpus=expected,
+                         maxPasses=5, heartbeat=True)
                for m in log if m["op"] == "poll")
     assert log[2] == dict(op="result", id=uid, adapter=ENCODED, lease=LEASE, seconds=0, loss=.25)
     assert log[4] == dict(op="result", id=uid, lease=UID, seconds=0, loss=.1, correct=37)
@@ -145,6 +154,38 @@ def test_baseline_evaluation_and_last_round():
     assert node.compute(model, TRAIN, EVAL, job)["correct"] == 37
     assert np.array_equal(model.jobs[0][0], BASE)
     assert node.compute(model, TRAIN, EVAL, assignment(round=8))["adapter"] == ENCODED
+
+
+def test_model_revision_and_corpus_checked_before_training_or_evaluation():
+    expected = digests()
+    for kind in ("train", "evaluate"):
+        model = Model()
+        job = assignment(kind=kind, indices=[0] if kind == "train" else None)
+        for bad in (None, {}, dict(train=expected["train"]), dict(expected, train="0" * 64),
+                    dict(expected, eval=expected["eval"].upper()), dict(expected, other="private")):
+            with pytest.raises(node.NodeError, match="ejemplos"):
+                node.compute(model, TRAIN, EVAL, dict(job, corpus=bad))
+        with pytest.raises(node.NodeError, match="modelo"):
+            node.compute(model, TRAIN, EVAL, dict(job, revision="old"))
+        assert model.jobs == []
+        node.compute(model, TRAIN, EVAL, dict(job, corpus=expected, revision=node.weights.REVISION))
+        assert len(model.jobs) == 1
+
+
+def test_model_and_corpus_load_errors_are_actionable_and_redacted(monkeypatch):
+    def broken(*args):
+        raise ValueError("private")
+
+    monkeypatch.setattr(node.weights, "ready", lambda: True)
+    monkeypatch.setattr(node, "verify_config", broken)
+    with pytest.raises(node.NodeError, match="tokenizador") as error:
+        node._prepare()
+    assert "private" not in str(error.value)
+    monkeypatch.setattr(node, "verify_config", lambda: None)
+    monkeypatch.setattr(node, "read_rows", broken)
+    with pytest.raises(node.NodeError, match="ejemplos") as error:
+        node._prepare()
+    assert "private" not in str(error.value)
 
 
 @pytest.mark.parametrize("change", [
@@ -186,6 +227,65 @@ def test_reuse_result_after_timeout_and_discard_expired_lease():
     assert exercise(handler) == "stopped"
     assert calls[1] == calls[2] and calls[1]["op"] == "result"
     assert calls[-1]["op"] == "leave"
+
+
+def test_lost_receipt_and_duplicate_ack_do_not_repeat_compute(capsys):
+    calls = []
+    model = Model()
+
+    def handler(req):
+        calls.append(json.loads(req.content))
+        if len(calls) == 1:
+            return httpx.Response(200, json={"job": assignment(corpus=digests())})
+        if len(calls) == 2:
+            raise httpx.ReadTimeout("private")
+        if len(calls) == 3:
+            return httpx.Response(200, json={"accepted": True, "duplicate": True})
+        return httpx.Response(200, json=waiting("completed"))
+
+    with httpx.Client(transport=httpx.MockTransport(handler)) as client:
+        assert node.run(client, model, TRAIN, EVAL) == "completed"
+    assert len(model.jobs) == 1 and calls[1] == calls[2]
+    assert [item["op"] for item in calls] == ["poll", "result", "result", "poll", "leave"]
+    assert "una sola vez" in capsys.readouterr().out
+
+
+def test_capacity_conflicts_and_idle_polls_are_staggered(monkeypatch):
+    polls = []
+    monkeypatch.setattr(node.secrets, "randbelow", lambda n: n - 1)
+
+    def handler(req):
+        if json.loads(req.content)["op"] == "leave":
+            return httpx.Response(204)
+        polls.append((node.time.now, req.content))
+        if len(polls) <= 2:
+            return httpx.Response(409)
+        return httpx.Response(200, json=waiting(delay=1.5) if len(polls) == 3 else waiting("completed"))
+
+    assert exercise(handler) == "completed"
+    assert [t for t, _ in polls] == pytest.approx([0, 1.1, 3.3, 4.95])
+    assert len({body for _, body in polls}) == 1
+
+
+def test_capacity_retries_bound_by_deadline_and_attempts():
+    calls = []
+
+    def handler(req):
+        calls.append(json.loads(req.content)["op"])
+        return httpx.Response(409)
+
+    assert exercise(handler, idle_timeout=.2) == "timeout"
+    assert node.time.now == .2 and calls == ["poll", "leave"]
+    calls.clear()
+    with pytest.raises(node.NodeError, match="completo"):
+        exercise(handler)
+    assert calls == ["poll"] * 7 + ["leave"]
+
+
+def test_incompatible_poll_explains_without_exposing_server_text():
+    with pytest.raises(node.NodeError, match="modelo o los ejemplos") as error:
+        exercise(lambda req: httpx.Response(422, text="private"))
+    assert "private" not in str(error.value)
 
 
 def test_deadline_and_interrupt_reliably_leave():
@@ -247,6 +347,34 @@ def test_launcher_uses_checkout_python_and_never_accepts_credentials_as_argument
     assert "exec .venv/bin/python -B -u -m nexo.product.cloud_node" in text
     assert "NEXO_JOIN_CODE" not in text and '"$@"' not in text
     assert os.access(SCRIPT, os.X_OK)
+
+
+@pytest.mark.parametrize(("passes", "size"), [(5, 8), (2, 8), (2, 16), (2, 24)])
+def test_local_passes_reuse_cached_batches_once(passes, size):
+    class Cached:
+        def training_order(self, rows):
+            assert rows == TRAIN[:size]
+            return rows
+
+        def batches(self, rows):
+            self.inputs = [object() for _ in range(0, len(rows), 8)]
+            return self.inputs
+
+        def train_batches(self, adapter, batches, step):
+            assert np.array_equal(adapter, BASE)
+            assert batches == self.inputs * passes
+            return UPDATED, .25
+
+    job = assignment(indices=list(range(size)), revision=node.weights.REVISION, corpus=digests(), passes=passes)
+    result = node.compute(Cached(), TRAIN, EVAL, job)
+    assert result["adapter"] == ENCODED and result["passes"] == passes
+
+
+@pytest.mark.parametrize(("passes", "size"), [(True, 8), (0, 8), (2, 1), (2, 32), (5, 16), (10, 8)])
+def test_invalid_passes_are_refused_before_loading_batches(passes, size):
+    with pytest.raises(node.NodeError):
+        node.compute(Model(), TRAIN, EVAL, assignment(indices=list(range(size)), passes=passes,
+                     revision=node.weights.REVISION, corpus=digests()))
 
 
 @pytest.fixture
@@ -413,3 +541,57 @@ def test_interrupt_joins_heartbeat_before_leave(monkeypatch, pulse_clock):
     with pytest.raises(KeyboardInterrupt):
         exercise(handler)
     assert operations == ["poll", "leave"]
+
+
+def test_verified_five_pass_job_renews_and_retries_the_same_receipt(monkeypatch, pulse_clock):
+    tick, events, periods = pulse_clock
+    pulse_seen = threading.Event()
+    uploads = []
+    job = assignment(indices=list(range(8)), revision=node.weights.REVISION, corpus=digests(),
+                     passes=5, pulse=4)
+    jobs = iter([{"job": job}, waiting("completed")])
+
+    def simulate_backoff(seconds):
+        assert 1 <= seconds <= 1.1
+        node.time.sleep(seconds)
+        return False
+
+    class Cached(Model):
+        def training_order(self, rows):
+            return rows
+
+        def batches(self, rows):
+            assert rows == TRAIN[:8]
+            return [object()]
+
+        def train_batches(self, adapter, batches, step):
+            self.jobs.append(step)
+            assert len(batches) == 5 and all(b is batches[0] for b in batches)
+            tick()
+            assert pulse_seen.wait(2)
+            monkeypatch.setattr(events[1], "wait", simulate_backoff)
+            return UPDATED, .25
+
+    def handler(req):
+        body = json.loads(req.content)
+        if body["op"] == "poll":
+            assert body["heartbeat"] is True and body["maxPasses"] == 5 and body["corpus"] == job["corpus"]
+            return httpx.Response(200, json=next(jobs))
+        if body["op"] == "heartbeat":
+            assert body == {"op": "heartbeat", "id": body["id"], "lease": LEASE}
+            pulse_seen.set()
+            return httpx.Response(200, json={"accepted": True})
+        if body["op"] == "result":
+            uploads.append(body)
+            if len(uploads) == 1:
+                raise httpx.ReadTimeout("lost receipt")
+            return httpx.Response(200, json={"accepted": True, "duplicate": True})
+        assert body["op"] == "leave"
+        return httpx.Response(204)
+
+    model = Cached()
+    with httpx.Client(transport=httpx.MockTransport(handler)) as client:
+        assert node.run(client, model, TRAIN, EVAL) == "completed"
+    assert model.jobs == [1] and periods == [4]
+    assert len(uploads) == 2 and uploads[0] == uploads[1]
+    assert uploads[0]["passes"] == 5 and uploads[0]["seconds"] == 4

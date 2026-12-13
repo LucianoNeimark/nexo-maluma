@@ -37,7 +37,8 @@
           <div class="apart"><span>Modelo</span><span>Nexo</span><span>Macs del equipo</span></div>
         </div>
         <h1 id="title">Nexo coordina el entrenamiento</h1>
-        <p>Las Macs del equipo entrenan el modelo. Nexo reparte el trabajo y reúne los ajustes, aunque cierres esta pestaña.</p>
+        <p>Cada Mac entrena una copia de Qwen con una parte de los mensajes. Nexo reúne los ajustes, aunque cierres esta pestaña.</p>
+        <small>El equipo usa un conjunto fijo de consultas sintéticas de soporte. El entrenamiento no lee archivos privados.</small>
       </div>
       <form class="box" id="access-form" autocomplete="off">
         <h2>Abrí el panel de tu equipo</h2>
@@ -56,7 +57,11 @@
     <section id="team" hidden aria-labelledby="team-title">
       <div class="apart heading">
         <div><h1 id="team-title" tabindex="-1">Clasificación de soporte</h1>
-          <p>Qwen 0.5B · LoRA · 160 mensajes sintéticos para entrenar y 40 para evaluar.</p>
+          <p>Qwen 0,5B · LoRA · 160 mensajes sintéticos para entrenar y 40 para evaluar.</p>
+          <details class="dataset">
+            <summary>¿Qué datos usa el equipo?</summary>
+            <p>Las Macs usan las mismas consultas de soporte incluidas en Nexo, sobre envíos, pagos, devoluciones y cuentas. Antes de trabajar, cada nodo verifica el contenido y el orden de los mensajes mediante una huella SHA-256. El entrenamiento no lee archivos privados.</p>
+          </details>
         </div>
         <div class="refresh"><button id="refresh">Actualizar</button><small id="sync" role="status"></small></div>
       </div>
@@ -84,8 +89,9 @@
         <section class="box training">
           <div class="apart"><h2>Entrenamiento</h2><span id="status" role="status"></span></div>
           <div class="apart"><b id="round"></b><span id="parts"></span></div>
-          <progress id="progress" max="1" value="0" aria-label="Avance en rondas"></progress>
+          <progress id="progress" hidden aria-label="Avance de la ronda"></progress>
           <p id="info"></p>
+          <p id="reassign"></p>
           <div id="network" hidden></div>
           <form id="run-form">
             <div class="config">
@@ -98,6 +104,8 @@
               </select>
             </div>
             <small id="target-guide">Al alcanzar el objetivo, Nexo se detiene. Usá 0 para completar todas las rondas.</small>
+            <label class="passes" for="optimize"><input id="optimize" type="checkbox">Más pasos locales en equipos grandes</label>
+            <small>Desde 10 nodos compatibles, cada Mac puede recorrer el lote 2 o 5 veces y enviar un solo ajuste. Usa más cómputo.</small>
             <small id="replace" hidden>Al volver a entrenar se reemplaza el ajuste anterior. Descargalo antes si querés conservarlo.</small>
             <button type="submit" id="start" class="primary wide">Entrenar</button>
           </form>
@@ -111,19 +119,25 @@
         </section>
         <section class="box group">
           <div class="apart"><h2>Nodos del equipo</h2><span id="online"></span></div>
+          <p id="verification"></p>
           <p id="contributions"></p>
-          <div id="nodes"></div>
+          <div id="nodes" role="list" aria-label="Rendimiento por nodo"></div>
+          <p id="waiting" hidden></p>
         </section>
         <section class="box invitation">
-          <div class="apart"><h2>Invitá a tu equipo</h2><button id="revoke" hidden>Revocar</button></div>
-          <p id="expiry">Compartí solo el código de aporte, siempre por privado.</p>
-          <div id="issued" class="row" hidden>
-            <input id="invite-code" aria-label="Código de aporte" type="password" autocomplete="off" readonly>
-            <button id="copy-invite" class="primary">Copiar código</button>
+          <div class="invite-setup">
+            <div class="apart"><h2>Invitá a tu equipo</h2><button id="revoke" hidden>Revocar</button></div>
+            <p id="expiry">Compartí solo el código de aporte, siempre por privado.</p>
+            <p>Con Nexo actualizado, abrí <code>examples/product/Aportar-en-Nexo.command</code> en cada Mac e ingresá el código en Terminal. No necesitás VPN.</p>
           </div>
-          <button id="invite" class="primary wide">Generar código de aporte</button>
-          <p id="copy-status" role="status"></p>
-          <p>Para aportar, usá una Mac con el proyecto Nexo actualizado. Abrí <code>examples/product/Aportar-en-Nexo.command</code> e ingresá el código en la terminal. No necesitás VPN.</p>
+          <div class="invite-action">
+            <div id="issued" class="row" hidden>
+              <input id="invite-code" aria-label="Código de aporte" type="password" autocomplete="off" readonly>
+              <button id="copy-invite" class="primary">Copiar código</button>
+            </div>
+            <button id="invite" class="primary wide">Generar código de aporte</button>
+            <p id="copy-status" role="status"></p>
+          </div>
         </section>
       </div>
       <footer>Las Macs hacen los cálculos. Podés cerrar el panel y volver a entrar con tu clave para ver el avance.</footer>

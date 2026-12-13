@@ -1,6 +1,9 @@
 // One private team per deployment. An owner command, worker poll or result
 // wakes the same agent. No correctness depends on a warm JS process.
-import { createHmac, randomBytes, timingSafeEqual } from "node:crypto"
+import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto"
+
+import {BATCH, EXAMPLES, MAX_NODES, median, simulate} from "./allocation.mjs"
+export {simulate, allocation} from "./allocation.mjs"
 
 export const REVISION = "a5339a4131f135d0fdc6a5c8b5bbed2753bbe0f3"
 const SIZE = 65536 * 4
@@ -8,7 +11,13 @@ const LEASE = 120_000, ONLINE = 30_000, INVITATION = 60 * 60_000
 // A client that explicitly negotiated heartbeats gets four intervals of
 // grace. It can't renew past the original deadline, even after reconnecting.
 const PULSE_SECONDS = 4, GRACE_MS = PULSE_SECONDS * 4_000
-const MAX_NODES = 4, EXAMPLES = 160, VALIDATION = 40
+const VALIDATION = 40
+// Both clients hash the canonical, ordered rows. Only these fingerprints and
+// the row indices cross the wire. This is a compatibility check, not attestation.
+export const CORPUS = Object.freeze({
+  train:"511f62fbb9a815375f89adba660a893f09cbc7d18ef4cac5db3a3f858acd87d5",
+  eval:"bec95ae2820dc64b6a3d0e699333f5c906b4f60b473a52743d8f9f09af5631a6",
+})
 const token = () => randomBytes(16).toString("hex")
 const matches = (a,b) => a.length === b.length && timingSafeEqual(a,b)
 const integer = (x,lo,hi) => Number.isInteger(x) && x >= lo && x <= hi
@@ -62,7 +71,13 @@ function summary(s,now) {
     name:n.name, busy:busy(s,n), online:online(s,n,now), samples:n.samples,
     rate:n.speed ? Math.round(n.speed*10)/10 : null,
   }))
+  const completed = s.tasks.reduce((sum,t)=>sum+(t.update ? t.indices.length : 0),0)
   return {
+    capacity:MAX_NODES, totalExamples:EXAMPLES, released:s.released ?? 0,
+    optimize:!!s.optimize, passes:s.passes ?? 1, mixed:!!s.mixed,
+    verifiedNodes:s.nodes.filter(n=>online(s,n,now) && n.verified).length,
+    completedExamples:s.status==="training" ? completed :
+      s.round && ["evaluating","completed"].includes(s.status) ? EXAMPLES : 0,
     status:s.status, run:s.run, round:s.round, rounds:s.rounds, history:s.history,
     target:s.target, reason:s.reason, decisions:s.decisions, forecasts:s.forecasts || [], nodes,
     queued:active(s) && !nodes.some(n=>n.online), parts:s.tasks.length,
@@ -70,117 +85,6 @@ function summary(s,now) {
     available:!!s.best && !active(s), bestRound:s.best?.round ?? null,
   }
 }
-
-// Empirical transition model. A forecast spans planning through acceptance
-// of all shards. Separate dispatch, compute and return so that only compute
-// scales with microbatches. Never use the result of the round being predicted.
-const BATCH=8
-const BLOCKS=EXAMPLES/BATCH
-const maxTime = values => Math.max(...values)
-const mean = xs => xs.reduce((a,b)=>a+b,0)/xs.length
-const median = xs => {
-  const ordered=[...xs].sort((a,b)=>a-b)
-  return (ordered[Math.floor((xs.length-1)/2)]+ordered[Math.floor(xs.length/2)])/2
-}
-// Two corroborating observations can replace an outdated regime. A single
-// spike (especially a long poll or upload) should not move every shard.
-function estimate(samples) {
-  const last=samples.at(-1), previous=samples.at(-2)
-  let window=samples
-  if(samples.length===2 && last<previous*.7) {
-    // The first job can include one-time initialization.
-    window=[last]
-  } else if(samples.length>=3) {
-    const past=median(samples.slice(0,-2))
-    const high=Math.max(last,previous), low=Math.min(last,previous)
-    if((low>1.3*past || high<.7*past) && high<=1.5*low)
-      window=samples.slice(-2)
-  }
-  const center=median(window)
-  const mad=median(window.map(x=>Math.abs(x-center)))
-  // Winsorize around the median before averaging. The floor accommodates
-  // ordinary jitter when the median absolute deviation is close to zero.
-  const radius=Math.max(.1*center, 3*mad)
-  const value=mean(window.map(x=>Math.max(center-radius,Math.min(x,center+radius))))
-  return {value,spread:mad}
-}
-
-function computeCost(rows,peers) {
-  // Concurrent MLX processes can contend for a GPU. Prefer observations
-  // with the current number of workers when they are available.
-  const comparable=rows.filter(r=>r.peers===peers)
-  const selected=comparable.length ? comparable : rows
-  const units=selected.map(r=>r.compute/Math.ceil(r.count/BATCH))
-  const compute=estimate(units)
-  // A slowdown inside MLX scales with every block we give this node.
-  // Hedge between its stable cost and the latest slower observation, and
-  // plan for the full downside. A one-off upload stall doesn't scale this way.
-  const excess=units.at(-1)-compute.value
-  const hedge=excess>Math.max(.3*compute.value,3*compute.spread) ? excess/2 : 0
-  return {unit:compute.value+hedge, spread:compute.spread+hedge}
-}
-function profile(n,peers) {
-  const rows=n.observations || []
-  if(!rows.length) return null
-  // Model.batches caches exactly one ordered set of inputs. Reusing it
-  // skips the frozen prefix. Evaluation also replaces that cache.
-  const fresh=rows.filter(r=>!r.cached)
-  const reused=rows.filter(r=>r.cached)
-  const regular=rows.filter(r=>!r.extra)
-  const delay=estimate((regular.length ? regular : rows).map(r=>Math.max(0,r.total-r.compute)))
-  const cold=computeCost(fresh.length ? fresh : rows,peers)
-  const warm=reused.length ? computeCost(reused,peers) : cold
-  return {cold,warm,cache:n.cache,overhead:delay.value,jitter:delay.spread}
-}
-function even(n) {
-  return Array.from({length:n}, (_,i)=>BATCH*(Math.floor(BLOCKS/n)+Number(i<BLOCKS%n)))
-}
-
-export function simulate(nodes) {
-  requireThat(nodes.length>=1 && nodes.length<=MAX_NODES)
-  const profiles=nodes.map(n=>profile(n,nodes.length))
-  const equal=even(nodes.length)
-  // Probe all unknown participants with a balanced round first.
-  if(profiles.some(p=>!p)) return {sizes:equal, forecast:null}
-  function time(sizes,withRisk=false) {
-    let start=0, longest=0
-    for(const [i,p] of profiles.entries()) {
-      const count=sizes[i]
-      const cost=p.cache?.start===start && p.cache.count===count ? p.warm : p.cold
-      const expected=p.overhead+cost.unit*count/BATCH
-      const margin=withRisk ? p.jitter+cost.spread*count/BATCH : 0
-      longest=Math.max(longest,expected+margin)
-      start+=count
-    }
-    return longest
-  }
-  const risk = sizes => time(sizes,true)
-  const baseline=time(equal)
-  let sizes=equal, score=risk(equal), candidates=0
-  // Evaluate every split with at least one complete microbatch per Mac.
-  // Limit concentration: a device may throttle or go away after we commit.
-  const cap=Math.ceil(1.25*BLOCKS/nodes.length)
-  function consider(prefix,left) {
-    if(prefix.length<nodes.length-1) {
-      const remaining=nodes.length-1-prefix.length
-      for(let k=1;k<=left-remaining;k++) consider([...prefix,k*BATCH],left-k)
-      return
-    }
-    const split=[...prefix,left*BATCH]
-    candidates++
-    const cost=risk(split)
-    if(maxTime(split)>cap*BATCH || cost>=score || time(split)>=baseline) return
-    sizes=split
-    score=cost
-  }
-  consider([],BLOCKS)
-  // Avoid churn for a predicted gain smaller than typical timing noise.
-  if (time(sizes)>.95*baseline) sizes=equal
-  return {sizes,forecast:{expected:time(sizes), equal:baseline, candidates,
-    actual:null, sizes, interrupted:false}}
-}
-
-export function allocation(nodes) { return simulate(nodes).sizes }
 
 function interrupted(s) {
   const last=s.forecasts?.at(-1)
@@ -190,14 +94,25 @@ function interrupted(s) {
 function planRound(s,now) {
   const nodes = s.nodes.filter(n=>online(s,n,now))
   requireThat(nodes.length,409)
-  const {sizes,forecast}=simulate(nodes)
+  // An explicit opt-in allows more local optimizer steps on tiny partitions.
+  // Use one policy for the group. Never repeat the network payload or multiply
+  // an example's weight in the global average. Older workers keep one pass.
+  const passes=s.optimize && nodes.every(n=>n.maxPasses===5)
+    ? Math.floor(5/Math.ceil(MAX_NODES/nodes.length)) || 1 : 1
+  s.passes=passes
+  s.mixed=false
+  const {sizes,forecast}=simulate(nodes.map(n=>({
+    cache:n.cache, observations:n.observations?.filter(row=>(row.passes??1)===passes),
+  })))
   s.status="training"
+  s.partial=null
+  s.released=0
   s.round++
   s.plannedAt=now
   // Only compare quality to runs with exactly the same sequence of index
   // splits and preceding score. Anonymous worker names do not enter the key.
   s.splits ??= []
-  s.splits.push(sizes.join(","))
+  s.splits.push((passes>1 ? passes+"x:" : "")+sizes.join(","))
   const key=s.splits.join("/")+":"+s.history.at(-1).correct
   const evidence=(s.memory || []).filter(row=>row.key===key).slice(-8)
   if (evidence.length>=2) {
@@ -212,14 +127,16 @@ function planRound(s,now) {
   s.tasks=nodes.map((n,i)=>{
     const part = indices.slice(start,start+sizes[i])
     start+=sizes[i]
-    return {indices:part, start:start-sizes[i], preferred:n.id, reserveUntil:now+8_000}
+    return {indices:part, start:start-sizes[i], passes, preferred:n.id, reserveUntil:now+8_000}
   })
-  const split = nodes.map((n,i)=>n.name+" · "+sizes[i]).join(" / ")
+  const split = nodes.length<=4 ? nodes.map((n,i)=>n.name+" · "+sizes[i]).join(" / ") :
+    nodes.length+" nodos · "+EXAMPLES+" mensajes"
   const why = nodes.length===1 ? "Hay un solo nodo disponible." :
     !forecast ? "Estoy midiendo la velocidad de los nodos con un reparto parejo." :
     forecast.expected===forecast.equal ? "Un reparto parejo es la opción más estable según las últimas mediciones." :
-    "Comparé "+forecast.candidates+" repartos y limité la carga del nodo más rápido por si baja su rendimiento."
-  record(s,now,"Ronda "+s.round+" · "+split,why)
+    "Elegí entre "+forecast.candidates+" repartos posibles según los tiempos y la variación de cada nodo."
+  record(s,now,"Ronda "+s.round+" · "+split,why+(passes>1 ?
+    " Cada nodo hace "+passes+" pasadas locales por lote antes de enviar un único ajuste." : ""))
 }
 function evaluate(s,now,{correct,loss}) {
   requireThat(integer(correct,0,VALIDATION))
@@ -249,22 +166,48 @@ function evaluate(s,now,{correct,loss}) {
     planRound(s,now)
   }
 }
-function validateAdapter(value) {
+function decodeAdapter(value) {
   requireThat(typeof value==="string" && value.length===4*Math.ceil(SIZE/3))
   const bytes=Buffer.from(value,"base64")
   requireThat(bytes.length===SIZE && bytes.toString("base64")===value)
   for(let i=0;i<SIZE;i+=4) requireThat(Number.isFinite(bytes.readFloatLE(i)))
+  return bytes
 }
-function aggregate(tasks) {
-  const sources=tasks.map(t=>Buffer.from(t.update,"base64"))
-  const out=Buffer.alloc(SIZE)
-  for(let i=0;i<SIZE;i+=4) {
-    let sum=0
-    for(let j=0;j<tasks.length;j++) sum+=sources[j].readFloatLE(i)*tasks[j].indices.length
-    out.writeFloatLE(sum/EXAMPLES,i)
+
+// Store one FP64 weighted sum across all accepted tasks. A cold coordinator
+// can recover the round from the same conditional write as the task receipts.
+function accumulate(s,t,value) {
+  const sum = s.partial ? Buffer.from(s.partial,"base64") : Buffer.alloc(SIZE*2)
+  requireThat(sum.length===SIZE*2,503)
+  function add(task,adapter) {
+    const bytes=decodeAdapter(adapter)
+    const count=task.indices.length
+    for(let i=0;i<SIZE;i+=4) {
+      sum.writeDoubleLE(sum.readDoubleLE(2*i)+bytes.readFloatLE(i)*count,2*i)
+    }
+    task.update=true
   }
+  // A deployment can happen midway through a legacy round.
+  for(const task of s.tasks) if(typeof task.update==="string") add(task,task.update)
+  add(t,value)
+  if(!s.tasks.every(task=>task.update)) {
+    s.partial=sum.toString("base64")
+    return null
+  }
+  const out=Buffer.alloc(SIZE)
+  for(let i=0;i<SIZE;i+=4) out.writeFloatLE(sum.readDoubleLE(2*i)/EXAMPLES,i)
+  s.partial=null
   return out.toString("base64")
 }
+
+function receipt(b) {
+  const fp=createHash("sha256")
+  fp.update(JSON.stringify([b.lease,b.passes??1,b.seconds,b.loss,Object.hasOwn(b,"correct"),b.correct,
+                           Object.hasOwn(b,"adapter")]))
+  if(typeof b.adapter==="string") fp.update(b.adapter)
+  return fp.digest("hex")
+}
+
 function leasedTask(s,now,b) {
   const t=s.tasks.find(task=>task.lease && task.lease===b.lease && task.worker===b.id)
   requireThat(t && t.until>now,409)
@@ -282,10 +225,13 @@ function pulse(s,now,b) {
 }
 
 function accept(s,now,b) {
+  const n=s.nodes.find(n=>n.id===b.id)
+  if(n?.receipt && n.receipt===receipt(b)) return {accepted:true,duplicate:true}
   const t=leasedTask(s,now,b)
   requireThat(Number.isFinite(b.seconds) && b.seconds>0 && b.seconds<=120 &&
     Number.isFinite(b.loss) && b.loss>=0 && b.loss<1e6)
-  const n=s.nodes.find(n=>n.id===b.id)
+  requireThat((b.passes===undefined ? 1 : b.passes)===(t.passes??1),422)
+  if(n.verified) n.receipt=receipt(b)
   n.seen=now
   t.lease=null
   if (s.status==="evaluating") {
@@ -294,8 +240,7 @@ function accept(s,now,b) {
     evaluate(s,now,b)
   } else {
     requireThat(!Object.hasOwn(b,"correct"))
-    validateAdapter(b.adapter)
-    t.update=b.adapter
+    const combined=accumulate(s,t,b.adapter)
     const compute=Math.max(.01,b.seconds)
     const from=t.reassigned ? t.sent : (s.plannedAt ?? t.sent)
     const count=t.indices.length
@@ -304,15 +249,15 @@ function accept(s,now,b) {
     n.cache={start,count}
     // A replacement batch informs compute time under the reduced group,
     // but waiting for its former lease to expire is not a network sample.
-    const row={count,compute,total:Math.max(compute,(now-from)/1000),
+    const row={count,compute,passes:t.passes??1,total:Math.max(compute,(now-from)/1000),
       cached,peers:t.peers??s.tasks.length,extra:n.samples>0}
-    n.observations=[...(n.observations || []),row].slice(-5)
+    n.observations=[...(n.observations || []).filter(r=>(r.passes??1)===row.passes),row].slice(-5)
     // Keep the replay in commit order even when several replacements
     // complete in a different order than their original ranges.
     t.measurement={slot:n.slot,order:s.tasks.filter(p=>p.update).length,...row}
     n.speed=count/compute
     n.samples+=t.indices.length
-    if(s.tasks.every(task=>task.update)) {
+    if(combined!==null) {
       const prediction=s.forecasts?.at(-1)
       if(prediction?.round===s.round) prediction.actual=Math.max(0,(now-s.plannedAt)/1000)
       // The original indices survive every attempt. Commit one contribution
@@ -329,7 +274,7 @@ function accept(s,now,b) {
           .sort((a,b)=>a.order-b.order),
         sizes:s.tasks.map(p=>p.indices.length)
       }
-      s.current=aggregate(s.tasks)
+      s.current=combined
       s.tasks=[{}]
       s.status="evaluating"
       record(s,now,"Combiné los ajustes","Ponderé cada aporte por su cantidad de ejemplos. Ahora compruebo el resultado con 40 consultas aparte.")
@@ -338,8 +283,28 @@ function accept(s,now,b) {
   return {accepted:true}
 }
 
-function offer(s,now,id,heartbeats) {
+// A worker may join after the initial split. Divide only work that has not
+// been dispatched. Leave in-flight leases and accepted contributions intact.
+function sharePending(s,available,now,id) {
+  if(s.status!=="training") return null
+  const source=available.filter(t=>t.sent==null && !t.returned && t.indices.length>=2*BATCH)
+    .sort((a,b)=>b.indices.length-a.indices.length)[0]
+  if(!source) return null
+  const rows=source.indices.splice(Math.ceil(source.indices.length/(2*BATCH))*BATCH)
+  const task={indices:rows,start:indices.indexOf(rows[0]),passes:source.passes??1,preferred:id,reserveUntil:now}
+  s.tasks.push(task)
+  interrupted(s)
+  // The new partition no longer matches this or subsequent quality forecasts.
+  s.memoryKey=null
+  delete s.history.at(-1).next
+  if(s.splits?.length) s.splits[s.splits.length-1]="late:"+s.tasks.map(t=>t.passes+"x"+t.indices.join(".")).join(",")
+  record(s,now,"Se sumó otro nodo","Le asigné "+rows.length+" mensajes que todavía no se habían enviado.")
+  return task
+}
+
+function offer(s,now,id,verified,maxPasses,heartbeats) {
   let node=s.nodes.find(n=>n.id===id)
+  const joining=!node || !online(s,node,now)
   if(!node) {
     if(s.nodes.length>=MAX_NODES) {
       const free=s.nodes.findIndex(n=>!online(s,n,now))
@@ -352,14 +317,33 @@ function offer(s,now,id,heartbeats) {
   }
   if(!node.seen || node.left || now-node.seen>=12_000) node.seen=now
   node.left=false
+  node.verified=verified
+  node.maxPasses=maxPasses
   if(active(s)) node.participating=s.run
   let t=s.tasks.find(t=>t.lease && t.worker===id)
+  if(t) requireThat((t.passes??1)<=maxPasses,422)
   if(!t) {
     const available=s.tasks.filter(t=>!t.lease && !t.update)
     t=available.find(t=>t.preferred===id) || available.find(t=>!t.preferred || now>=t.reserveUntil)
+    if(!t && joining) t=sharePending(s,available,now,id)
     if (t) {
       const retry=t.sent!=null || (t.preferred && t.preferred!==id) || t.returned
-      if(retry) { interrupted(s); t.reassigned=true }
+      if(retry) {
+        interrupted(s)
+        t.reassigned=true
+        if(s.status==="training") s.released=(s.released||0)+1
+      }
+      if((t.passes??1)>maxPasses) {
+        // An older replacement can still complete a lease. Keep the exception
+        // visible and exclude this mixed recipe from quality predictions.
+        t.passes=1
+        s.mixed=true
+        interrupted(s)
+        s.memoryKey=null
+        delete s.history.at(-1).next
+        if(s.splits?.length) s.splits[s.splits.length-1]+=":mixed"
+        record(s,now,"Un lote usará una pasada","El nodo de reemplazo tiene una versión anterior.")
+      }
       if (t.lostAt!=null) {
         t.recoverySeconds=Math.max(t.recoverySeconds??0,(now-t.lostAt)/1000)
         delete t.lostAt
@@ -376,6 +360,8 @@ function offer(s,now,id,heartbeats) {
   // A new Mac joining after an earlier run can wait for the next goal.
   const status = !active(s) && node.participating!==s.run ? "idle" : s.status
   return {status,run:s.run,wait:active(s)?1.5:7,job:t ? {
+    ...(verified ? {revision:REVISION,corpus:CORPUS} : {}),
+    ...(t.passes>1 ? {passes:t.passes} : {}),
     lease:t.lease,kind:s.status==="training"?"train":"evaluate",round:s.round,
     ...(t.indices ? {indices:t.indices} : {}),...(t.pulse ? {pulse:PULSE_SECONDS} : {}),adapter:s.current,
   }:null}
@@ -389,6 +375,8 @@ export class Coordinator {
     this.store=store
     this.secret=secret
     this.clock=clock
+    this.pending=[]
+    this.running=false
   }
   sign(data) { return createHmac("sha256",this.secret).update(data).digest() }
   ownerKey() { return "nxo_"+this.sign("nexo-owner-v1").toString("base64url") }
@@ -422,7 +410,7 @@ export class Coordinator {
     switch(b.op) {
       case "invite":
       case "revoke": {
-        for(const n of s.nodes) { release(s,now,n.id); n.left=true }
+        for(const n of s.nodes) { release(s,now,n.id); n.left=true; delete n.receipt }
         // Guarded cleanup identifies an invitation by expiry. Preserve the
         // high-water mark across revocations and concurrent clock ticks.
         s.lastInviteUntil=Math.max(s.lastInviteUntil??0,s.inviteUntil)
@@ -438,22 +426,29 @@ export class Coordinator {
       case "start":
         requireThat(!active(s),409)
         requireThat(integer(b.rounds,1,8) && integer(b.target ?? 0,0,40))
-        Object.assign(s,{run:token(),status:"evaluating",round:0,rounds:b.rounds,target:b.target??0,
+        requireThat(b.optimize===undefined || typeof b.optimize==="boolean")
+        Object.assign(s,{optimize:!!b.optimize,passes:1,mixed:false,partial:null,released:0,run:token(),status:"evaluating",round:0,rounds:b.rounds,target:b.target??0,
           history:[],tasks:[{}],current:null,best:null,reason:null,decisions:[],forecasts:[],splits:[],memoryKey:null,roundStats:null})
         s.nodes=s.nodes.filter(n=>online(s,n,now))
-        for(const n of s.nodes) { n.samples=0; n.participating=s.run }
+        for(const n of s.nodes) { n.samples=0; n.participating=s.run; delete n.receipt }
         if(s.nodes.some(n=>online(s,n,now))) record(s,now,"Preparé la evaluación inicial","Voy a medir los aciertos antes de ajustar el modelo.")
         else record(s,now,"Guardé el objetivo","Espero una Mac disponible para evaluar el modelo base. Podés cerrar el panel.")
         break
       case "stop":
         requireThat(active(s),409)
         interrupted(s)
-        Object.assign(s,{status:"stopped",tasks:[],current:null,reason:"stopped"})
+        Object.assign(s,{status:"stopped",tasks:[],current:null,partial:null,reason:"stopped"})
+        for(const n of s.nodes) delete n.receipt
         record(s,now,"Detuve el entrenamiento","Se cancelaron los lotes pendientes por pedido del equipo.")
         break
       case "poll":
         requireThat(b.revision===REVISION,422)
-        return offer(s,now,b.id,b.heartbeat===true)
+        if(Object.hasOwn(b,"corpus")) {
+          requireThat(b.corpus?.train===CORPUS.train && b.corpus?.eval===CORPUS.eval &&
+                      Object.keys(b.corpus).length===2,422)
+        }
+        requireThat(b.maxPasses===undefined || (b.maxPasses===5 && b.corpus),422)
+        return offer(s,now,b.id,!!b.corpus,b.maxPasses??1,b.heartbeat===true)
       case "heartbeat": return pulse(s,now,b)
       case "leave": {
         const node=s.nodes.find(n=>n.id===b.id)
@@ -470,14 +465,62 @@ export class Coordinator {
   async request(key,b) {
     requireThat(b && typeof b==="object" && !Array.isArray(b))
     this.authorize(key,b.op)
-    for(let attempt=0;attempt<8;attempt++) {
+    requireThat(this.pending.length<64,503)
+    return new Promise((resolve,reject)=>{
+      this.pending.push({key,b,resolve,reject})
+      if(!this.running) {
+        this.running=true
+        queueMicrotask(()=>this.drain())
+      }
+    })
+  }
+  // Concurrent requests on a warm instance share a single read and CAS.
+  // Across instances the ETag is still authoritative. No receipt is issued
+  // until the entire group has been read back or durably written.
+  async drain() {
+    while(this.pending.length) {
+      const group=this.pending.splice(0,MAX_NODES+1)
+      try {
+        const replies=await this.transaction(group)
+        group.forEach(({resolve,reject},i)=>{
+          const {value,error}=replies[i]
+          if(error) reject(error)
+          else resolve(value)
+        })
+      } catch(error) {
+        for(const request of group) request.reject(error)
+      }
+    }
+    this.running=false
+  }
+  async transaction(group) {
+    for(let attempt=0;attempt<MAX_NODES+4;attempt++) {
       const {value,etag}=await this.store.load()
-      const s=value??initial()
-      requireThat(s.version===1,503)
+      let s=value??initial()
+      requireThat(s.version===1 || s.version===2,503)
       const before=JSON.stringify(s)
-      const response=this.act(s,key,b,this.clock())
-      if(before===JSON.stringify(s) || await this.store.save(s,etag)) return response
-      // Another worker advanced the team. Re-read, never write a stale plan.
+      const replies=group.map(({key,b})=>{
+        // Isolate a malformed result from its valid neighbors. Immutable
+        // Base64 strings can be shared without copying a full adapter per poll.
+        const {partial,current,best,...control}=s
+        const next={...structuredClone(control),partial,current,best}
+        try {
+          const value=this.act(next,key,b,this.clock())
+          s=next
+          return {value}
+        } catch(error) {
+          if(error instanceof ProtocolError) return {error}
+          throw error
+        }
+      })
+      if(before===JSON.stringify(s)) return replies
+      // A v1 server must not interpret an accumulated sum as a raw adapter.
+      s.version=s.partial || s.nodes.length>4 || (active(s) && s.optimize) ? 2 : 1
+      if(await this.store.save(s,etag)) return replies
+      // A different coordinator won. Retry against the new version, with
+      // bounded jitter so multiple cold instances do not repeatedly collide.
+      if(attempt>0) await new Promise(resolve=>setTimeout(resolve,
+        1+Math.floor(Math.random()*Math.min(120,2**attempt))))
     }
     throw new ProtocolError(503)
   }

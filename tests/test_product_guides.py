@@ -76,7 +76,7 @@ def test_public_site_has_no_demo_or_private_payload(tmp_path):
     assert {str(p.relative_to(root)) for p in root.rglob("*") if p.is_file()} == {
         "sesion/index.html", "session.js", "session.css",
         "equipo/index.html", "equipo.js", "equipo.css", "package.json", "package-lock.json",
-        "api/nexo.mjs", "api/_core/coordinator.mjs",
+        "api/nexo.mjs", "api/_core/coordinator.mjs", "api/_core/allocation.mjs",
         *cloud.ASSETS, "connect.js", "swarm.js", "guide.js", "guide.css", "connect.css",
         "unirse/index.html", "coordinar/index.html", "vercel.json",
     }

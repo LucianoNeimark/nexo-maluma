@@ -133,7 +133,7 @@ function renderForecast(s) {
 
   const info = []
   if (Number.isInteger(f.candidates) && f.candidates > 0)
-    info.push(f.candidates===1 ? "Un reparto posible." : "Nexo comparó "+f.candidates.toLocaleString("es-AR")+" repartos.")
+    info.push(f.candidates===1 ? "Un reparto posible." : f.candidates.toLocaleString("es-AR")+" repartos posibles.")
   if (Array.isArray(f.sizes) && f.sizes.length) info.push("Ejemplos por nodo en el plan elegido · "+f.sizes.join(" + ")+".")
   if (duration(f.equal)) info.push("Tiempo estimado con reparto uniforme · "+seconds(f.equal)+".")
   if (f.interrupted) info.push(observed ? "La interrupción puede haber alargado la ronda." : "La ronda se interrumpió antes de completar la medición.")
@@ -141,36 +141,83 @@ function renderForecast(s) {
   $("comparison").textContent = info.join(" ")
 }
 
+const count = n => Number.isSafeInteger(n) && n >= 0
+const plural = (n,one,many) => n + " " + (n===1 ? one : many)
+
+function roundProgress(s) {
+  const bar = $("progress")
+  const training = s.status === "training"
+  const complete = s.status === "completed"
+  const samples = count(s.completedExamples) && count(s.totalExamples) && s.totalExamples>0
+  const batches = count(s.done) && count(s.parts) && s.parts>0
+  let detail = ""
+  bar.hidden = true
+  if (training && (samples || batches)) {
+    // A departed worker may no longer be in the roster. The coordinator's
+    // accepted count is authoritative, including work done before a handoff.
+    const done = samples ? s.completedExamples : s.done
+    const total = samples ? s.totalExamples : s.parts
+    if (done <= total) {
+      detail = done+" de "+total+(samples ? " mensajes" : " lotes")+" · "+Math.round(100*done/total)+" %"
+      bar.max = total
+      bar.value = done
+      bar.hidden = false
+    }
+  } else if (s.status === "evaluating") {
+    detail = "40 consultas"
+  } else if (complete && s.round) {
+    detail = "Evaluación finalizada"
+  }
+  bar.setAttribute("aria-valuetext",detail)
+  $("parts").textContent = detail
+  $("reassign").textContent = s.round && count(s.released) && s.released ?
+    plural(s.released,"lote reasignado","lotes reasignados")+" en esta ronda." : ""
+}
+
 function renderNodes(s) {
-  drawNetwork(s)
-  const nodes = s.nodes
-  const online = nodes.filter(n => n.online).length
-  $("online").textContent = online + " en línea"
-  $("contributions").textContent = s.round && nodes.length ?
-    "Ejemplos completados en la ronda "+s.round+" sobre un total de 160." : ""
-  $("nodes").replaceChildren(...nodes.map(node => {
+  const online = s.nodes.filter(n=>n.online)
+  drawNetwork(online,s.status)
+  $("team").classList.toggle("many",s.nodes.length>4)
+  const capacity = count(s.capacity) && s.capacity>=online.length ? " de "+s.capacity : ""
+  $("online").textContent = online.length+capacity+" en línea"
+  $("online").classList.toggle("connected",online.length>0)
+  const verified = s.verifiedNodes
+  $("verification").textContent = online.length && count(verified) && verified<=online.length ?
+    "Huella de los datos confirmada por "+verified+" de "+online.length+" en línea."+
+    (verified<online.length ? " Las versiones anteriores solo verifican en la Mac." : "") : ""
+  const total = count(s.totalExamples) && s.totalExamples>0 ? s.totalExamples : null
+  const known = s.nodes.reduce((n,node)=>n+(count(node.samples) ? node.samples : 0),0)
+  const missing = count(s.completedExamples) ? s.completedExamples-known : 0
+  $("contributions").textContent = s.round && s.nodes.length ?
+    "Mensajes procesados en la ronda "+s.round+"."+
+    (missing>0 ? " El total incluye "+plural(missing,"mensaje de nodos que salieron","mensajes de nodos que salieron")+"." : "") : ""
+  $("nodes").replaceChildren(...s.nodes.map(node => {
     const line = element("div")
+    line.setAttribute("role","listitem")
     line.className = "node " + (!node.online ? "away" : node.busy ? "working" : "ready")
     const title = element("div")
     title.append(element("b",node.name), element("small", !node.online ? "Sin conexión" :
       node.busy ? (s.status === "evaluating" ? "Evaluando" : "Entrenando") : "Disponible"))
     line.append(title)
     const stats = element("div")
-    if (s.round && Number.isInteger(node.samples)) {
-      const bar = element("meter")
-      bar.max = 160
-      bar.value = node.samples
-      bar.setAttribute("aria-hidden","true")
-      line.append(bar)
-      stats.append(element("b",node.samples + " ejemplos"))
+    if (s.round && count(node.samples)) {
+      if (total && node.samples<=total) {
+        const bar = element("meter")
+        bar.max = total
+        bar.value = node.samples
+        bar.setAttribute("aria-hidden","true")
+        line.append(bar)
+      }
+      stats.append(element("b",plural(node.samples,"mensaje","mensajes")))
     }
-    if (Number.isFinite(node.rate)) stats.append(element("small",
-      node.rate.toLocaleString("es-AR",{maximumFractionDigits:1})+" ej/s"))
+    if (Number.isFinite(node.rate) && node.rate>=0) stats.append(element("small",
+      node.rate.toLocaleString("es-AR",{maximumFractionDigits:1})+" mens./s"))
     line.append(stats)
     return line
   }))
-  if (!online) $("nodes").append(element("p",running(s) ? "Invitá a tu equipo para que una Mac tome el trabajo pendiente." :
-    "Podés pedir el entrenamiento ahora. Empezará cuando se conecte una Mac."))
+  $("waiting").hidden = !!online.length
+  $("waiting").textContent = running(s) ? "Invitá a tu equipo para que una Mac tome el trabajo pendiente." :
+    "Podés pedir el entrenamiento ahora. Empezará cuando se conecte una Mac."
 }
 
 function diagram(container, viewBox, label) {
@@ -187,22 +234,48 @@ function diagram(container, viewBox, label) {
   }
 }
 
-function drawNetwork(s) {
-  const online = s.nodes.filter(n=>n.online)
-  $("network").hidden = !running(s) || !online.length
-  if ($("network").hidden) return
-  const draw = diagram("network","0 0 340 110",online.map(n=>n.name+(n.busy?" trabajando":" disponible")).join(", "))
+function drawNetwork(online,status) {
+  const network = $("network")
+  network.hidden = !online.length
+  if (!online.length) {
+    network.replaceChildren()
+    return
+  }
+  // A common bus keeps paths clear of the device labels at any roster size.
+  const cols = Math.min(5, online.length)
+  const rows = Math.ceil(online.length/cols)
+  const spacing = 320/cols
+  const base = 15, stride = 64
+  const draw = diagram("network","0 0 364 "+(rows*stride+10),
+    online.map(n=>n.name+(n.busy ? " trabajando" : " disponible")).join(", "))
+  const trunk = {stroke:"#a3afc4", fill:"none", "stroke-width":1.35}
+  if (rows>1) draw("line",{...trunk,x1:16,x2:16,y1:base,y2:base+(rows-1)*stride})
+  for (let row=0; row<rows; row++) {
+    const y = base+row*stride
+    const count = Math.min(cols,online.length-row*cols)
+    draw("path",{...trunk,d:"M16 "+y+"H"+(40+(count-.5)*spacing)})
+    if (row) draw("circle",{cx:16,cy:y,r:2.7,fill:"#a3afc4"})
+  }
+  draw("image",{href:"/logo.svg",x:2,y:1,width:28,height:28})
   online.forEach((node,i)=>{
-    const x = 170 + (i-(online.length-1)/2)*82
-    const color = node.busy ? "#0067dd" : "#687788"
-    draw("path",{d:"M170 29 C170 50 "+x+" 38 "+x+" 60",stroke:color,fill:"none","stroke-width":1.5,
-      "stroke-dasharray":node.busy ? "none" : "3 3"})
-    draw("rect",{x:x-15,y:60,width:30,height:20,rx:3,fill:node.busy?"#e6f2ff":"white",stroke:color,"stroke-width":1.6})
-    draw("path",{d:"M"+(x-15)+" 80 l-4 4 h38 l-4 -4",stroke:color,fill:"none","stroke-width":1.6})
-    if (node.busy) draw("circle",{cx:x,cy:70,r:3,fill:color})
-    draw("text",{x,y:103,fill:color,"text-anchor":"middle","font-size":13},node.name)
+    const x = 40 + (i%cols+.5)*spacing
+    const y = base + Math.floor(i/cols)*stride
+    const color = node.busy ? "#0055ed" : "#586579"
+    draw("path",{d:"M"+x+" "+y+"v13",stroke:color,fill:"none","stroke-width":1.5,
+      "stroke-dasharray":node.busy ? "none" : "3 2"})
+    draw("circle",{cx:x,cy:y,r:2.6,fill:color})
+    draw("rect",{x:x-13,y:y+13,width:26,height:18,rx:2.5,fill:node.busy?"#eef5ff":"white",stroke:color,"stroke-width":1.4})
+    draw("path",{d:"M"+(x-13)+" "+(y+31)+"l-3 3h32l-3 -3",stroke:color,fill:"none","stroke-width":1.4})
+    if (node.busy) draw("circle",{cx:x,cy:y+22,r:3,fill:color})
+    const name = node.name.replace(/^Nodo (\d+)$/,"#$1")
+    draw("text",{x,y:y+49,fill:color,"text-anchor":"middle","font-size":12.5},name)
   })
-  draw("image",{href:"/logo.svg",x:156,y:0,width:28,height:28})
+  const busy = online.filter(n=>n.busy).length
+  const key = element("div")
+  key.className = "net-key"
+  key.append(element("span",busy+(status==="evaluating" ? " evaluando" : " entrenando")),
+             element("span",plural(online.length-busy,"disponible","disponibles")))
+  network.append(key)
 }
 
 function chart(s) {
@@ -256,13 +329,13 @@ function render(s) {
   $("status").textContent = s.queued ? "En espera" : labels[s.status]
   $("status").className = active ? "active" : s.status === "completed" ? "complete" : ""
   $("round").textContent = s.status === "idle" ? "Sin rondas" : s.round ? "Ronda "+s.round+" de "+s.rounds : "Modelo base"
-  $("parts").textContent = s.status === "evaluating" ? "40 consultas" : s.parts ? s.done+" de "+s.parts+" lotes" : ""
-  $("progress").max = s.rounds || 1
-  $("progress").value = s.status === "completed" ? $("progress").max : s.history.at(-1)?.round || 0
+  roundProgress(s)
   const reasons = {goal:"Objetivo alcanzado.",limit:"Se completaron las rondas previstas.",stopped:"Se detuvo la corrida."}
   const objective = s.target ? "Meta de "+s.target+" aciertos sobre 40." : "Se van a completar todas las rondas."
   $("info").textContent = active ? (s.queued ? "Esperando que se ofrezca una Mac. " : "")+objective : reasons[s.reason] || ""
   $("team").classList.toggle("needs-mac",!s.nodes.some(n=>n.online) && (s.status==="idle" || s.queued))
+  if (s.round && s.passes>1) $("info").textContent += s.mixed ?
+    " Un nodo con la versión anterior usa una sola pasada." : " "+s.passes+" pasadas locales por lote."
   $("run-form").hidden = active
   $("stop").hidden = !active
   $("stop").textContent = s.queued ? "Cancelar pedido" : "Detener entrenamiento"
@@ -367,7 +440,7 @@ async function send(op, extra={}) {
 
 $("run-form").onsubmit = event => {
   event.preventDefault()
-  if (state && !running(state)) send("start",{rounds:Number($("rounds").value),target:$("target").valueAsNumber})
+  if (state && !running(state)) send("start",{rounds:Number($("rounds").value),target:$("target").valueAsNumber,optimize:$("optimize").checked})
 }
 $("run-form").oninput = () => { if (state?.status === "idle") chart(state) }
 $("refresh").onclick = () => { changedAt = Date.now(); send("state") }

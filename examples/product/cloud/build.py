@@ -100,7 +100,8 @@ def build(destination):
         public[name] = asset(cloud, name)
     public["sesion/index.html"] = asset(cloud, "session.html")
     public["equipo/index.html"] = asset(cloud, "equipo.html")
-    public["api/_core/coordinator.mjs"] = asset(cloud, "coordinator.mjs")
+    for name in ("coordinator.mjs", "allocation.mjs"):
+        public["api/_core/" + name] = asset(cloud, name)
     endpoint = asset(cloud / "api", "nexo.mjs").decode()
     public["api/nexo.mjs"] = once(endpoint, '"../coordinator.mjs"', '"./_core/coordinator.mjs"').encode()
 

@@ -31,6 +31,9 @@ const storageFor = path => ({
   }
 })
 
+// Keep validation and team traffic entirely separate, including their queues.
+// Conditional storage remains authoritative across all Vercel instances.
+const services=new Map()
 export default async function handler(req,res) {
   res.setHeader("Cache-Control","private, no-store")
   res.setHeader("X-Content-Type-Options","nosniff")
@@ -47,8 +50,12 @@ export default async function handler(req,res) {
     const scope=req.headers["x-nexo-validation"]
     if (scope!==undefined && scope!=="1") throw new ProtocolError(400)
     const validation=scope==="1"
-    const storage=storageFor(validation ? "nexo/validation-v1.json" : "nexo/team-v1.json")
-    const service=new Coordinator(storage,key)
+    let service=services.get(validation)
+    if (!service || !service.secret.equals(key)) {
+      const storage=storageFor(validation ? "nexo/validation-v1.json" : "nexo/team-v1.json")
+      service=new Coordinator(storage,key)
+      services.set(validation,service)
+    }
     const body=req.body
     if(!body || typeof body!=="object" || JSON.stringify(body).length>355000)
       throw new ProtocolError(400)
