@@ -344,3 +344,16 @@ HF_HUB_OFFLINE=1 ./nexo.sh test tests/test_pipeline_kora.py
 Se preparan seis preguntas sobre guías ficticias, cuatro derivaciones y dos mensajes sin respuesta. El comando solo escribe en una carpeta nueva. `local.json` conserva borradores, tiempos y observaciones. `opus-prompts.json` identifica las mismas entradas por un hash conjunto. El script no llama a Opus. Si el responsable tiene respuestas autorizadas y verificadas, puede repetir en otra carpeta con `--opus archivo.json`, según el formato de `README.txt`. Para revisión ciega debe distribuir solo `blind.json` y conservar `key.json` separado hasta cerrar los votos.
 
 En una M4 con Qwen3 4B a 4 bits, la carga llevó 2.062 ms. Las seis consultas a guías consumieron 1.657 tokens de entrada y 146 de salida, con p50 de 1.452,5 ms y p95 de 1.632 ms. Las seis incluyeron los conceptos pedidos. Cuatro cumplieron también el control de extensión y el resto de los filtros. Dos respuestas quedaron en una sola frase. En una respuesta marcada como válida, el modelo escribió «detalle» donde la guía decía «calendario». Es importante revisar los borradores además de los controles léxicos. Las seis derivaciones y abstenciones tomaron la ruta prevista sin inferencia. Las reglas de soporte, el volumen y los importes del negocio real quedan fuera de esta prueba.
+
+### Presentar el ejemplo de Kora sin cargar pesos
+
+Desde la raíz, con Python 3.9 o posterior, elegí un archivo de salida nuevo.
+
+```sh
+python3 -m scripts.split_showcase --recorded --output Kora.html
+open Kora.html
+```
+
+Las flechas o las teclas 1, 2 y 3 recorren el hallazgo en el código, el borrador y la revisión. El HTML es autónomo. Reproduce la consulta ficticia «¿Cómo solicito la revisión de un video?» y dos controles. En la ejecución registrada sobre el repositorio sintético, el escaneo tardó 182 ms y encontró la llamada a Opus en `kapso/drafts.py:14`. Qwen3 4B a 4 bits generó el borrador en 1.567 ms (3.361 ms incluida la carga). No se llamó a Opus ni se envió el mensaje. Los tiempos corresponden a esa ejecución local. La prueba distribuida del 14B se mide aparte.
+
+Para usar una medición propia, corré `HF_HUB_OFFLINE=1 .venv/bin/python -m scripts.split_demo --output runs/kora-nueva --infer` con los pesos de 4B en caché. Luego ejecutá `python3 -m scripts.split_showcase runs/kora-nueva/result.json --output Kora-nueva.html`. El formato espera la pregunta, la guía y los controles del ejemplo sintético.

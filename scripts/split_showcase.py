@@ -1,0 +1,196 @@
+"""Presentación HTML sin red de la ejecución sintética de scripts.split_demo."""
+import argparse
+import base64
+import hashlib
+import html
+import json
+import re
+from pathlib import Path
+from string import Template
+
+# Only the synthetic question, public guide and controls in the Kora demo.
+FIXTURE = "e183be53d6b93fd11d4a847cc647354bb62ce2613864c1298105cd430431b3b1"
+
+# Synthetic run kora-bandeja-real. Only include presentation fields.
+RECORDED = {'evidence': {'cold_ms': 3361,
+              'concepts': {'Contenido': True, 'Solicitar revisión': True},
+              'controls': [{'action': 'handoff', 'question': 'Quiero hablar con un asesor'},
+                           {'action': 'no_reply', 'question': 'Muchas gracias'}],
+              'delivered': False,
+              'draft': 'Abrí la sección Contenido de Kora. Elegí el video y tocá Solicitar revisión.',
+              'external_calls': 0,
+              'guide': {'audience': 'CREATOR',
+                        'content': 'Abrí la sección Contenido de Kora. Elegí el video y tocá Solicitar '
+                                   'revisión.',
+                        'slug': 'revision',
+                        'title': 'Revisión de videos'},
+              'inference_ms': 1567,
+              'input_sha256': '75d35a2b24a80cafc6275fa0a82378ea5924ddb2d9210e5329e5debb55068474',
+              'model': 'mlx-community/Qwen3-4B-Instruct-2507-4bit',
+              'question': '¿Cómo solicito la revisión de un video?'},
+ 'scan': {'files': 2,
+          'sha': '0b17595b59c296fb9866e13c99e0a71b8ac9ba53',
+          'candidates': [{'path': 'kapso/drafts.py',
+                          'line': 14,
+                          'model': 'claude-opus-4-1-20250805',
+                          'evidence': 'anthropic.messages.create'}]},
+ 'scan_ms': 182,
+ 'synthetic': True}
+
+JS = """
+const pages = Array.from(document.querySelectorAll('section'));
+const tabs = Array.from(document.querySelectorAll('nav button'));
+const prev = document.querySelector('#prev'), next = document.querySelector('#next');
+let position = 0;
+function show(i) {
+  position = Math.max(0, Math.min(i, pages.length - 1));
+  pages.forEach((page, j) => {
+    page.hidden = position !== j;
+    tabs[j].setAttribute('aria-current', position === j ? 'step' : 'false');
+  });
+  prev.disabled = position === 0;
+  next.textContent = position === 2 ? 'Volver al inicio ↺' : 'Siguiente →';
+  document.querySelector('#count').textContent = '0' + (position + 1) + ' / 03';
+  window.scrollTo(0, 0);
+}
+tabs.forEach((tab,i) => tab.onclick = () => show(i));
+prev.onclick = () => show(position - 1);
+next.onclick = () => show((position + 1) % 3);
+document.addEventListener('keydown', e => {
+  if (e.altKey || e.metaKey || e.ctrlKey) return;
+  const choices = {ArrowLeft:position-1, ArrowRight:position+1, Home:0, End:2, '1':0, '2':1, '3':2};
+  if (Object.hasOwn(choices, e.key)) { e.preventDefault(); show(choices[e.key]); }
+});
+show(0);
+"""
+
+PAGE = Template("""<!doctype html>
+<html lang="es-AR"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-$script_hash'; base-uri 'none'; form-action 'none'">
+<title>Kora · Bandeja de creadores | Nexo</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#101a20;color:#f8f8ef;font:clamp(16px,1.35vw,24px)/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+main{max-width:1800px;min-height:100svh;padding:0 5vw;margin:auto;display:flex;flex-direction:column}
+header,footer,nav,.brand,.row,.actions{display:flex;align-items:center;gap:1em}
+header,footer,.row{justify-content:space-between}
+header,footer{padding:clamp(18px,3vh,40px) 0;border-bottom:1px solid #3d474c}
+.brand{gap:.55em;font-weight:750;font-size:1.2em;letter-spacing:-.04em}
+svg{width:1.4em;height:1.4em;flex:none}
+.brand span{color:#b8cacc;font-weight:400;border-left:1px solid #576469;padding-left:.65em}
+nav{gap:.25em}button{background:transparent;border:0;color:#c7d2d5;font:inherit;font-weight:600;font-size:.88em;padding:.7em 1em;border-radius:10px;cursor:pointer}
+button:hover{background:#304149}button:focus-visible{outline:3px solid #f8ce69;outline-offset:4px}
+button[aria-current=step]{background:#2b4641;color:#a7f1cc}button:disabled{opacity:.4;cursor:default}
+small,.meta,code,#count{font-family:ui-monospace,Menlo,monospace;font-size:.78em}
+.meta{letter-spacing:.1em;text-transform:uppercase;font-weight:650;color:#a7f1cc}
+main>div{flex:1;display:grid;align-items:center;padding:4vh 0}
+section{display:grid;align-items:center;grid-template-columns:42fr 58fr;gap:5vw}
+section[hidden]{display:none}h1{font-size:clamp(40px,min(4.8vw,8.6vh),88px);line-height:1.03;letter-spacing:-.05em;margin:.34em 0}
+p{margin:.6em 0;color:#bfd0d4;font-size:1.06em}h1 em{font-style:normal;color:#a7f1cc}
+article{background:#f7f7f0;color:#172931;border-radius:24px;padding:clamp(22px,2.6vw,48px);box-shadow:0 20px 60px #0003}
+article .meta{color:#276750}article p{color:#445961;font-size:.95em}
+blockquote{margin:.55em 0 .9em;font-weight:600;font-size:1.38em;line-height:1.28;letter-spacing:-.02em}
+.panel{padding:1.15em;border-radius:15px;background:#d8f2e2}
+.panel blockquote{margin-bottom:.15em;font-weight:500;font-size:1.26em}
+code{display:block;padding:1.2em;background:#172931;color:#edf5f0;border-radius:14px;line-height:1.95;font-size:.87em;overflow-wrap:anywhere;margin:1em 0}
+code b{color:#a7f1cc}code i{color:#9aaeb5;font-style:normal}
+small{color:#bed0d4;overflow-wrap:anywhere}article small{color:#465d63}
+.stat{display:flex;gap:2em;margin-top:1.25em;font-size:.9em;color:#c0cfd2}
+.stat strong{font-size:1.65em;letter-spacing:-.025em;display:block;color:#fff}
+.tag{display:inline-block;background:#ffedbf;color:#5f4814;padding:.38em .75em;border-radius:8px;font-weight:650;font-size:.85em}
+.rule{border-top:1px solid #cad6d0;margin-top:.9em;padding-top:1em}
+.rule strong{display:block;color:#246345;margin-top:.35em}
+footer{border-top:1px solid #3d474c;border-bottom:0}#next{background:#a7f1cc;color:#13271f}
+#next:hover{background:#ccf9e2}.actions{gap:.4em}
+@media(max-width:850px),(max-aspect-ratio:6/5){
+main{padding:0 5vw}header{flex-wrap:wrap;gap:.65em}nav{width:100%;justify-content:space-between}
+nav button{padding:.6em .42em;font-size:.84em}section{grid-template-columns:1fr;gap:1.6em}
+h1{font-size:clamp(36px,8.5vw,58px)}main>div{padding:1.8em 0}
+article{padding:1.25em;border-radius:18px}article,section,section>div{min-width:0;overflow-wrap:anywhere}
+.row{flex-wrap:wrap;gap:.5em}.stat{gap:1.5em}.hint{display:none}footer{gap:.3em}
+footer button{padding:.7em;font-size:.85em}blockquote{font-size:1.22em}.panel blockquote{font-size:1.12em}
+}
+@media print{body{color:#111;background:#fff}header,footer,nav{display:none}section,section[hidden]{display:block;break-after:page}p,small,.meta,h1 em,.stat,.stat strong{color:#222}article{box-shadow:none}}
+</style></head><body><main>
+<header><div class="brand"><svg viewBox="0 0 36 36" aria-hidden="true"><path d="M5 30V6l26 24V6" stroke="#a7f1cc" fill="none" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/></svg>Nexo <span>Kora</span></div>
+<nav aria-label="Pasos"><button>01 · Código</button><button>02 · Borrador</button><button>03 · Revisión</button></nav>
+</header><div aria-live="polite">
+<section><div><div class="meta">Bandeja de creadores · Caso ficticio</div>
+<h1>Una consulta, <em>una llamada.</em></h1>
+<p>Nexo detectó en el código una llamada a Opus para pedir un borrador. La llamada no se ejecutó.</p>
+<div class="stat"><div><strong>$files</strong>archivos analizados</div><div><strong>$scan_ms ms</strong>de escaneo</div></div></div>
+<article><div class="meta">Consulta de ejemplo</div><blockquote>“$question”</blockquote>
+<div class="row"><small>$path</small><small>Línea $line</small></div>
+<code><i>$line</i> &nbsp;answer = <b>client.messages.create(</b><br>
+&nbsp;&nbsp;&nbsp;&nbsp;model="$provider_model",<br>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;…<br>&nbsp;&nbsp;&nbsp;&nbsp;)</code>
+<div class="row"><strong>$call</strong><small>Git · $sha</small></div></article></section>
+<section hidden><div><div class="meta">Kora · Registro de un caso ficticio</div>
+<h1>Un borrador <em>basado en la guía.</em></h1>
+<p>El modelo usó la guía de creadores para redactar una respuesta a la consulta.</p>
+<small>$model</small>
+<div class="stat"><div><strong>$inference s</strong>de inferencia</div><div><strong>$cold s</strong>con carga inicial</div></div></div>
+<article><div class="meta">Consulta</div><blockquote>“$question”</blockquote>
+<div class="panel"><div class="meta">Borrador local</div><blockquote>$draft</blockquote></div>
+<div class="rule"><strong>Guía · $title</strong><p>$source</p></div></article></section>
+<section hidden><div><div class="meta">Kora · Dos controles registrados</div>
+<h1>La decisión <em>queda en el equipo.</em></h1>
+<p>El borrador espera revisión humana. Las otras consultas se resolvieron sin invocar al modelo.</p>
+<div class="stat"><div><strong>0</strong>llamadas externas</div><div><strong>0</strong>mensajes enviados</div></div></div>
+<article><div class="row"><div class="meta">Bandeja de ejemplo</div><span class="tag">Sin enviar</span></div>
+<div class="rule">“$question”<strong>Revisar el borrador</strong></div>
+<div class="rule">“$handoff”<strong>Derivar a una persona</strong></div>
+<div class="rule">“$quiet”<strong>Sin respuesta</strong></div></article></section>
+</div><footer><small id="count">01 / 03</small><small class="hint">Ejemplo ficticio · Usá ← y → para navegar</small>
+<div class="actions"><button id="prev">← Anterior</button><button id="next">Siguiente →</button></div></footer>
+</main><script>$script</script></body></html>""")
+
+
+def render(data):
+    scan, e = data["scan"], data["evidence"]
+    site, = scan["candidates"]
+    fixture = json.dumps([e["question"], e["guide"], e["controls"]], sort_keys=True)
+    if (data["synthetic"] is not True or hashlib.sha256(fixture.encode()).hexdigest() != FIXTURE
+            or e["delivered"] is not False or e["external_calls"] != 0
+            or site["model"] != "claude-opus-4-1-20250805"
+            or site["path"] != "kapso/drafts.py" or site["evidence"] != "anthropic.messages.create"
+            or not re.fullmatch(r"[a-f0-9]{40}", scan["sha"])
+            or e["model"] != "mlx-community/Qwen3-4B-Instruct-2507-4bit"
+            or not isinstance(e["draft"], str) or not 0 < len(e["draft"].strip()) <= 1200
+            or any(type(v) is not int or v < 0 for v in
+                   (scan["files"], site["line"], data["scan_ms"], e["inference_ms"], e["cold_ms"]))):
+        raise ValueError("Se necesita el resultado sintético completo de split_demo --infer.")
+    controls = {row["action"]: row["question"] for row in e["controls"]}
+
+    def seconds(ms):
+        return f"{ms/1000:.3f}".replace(".", ",")
+
+    fields = dict(files=scan["files"], scan_ms=data["scan_ms"], path=site["path"], line=site["line"],
+                  sha=scan["sha"][:12], call=site["evidence"], provider_model=site["model"],
+                  model=e["model"], question=e["question"],
+                  source=e["guide"]["content"], title=e["guide"]["title"], draft=e["draft"],
+                  inference=seconds(e["inference_ms"]), cold=seconds(e["cold_ms"]),
+                  handoff=controls["handoff"], quiet=controls["no_reply"])
+    return PAGE.substitute(script=JS, script_hash=base64.b64encode(hashlib.sha256(JS.encode()).digest()).decode(),
+                           **{k: html.escape(str(v)) for k, v in fields.items()})
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    source = parser.add_mutually_exclusive_group(required=True)
+    source.add_argument("result", nargs="?", type=Path, help="result.json generado con split_demo --infer")
+    source.add_argument("--recorded", action="store_true", help="Usar el registro sintético incorporado")
+    parser.add_argument("--output", type=Path, required=True)
+    args = parser.parse_args(argv)
+    try:
+        if (args.result and args.result.stat().st_size > 1 << 20) or args.output.suffix.lower() != ".html":
+            raise ValueError
+        page = render(RECORDED if args.recorded else json.loads(args.result.read_bytes()))
+        with args.output.open("x", encoding="utf-8") as stream:
+            stream.write(page)
+    except (ValueError, TypeError, KeyError, OSError, RecursionError):
+        parser.error("Usá el JSON sintético de split_demo --infer y una ruta HTML nueva.")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
