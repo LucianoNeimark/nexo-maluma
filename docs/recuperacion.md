@@ -19,10 +19,10 @@ El último comando mantiene el [panel local](http://127.0.0.1:8875/#producto) ab
 
 1. En la coordinadora, usá [Nexo Coordinador.command](../Nexo%20Coordinador.command) con una IP privada propia autorizada. El lanzador incluye un nodo en esta Mac y muestra la clave efímera en la terminal. Si usás Nexo Nodo también en la coordinadora, evitá contarla dos veces. En ese caso, con `IP_VPN` ya definida, iniciá con `NEXO_RUNS=runs/vpn ./nexo.sh server --port 8775 --vpn-ip "$IP_VPN" --vpn-port 8766 --nodes 0`.
 2. Cada participante abre Nexo Nodo, indica la IP de la coordinadora y su clave. El puerto de nodos es TCP 8766 sobre la VPN. El [panel de control](http://127.0.0.1:8775/#producto) se abre solo en la coordinadora. Comprobá tres procesos distintos y un equipo por proceso antes de llamar al ensayo «tres Mac».
-3. En **Repo**, elegí GitHub, `LucianoNeimark/nexo-maluma` y la revisión `d72a264e49b2689a4ad3a602b27b3530582d1861` para reproducir la detección de OpenAI en `examples/product/sample/support.py`, línea 16. Usá **Analizar código → Preparar ajuste → Demo sintética → Por datos → Play**. El respaldo es el ejemplo local sin GitHub. No hace falta cargar mensajes de usuarios.
+3. En **Repository**, elegí GitHub, `LucianoNeimark/nexo-maluma` y la revisión `d72a264e49b2689a4ad3a602b27b3530582d1861` para reproducir la detección de OpenAI en `examples/product/sample/support.py`, línea 16. Usá **Scan code → Set up fine-tuning → Synthetic data → Data parallel · FedAvg → Play**. El respaldo es el ejemplo local sin GitHub. La opción **Auto** solicita el plan del grupo al servidor. Al recuperar una falla con un checkpoint vigente y nodos disponibles, puede solicitar una reanudación automática. Una pausa manual requiere **Resume**.
 4. Para el relevo de un nodo, cerrá solo Nexo Nodo de una Mac participante en la ronda 4 y volvé a conectarla después de confirmar la ronda 5. Como alternativa controlada, en el panel local la API permite retirar y devolver el proceso con `POST /api/participation`, enviando `{"id":"<workers[].id>","enabled":false}` y después `true`. Esta pausa se aplica al proceso registrado. Para un bloqueo persistente usá la revocación de credenciales.
-5. Para probar el checkpoint en otra corrida, tocá **Detener** cuando se vea 4/8 y la ronda guardada sea 3/8. Elegí **Retomar**. La corrida conserva su ID. Si reiniciaste la coordinadora, volvé a conectar los clientes y seleccioná la oportunidad de nuevo para ver el botón. El checkpoint vigente también se puede retomar por la API.
-6. Al completar ocho rondas, elegí **Validar con datos reservados → Revisar cambio → Modo sombra → Probar consulta**. Activá en la copia solo si la evaluación lo permite. Terminá con **Revertir** y verificá que responda «Original». El proveedor del ejemplo es simulado. El flujo no modifica el repo analizado ni publica un PR.
+5. Para probar el checkpoint en otra corrida, tocá **Stop** cuando se vea 4/8 y la ronda guardada sea 3/8. Elegí **Resume**. La corrida conserva su ID. Si reiniciaste la coordinadora, volvé a conectar los clientes y seleccioná la oportunidad de nuevo para ver el botón. El checkpoint vigente también se puede retomar por la API.
+6. Al completar ocho rondas, elegí **Evaluate on held-out data → Review changes → Shadow mode → Send test message**. Activá en la copia solo si la evaluación lo permite. Terminá con **Roll back** y verificá que responda «Original». El proveedor del ejemplo es simulado. El flujo no modifica el repo analizado ni publica un PR.
 
 ### Operación sin navegador
 
@@ -76,7 +76,7 @@ Apagá la primera coordinadora antes de habilitar la segunda. Transferí el arch
 NEXO_RUNS=runs/relevo ./nexo.sh server --port 8775 --vpn-ip "$IP_VPN" --vpn-port 8766 --nodes 1
 ```
 
-El archivo se autentica al importar. Al iniciar se comprueban modelo, datos y particiones. Verificá que coincidan el ID y la ronda esperados. Reautorizá el destino en la VPN antes de conectar clientes, rotá las credenciales y elegí **Retomar**. Las invitaciones limitadas a una máquina pueden no cubrir la nueva IP. En el relevo manual el cierre de la coordinadora anterior es responsabilidad del operador.
+El archivo se autentica al importar. Al iniciar se comprueban modelo, datos y particiones. Verificá que coincidan el ID y la ronda esperados. Reautorizá el destino en la VPN antes de conectar clientes, rotá las credenciales y elegí **Resume**. Las invitaciones limitadas a una máquina pueden no cubrir la nueva IP. En el relevo manual el cierre de la coordinadora anterior es responsabilidad del operador.
 
 ### Réplica cifrada y elección automática
 
@@ -92,7 +92,7 @@ export NEXO_RUNS="runs/relevo"
 ./nexo.sh server --port 8775 --vpn-ip "$IP_VPN" --vpn-port 8766 --nodes 1
 ```
 
-La primera coordinadora mantiene la exclusión y publica la generación. Al perderla se bloquean las escrituras. Cada réplica está cifrada y autenticada con ChaCha20-Poly1305 y se verifica antes de actualizar el registro. La reserva espera, adquiere el bloqueo, incrementa la generación y recupera el último checkpoint verificado o su predecesor. La elección es automática. Cambiar la IP en los clientes y dar **Retomar** son acciones explícitas. La prueba entre procesos de una Mac no certifica la semántica de bloqueo de un volumen remoto ni tolerancia a particiones de red.
+La primera coordinadora mantiene la exclusión y publica la generación. Al perderla se bloquean las escrituras. Cada réplica está cifrada y autenticada con ChaCha20-Poly1305 y se verifica antes de actualizar el registro. La reserva espera, adquiere el bloqueo, incrementa la generación y recupera el último checkpoint verificado o su predecesor. La elección es automática. Cambiar la IP en los clientes y dar **Resume** son acciones explícitas. La prueba entre procesos de una Mac no certifica la semántica de bloqueo de un volumen remoto ni tolerancia a particiones de red.
 
 ### Credenciales por nodo FedAvg
 
@@ -109,7 +109,7 @@ Ejecutá la última línea solo al retirar el acceso. Repetí la emisión con un
 
 ## Evidencia del 13 de diciembre de 2026
 
-Base común de respaldo `fb2bd6b`. El ZIP v1 se conservó. Código de Max `ace2f1b` y de Martín `bc4c73a`, integración verificada `41d1fff`. El siguiente commit de documentación conserva ese código. La ejecución completa de `NEXO_E2E=1 ./nexo.sh test -s` pasó **234 pruebas en 76,96 s**. Los datos son sintéticos. Los números describen estos ensayos y no miden el ahorro de una empresa.
+Base común de respaldo `fb2bd6b`. El ZIP v1 se conservó. Código de Max `ace2f1b` y de Martín `bc4c73a`, integración verificada `41d1fff`. La referencia de integración con esa guía es `8da20d8`. La ejecución completa de `NEXO_E2E=1 ./nexo.sh test -s` pasó **234 pruebas en 76,96 s**. Los datos son sintéticos. Los números describen estos ensayos y no miden el ahorro de una empresa.
 
 | Ensayo | Entorno | Resultado observado |
 |---|---|---|
@@ -128,3 +128,13 @@ La comparación de 65.536 coeficientes B usó `atol=1e-6` y `rtol=1e-4`. La corr
 En el último ensayo GitHub leyó 47 archivos de `41d1fff` y avisó que omitió uno. Detectó `gpt-4o-mini` en el ejemplo. Se usó Play, se frenó en la ronda 4 y se retomó el checkpoint 3. Las ocho rondas registraron tres procesos, tres particiones únicas y 160 filas cada una. El umbral de 0,50 se eligió con 40 casos de calibración. En los 40 casos de prueba hubo 8/10 en envíos, 10/10 en pagos, 9/10 en devoluciones y 8/10 en cuenta. Se ejecutó sombra, se activó el 100 % de la copia de ejemplo, se obtuvo `pagos` desde Nexo y se revirtió. Se verificó igualdad byte por byte con el archivo original y modo `off`. El candidato quedó separado de la inferencia aprobada. La prueba se repitió sobre el mismo corpus sintético, por lo que hace falta otro conjunto independiente para estimar generalización. El sistema no superó al proveedor simulado en el último ensayo ni se midieron tarifas de API.
 
 En la IP VPN se verificaron 401 sin clave en `/worker/poll` y 404 para `/api/state`, `/api/resume` y `/api/product/scan` aun con clave de nodo. No se configuró un registro compartido entre Mac ni se cambió el acceso de la VPN. La validación del motor por capas y de modelos que excedan una sola Mac queda pendiente de integrar la rama de Luciano. Las pruebas con dobles cubren el contrato, el montaje de rutas y el bloqueo de entrenamiento.
+
+### Tablero y selección automática
+
+El código de integración `f645a8d` incluye el tablero y el planificador de Martín hasta `383f82f`. Pasaron las **245 pruebas** con MLX activado en 82,73 segundos. En la integración intermedia `824263e`, el ejercicio de Play automático con tres nodos lógicos retiró un nodo en la ronda 4. El registro mostró 4 intentos y 3 particiones confirmadas. Se recuperaron tres aportantes en la ronda 6 y el ensayo terminó en 16,39 s. Para repetirlo, con un servidor local de ensayo en 8875 en reposo y tres nodos, ejecutá en otra terminal lo siguiente.
+
+```sh
+.venv/bin/python tests/product/relay.py --port 8875
+```
+
+En la instancia física, tras reiniciar con `f645a8d`, el planificador eligió FedAvg para los tres equipos. Calculó una tanda con tres Mac y dos tandas si sale una. En Chrome se volvió a analizar el commit `41d1fff` y se recuperó el mismo candidato de ocho rondas. Se repitió la evaluación sin volver a entrenar y se obtuvieron 35/40, con 100 % de cobertura y p95 de 28,45 ms mientras también se ejecutaban las pruebas en esta Mac. Se probó sombra y se revirtió. El archivo de la copia coincidía con el original. Estas latencias son mediciones locales puntuales y no constituyen una comparación de rendimiento con un proveedor externo.
