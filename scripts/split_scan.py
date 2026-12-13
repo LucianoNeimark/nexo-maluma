@@ -1,10 +1,12 @@
 """Encontrá llamadas a OpenAI y Anthropic desde la terminal, sin ejecutar el proyecto."""
 import argparse
 import asyncio
+import hashlib
 import json
 import re
 import secrets
 import sys
+from collections import Counter
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -65,7 +67,35 @@ async def _post(client, endpoint, payload):
     return response.json()
 
 
-async def analyze(source, usage=None):
+async def _scan(client, source, paths):
+    if not paths:
+        return await _post(client, "scan", source)
+    if source["kind"] != "local":
+        raise ScanError("--file requiere la raíz de un clon Git local.")
+    from nexo.pipeline.scan_scope import select_files
+
+    with select_files(Path(source["repo"]), source["ref"], paths) as (root, sha):
+        report = await _post(client, "scan", dict(kind="local", repo=str(root), ref="HEAD"))
+    # The panel sorts rows by priority after assigning IDs. Find the original
+    # ordinal, including when several calls occupy one line. Bind telemetry to
+    # the actual commit, not the disposable snapshot used to select the files.
+    old = report["sha"]
+    lines = Counter((c["path"], c["line"]) for c in report["candidates"])
+    ids = {}
+    for (path, line), count in lines.items():
+        for i in range(count):
+            suffix = f":{path}:{line}:{i}".encode()
+            key = hashlib.sha256(old.encode() + suffix).hexdigest()[:16]
+            ids[key] = hashlib.sha256(sha.encode() + suffix).hexdigest()[:16]
+    for candidate in report["candidates"]:
+        if candidate["id"] not in ids:
+            raise ScanError("No se pudo asociar la llamada a la revisión solicitada.")
+        candidate["id"] = ids.pop(candidate["id"])
+    report.update(sha=sha, selected=sorted(paths))
+    return report
+
+
+async def analyze(source, usage=None, paths=None):
     # Use the same HTTP contracts as the dashboard, in-process. No listener,
     # weights, deployed server, imports from the scanned tree or active runs.
     from nexo.coordinator import create_app
@@ -76,7 +106,7 @@ async def analyze(source, usage=None):
         admin = create_app(None, [], secrets.token_hex(32), Path(scratch))
         async with httpx.AsyncClient(transport=httpx.ASGITransport(app=admin),
                                      base_url=origin, headers=headers, trust_env=False) as client:
-            report = await _post(client, "scan", source)
+            report = await _scan(client, source, paths)
             report["month"] = None
             estimates = {}
             if usage:
@@ -122,6 +152,8 @@ def render(report):
     print(f"Llamadas en código {len(rows)}   ·   {pilots} para probar   ·   {len(rows) - pilots} para revisar")
     if report["kind"] != "sample":
         print("Solo el commit indicado. Los cambios sin confirmar quedan afuera.")
+    if report.get("selected"):
+        print("Alcance limitado a los archivos elegidos. Incluí también sus módulos auxiliares.")
     for warning in dict.fromkeys(report["warnings"]):
         if match := re.fullmatch(r"Skipped ([0-9,]+) files? due to read limits or unsupported formats\.", warning):
             warning = f"Archivos omitidos por límites de lectura o de formato · {match[1]}"
@@ -167,6 +199,8 @@ def main(argv=None):
     inputs.add_argument("--sample", action="store_true", help="analizar el ejemplo incluido")
     inputs.add_argument("--github", metavar="ORG/REPO", help="consultar GitHub con gh autenticado")
     parser.add_argument("--ref", default="HEAD", help="commit, rama o etiqueta")
+    parser.add_argument("--file", dest="paths", action="append", metavar="RUTA",
+                        help="analizar solo este archivo relativo del clon local. Repetible")
     usage = parser.add_mutually_exclusive_group()
     usage.add_argument("--usage", type=Path, help="telemetría mensual autorizada en JSON")
     usage.add_argument("--usage-template", action="store_true", help="plantilla JSON por ID y revisión")
@@ -182,7 +216,7 @@ def main(argv=None):
         else:
             root = Path(args.repo or ".").expanduser().resolve()
             source = {"kind": "local", "repo": str(root), "ref": args.ref}
-        report = asyncio.run(analyze(source, args.usage))
+        report = asyncio.run(analyze(source, args.usage, args.paths))
         if args.usage_template:
             print(json.dumps(usage_template(report), indent=2))
         elif args.json:

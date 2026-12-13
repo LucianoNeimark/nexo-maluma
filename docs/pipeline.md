@@ -281,3 +281,13 @@ export HF_HUB_OFFLINE=1
 El ejemplo reproduce el flujo de revisión. La versión de Opus en el código y la guía son ficticias. El programa guarda el SHA del repositorio y la evidencia en `result.json`. `--infer` llama al generador local de Nexo. El detector debe encontrar la llamada a Anthropic y dejarla para revisión. La consulta a la guía debe generar un borrador privado. El pedido de atención humana se deriva y el agradecimiento se deja sin respuesta. El analizador jamás ejecuta la integración encontrada.
 
 En la M4, el repositorio sintético `0b17595b59c2` dio una coincidencia en `kapso/drafts.py`, línea 14, en 182 ms. Qwen3 4B a 4 bits reprodujo los dos pasos de la guía de revisión de videos en 1.567 ms de inferencia. Los dos controles evitaron la generación. Hubo cero llamadas a terceros y cero mensajes enviados. Es una observación individual. Para medir calidad se necesita la evaluación separada sobre el historial autorizado en la Mac del responsable. La prueba de capacidad de 14B se realiza aparte.
+
+### Limitar el análisis a rutas concretas de un clon grande
+
+Cuando el inventario local se trunca, elegí archivos confirmados relativos a la raíz. Incluí tanto el consumidor como los módulos donde se crean el cliente y las funciones auxiliares. La siguiente prueba identifica la misma llamada de la bandeja que el escaneo completo del ejemplo.
+
+```sh
+.venv/bin/python -m scripts.split_scan runs/bandeja-demo/repo --file kapso/drafts.py --file src/lib/env.ts
+```
+
+Se crea una vista temporal local con los objetos Git seleccionados, sin ejecutar archivos ni leer el árbol de trabajo. El informe conserva el SHA de origen y los identificadores de llamada de esa revisión. El análisis queda limitado a las rutas elegidas, con los mismos límites de tamaño. Requiere un clon independiente, sin enlaces ni almacenes compartidos. Una referencia a un modelo configurable necesita verificación con el responsable del despliegue.

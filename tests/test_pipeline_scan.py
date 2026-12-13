@@ -163,3 +163,32 @@ def test_template_and_human_report(capsys, tmp_path):
     message = capsys.readouterr().out
     assert "support.py:16" in message and "PROBAR EN SOMBRA" in message
     assert "sin estimar" in message and "USD" not in message
+
+
+def test_focus_finds_late_file_without_changing_call_ids(tmp_path, capsys):
+    repo = tmp_path / "checkout"
+    repo.mkdir()
+    _git(repo, "init", "-q", "--template=")
+    (repo / "z.ts").write_text('''
+import Anthropic from "@anthropic-ai/sdk";
+const client = new Anthropic();
+client.messages.create({model: process.env.MODEL, messages: []}); client.messages.create({model: "claude-opus-4-1", messages: []});
+''')
+    _git(repo, "add", "z.ts")
+    _git(repo, "commit", "-qm", "inbox")
+    full = _scan(capsys, repo)
+    selected = _scan(capsys, repo, "--file", "z.ts")
+    assert len(full["candidates"]) == 2
+    assert selected["candidates"] == full["candidates"]
+    assert selected["sha"] == full["sha"]
+    assert selected["selected"] == ["z.ts"]
+    for i in range(161):
+        (repo / f"a{i}.ts").write_text("// bounds")
+    _git(repo, "add", ".")
+    _git(repo, "commit", "-qm", "larger project")
+    after = _scan(capsys, repo, "--file", "z.ts")
+    assert len(after["candidates"]) == 2
+    assert after["sha"] == _git(repo, "rev-parse", "HEAD")
+    assert after["candidates"][0]["id"] != full["candidates"][0]["id"]
+    _reject(capsys, repo, "--file", "../z.ts")
+    _reject(capsys, "--sample", "--file", "z.ts")
