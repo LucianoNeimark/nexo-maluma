@@ -54,3 +54,16 @@ touch runs/ensayo14.go
 - `base.correct` y `tuned.correct` cuentan preferencias estrictas. `pairs_correct` cuenta pares con dos aciertos. `nll` es la pérdida media por token de las respuestas de referencia, incluido el cierre. `top1_tokens` cuenta posiciones donde el token de referencia fue el más probable. Todas estas métricas usan los tokens de referencia anteriores. La generación libre se mide por separado.
 
 La prueba se limita a la aplicación ficticia y a los formatos indicados. No mide calidad de atención a clientes, equivalencia con otro proveedor, velocidad frente a una Mac ni ahorro neto.
+
+## Conservar el adaptador MLX
+
+Guardá el SHA-256 de `status.json` al finalizar el ajuste y el valor de `metrics.manifest_sha256` por separado. Para crear un ZIP reproducible en una carpeta privada, usá las dos huellas guardadas como referencia.
+
+```sh
+umask 077
+.venv/bin/python -m scripts.export_draft14 runs/ensayo14 runs/entrega14 \
+  --status-sha256 "$STATUS_SHA256" --manifest-sha256 "$MANIFEST_SHA256"
+(cd runs/entrega14 && shasum -a 256 -c 'Adaptador 14B.zip.sha256')
+```
+
+El ZIP incluye solo el adaptador MLX, su configuración, el manifiesto original, las huellas y una ficha con la revisión base y la referencia del tokenizador. La herramienta verifica también la copia extraída. El modelo base se obtiene por separado. Para cotejar el ZIP en otra máquina, conservá su huella por un canal independiente.
