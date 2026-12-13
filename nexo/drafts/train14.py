@@ -38,21 +38,25 @@ def _validate(rows):
             raise ValueError("Etiquetas de Qwen 14B inválidas.")
 
 
-def limits(budget_bytes):
+def limits(budget_bytes, block_layers=0):
     """Inspect pinned metadata and the local device before loading any tensors."""
     if type(budget_bytes) is not int or budget_bytes < 1:
         raise ValueError("Indicá un presupuesto positivo en bytes.")
+    if type(block_layers) is not int or not 0 <= block_layers <= 8:
+        raise ValueError("Usá entre 1 y 8 capas por bloque o 0 para la etapa completa.")
     size = shard14.stage_bytes(shard14.WEIGHTS, 2)
+    resident = shard14.resident_bytes(shard14.WEIGHTS, 2, block_layers) if block_layers else size
     import mlx.core as mx
 
     device = mx.device_info()
     physical = int(device["memory_size"])
     recommended = int(device["max_recommended_working_set_size"])
     budget = min(budget_bytes, physical, recommended, int(mx.get_memory_limit()))
-    if budget < size + RESERVE:
-        minimum = math.ceil((size + RESERVE) / (1 << 20))
+    if budget < resident + RESERVE:
+        minimum = math.ceil((resident + RESERVE) / (1 << 20))
         raise ValueError(f"La etapa 2 necesita al menos {minimum} MiB.")
-    return dict(budget_bytes=budget, weights_bytes=size, reserve_bytes=RESERVE,
+    return dict(budget_bytes=budget, weights_bytes=size, resident_bytes=resident,
+                block_layers=block_layers, reserve_bytes=RESERVE,
                 physical_bytes=physical, recommended_bytes=recommended)
 
 
@@ -69,7 +73,7 @@ def _loss(model, inputs, targets):
     return mx.fast.cross_entropy(logits, targets).mean()
 
 
-def _fit(train, valid, steps, stage, budget, report):
+def _fit(train, valid, steps, stage, budget, report, block_layers):
     import mlx.core as mx
     import mlx.nn as nn
     import mlx.optimizers as optim
@@ -83,13 +87,32 @@ def _fit(train, valid, steps, stage, budget, report):
             raise MemoryError("Pico de memoria fuera del presupuesto de la etapa 2.")
         return peak
 
-    model = shard14.load_stage(shard14.WEIGHTS, 2)
+    start = shard14.CUTS[-1] - ft.LAYERS
+    if block_layers:
+        # Frozen layers need one pass over both splits. Keep their order and
+        # reconnect every activation to its original completion-only labels.
+        rows = train + valid
+        hidden = shard14.blocked_forward(shard14.WEIGHTS, 2, [x for x, _ in rows],
+                                         block_layers, stop=start)
+        check_memory()
+        if (not isinstance(hidden, list) or len(hidden) != len(rows)
+                or any(not isinstance(y, np.ndarray) or y.shape != x.shape
+                       for y, (x, _) in zip(hidden, rows))):
+            raise ValueError("Activaciones incompatibles tras los bloques de la etapa 2.")
+        features = [(y, labels) for y, (_, labels) in zip(hidden, rows)]
+        _validate(features)
+        train, valid = features[:len(train)], features[len(train):]
+        gc.collect()
+        mx.clear_cache()
+        model = shard14.load_stage(shard14.WEIGHTS, 2, start=start)
+    else:
+        model = shard14.load_stage(shard14.WEIGHTS, 2)
     check_memory()
     mx.random.seed(ft.SEED)
     model.freeze()
     linear_to_lora_layers(model, ft.LAYERS, ft.LORA)
     expected = {f"model.layers.{i}.{key}.lora_{leaf}"
-                for i in range(shard14.CUTS[-1] - ft.LAYERS, shard14.CUTS[-1])
+                for i in range(start, shard14.CUTS[-1])
                 for key in ft.LORA["keys"] for leaf in ("a", "b")}
 
     def adapters():
@@ -168,7 +191,7 @@ def verify_checkpoint(output, manifest_sha256):
     return manifest
 
 
-def tune(train, valid, steps, output, budget_bytes, report=None):
+def tune(train, valid, steps, output, budget_bytes, report=None, *, block_layers=0):
     """Train and atomically publish a private MLX adapter in a new directory."""
     if type(steps) is not int or not 1 <= steps <= 64:
         raise ValueError("Usá entre 1 y 64 pasos para el ajuste de Qwen 14B.")
@@ -177,11 +200,11 @@ def tune(train, valid, steps, output, budget_bytes, report=None):
         raise ValueError("El destino del adaptador ya existe.")
     _validate(train)
     _validate(valid)
-    memory = limits(budget_bytes)
+    memory = limits(budget_bytes, block_layers)
     import mlx.core as mx
 
     # A resident generator or prefix would otherwise compete for the same RAM.
-    if mx.get_active_memory() + memory["weights_bytes"] > memory["budget_bytes"]:
+    if mx.get_active_memory() + memory["resident_bytes"] > memory["budget_bytes"]:
         raise MemoryError("Liberá la memoria de los otros modelos antes del ajuste.")
     output.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=output.parent) as tmp:
@@ -193,7 +216,7 @@ def tune(train, valid, steps, output, budget_bytes, report=None):
             cleanup.callback(gc.collect)
             mx.clear_cache()
             mx.reset_peak_memory()
-            metrics = _fit(train, valid, steps, stage, memory["budget_bytes"], report)
+            metrics = _fit(train, valid, steps, stage, memory["budget_bytes"], report, block_layers)
 
         base = dict(model=QWEN14["model"], revision=shard14.REVISION)
         config = {**ft._config(steps), **base}

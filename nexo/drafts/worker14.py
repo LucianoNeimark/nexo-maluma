@@ -29,13 +29,16 @@ def _hidden(x, length):
 class Handler:
     """Only the local operator chooses the stage, snapshot and memory limit."""
 
-    def __init__(self, index: int, budget_mib: int, *, stream=False):
+    def __init__(self, index: int, budget_mib: int, *, stream=False, block_layers=0):
         if type(index) is not int or index not in (0, 1):
             raise ValueError("Etapa congelada inválida.")
         if type(budget_mib) is not int or budget_mib <= 0:
             raise ValueError("Indicá un presupuesto positivo en MiB.")
         if type(stream) is not bool or (stream and index != 1):
             raise ValueError("--stream solo está disponible en la etapa 1.")
+        if type(block_layers) is not int or not 0 <= block_layers <= 8 or (block_layers and index != 0):
+            raise ValueError("Usá --block-layers solo en la etapa 0 con 1 a 8 capas.")
+        self.block_layers = block_layers
         self.stream = stream
         self.index = index
         self.requested = budget_mib * MIB
@@ -44,7 +47,9 @@ class Handler:
     def check(self):
         """Offline preflight. HTTPS shards can only be verified during loading."""
         weights = shard14.stage_bytes(WEIGHTS, self.index)
-        required = weights + RESERVE
+        resident = (shard14.resident_bytes(WEIGHTS, self.index, self.block_layers)
+                    if self.block_layers else weights)
+        required = resident + RESERVE
         import mlx.core as mx
 
         device = mx.device_info()
@@ -55,7 +60,7 @@ class Handler:
             minimum = (required + MIB - 1) // MIB
             raise ValueError(f"La etapa {self.index} necesita al menos {minimum} MiB. "
                              f"El límite efectivo es de {budget // MIB} MiB.")
-        report = {}
+        report = dict(resident_bytes=resident, block_layers=self.block_layers) if self.block_layers else {}
         if self.stream:
             stream14.check_memory(weights, budget)
             report.update(stream=True, shards_verified=False)
@@ -85,6 +90,8 @@ class Handler:
         mx.set_memory_limit(budget)
         mx.set_cache_limit(96 * MIB)
         options = {"stream_budget": budget} if self.stream else {}
+        if self.block_layers:
+            options["block_layers"] = self.block_layers
         model = shard14.FrozenStage(WEIGHTS, self.index, **options)
         self._peak()
         self.model = model
@@ -111,7 +118,7 @@ class Handler:
             stream14.check_memory(0, self.limits["budget_bytes"])
         output = self.model(x)
         _hidden(output, length)
-        return (dict(revision=REVISION, stage=self.index, pid=os.getpid(), peak_bytes=self._peak(),
+        return (dict(revision=REVISION, stage=self.index, cuts=list(shard14.CUTS), pid=os.getpid(), peak_bytes=self._peak(),
                      **self.limits), {"x": output})
 
 
@@ -120,6 +127,8 @@ def main(argv=None):
     parser.add_argument("--stage", type=int, choices=(0, 1), required=True)
     parser.add_argument("--budget-mib", type=int, required=True, help="Límite local de memoria en MiB.")
     parser.add_argument("--url", type=coordinator_url)
+    parser.add_argument("--block-layers", type=int, choices=range(1, 9), default=0,
+                        help="Solo etapa 0. Procesar este número de capas por lectura desde disco.")
     parser.add_argument("--stream", action="store_true",
                         help="Solo etapa 1. Descargar y verificar los pesos en RAM sin guardarlos.")
     parser.add_argument("--check", action="store_true",
@@ -129,6 +138,8 @@ def main(argv=None):
         parser.error("Indicá un presupuesto positivo en MiB.")
     if args.stream and args.stage != 1:
         parser.error("--stream solo está disponible en la etapa 1.")
+    if args.block_layers and args.stage != 0:
+        parser.error("--block-layers solo está disponible en la etapa 0.")
     if not args.check:
         if not args.url:
             parser.error("Falta --url para conectar al coordinador.")
@@ -139,7 +150,7 @@ def main(argv=None):
             parser.error("Ingresá una clave de al menos 24 caracteres ASCII sin espacios.")
 
     # Only announce a ready node after validating local capacity and the pinned shards.
-    handler = Handler(args.stage, args.budget_mib, stream=args.stream)
+    handler = Handler(args.stage, args.budget_mib, stream=args.stream, block_layers=args.block_layers)
     try:
         report = handler.check()
     except (ValueError, MemoryError) as exc:

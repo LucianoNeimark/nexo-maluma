@@ -63,7 +63,7 @@ def mini(tmp_path, monkeypatch):
         mapping = {}
         for key, param in params.items():
             if key.startswith("model.layers."):
-                # Shards 3 and 6 straddle the two stage boundaries.
+                # Shard 5 straddles both stage boundaries.
                 slot = bisect_right([5, 12, 19, 26, 33, 41, 47], int(key.split(".")[2]))
             else:
                 slot = 0 if key == "model.embed_tokens.weight" else 7
@@ -100,8 +100,8 @@ def test_stage_verification_only_requires_its_shards_and_rechecks_changes(mini, 
     monkeypatch.setattr(hashlib, "file_digest", digest)
     shard14.verify_stage(tmp_path, 1)
     shard14.load_stage(tmp_path, 1)
-    assert sorted(checked) == [str(p) for p in files[2:6]]
-    changed = files[2]
+    assert sorted(checked) == [str(p) for p in files[4:5]]
+    changed = files[4]
     data = changed.read_bytes()
     changed.write_bytes(data[:-1] + bytes([data[-1] ^ 1]))
     with pytest.raises(ValueError, match="SHA-256"):
@@ -125,11 +125,11 @@ def test_three_stages_match_full_qwen2_and_train_absolute_lora(mini, tmp_path):
     from mlx.utils import tree_flatten
     from mlx_lm.tuner.utils import linear_to_lora_layers
 
-    assert shard14.CUTS == (0, 18, 34, 48)
+    assert shard14.CUTS == (0, 27, 31, 48)
     tokens = np.array([[1, 2, 4]], np.int32)
     x = tokens
     keys = set()
-    for i, count in enumerate((18, 16, 14)):
+    for i, count in enumerate((27, 4, 17)):
         if i < 2:
             prefix = shard14.FrozenStage(tmp_path, i)
             model = prefix.model
@@ -225,16 +225,16 @@ def test_https_only_keeps_the_middle_blocks_and_never_saves_shards(streamed, min
     _, calls = streamed
     before = set(tmp_path.iterdir())
     stage = shard14.FrozenStage(tmp_path, 1, stream_budget=2 << 30)
-    assert calls == list(large.SHARDS)[2:6]
+    assert calls == list(large.SHARDS)[4:5]
     assert set(tmp_path.iterdir()) == before
     params = dict(tree_flatten(stage.model.parameters()))
     reference = dict(tree_flatten(mini.parameters()))
-    assert len(params) == 16 * 12
+    assert len(params) == 4 * 12
     assert sum(a.nbytes for a in params.values()) == shard14.stage_bytes(tmp_path, 1)
     assert all(mx.array_equal(value, reference[name]).item() for name, value in params.items())
     x = np.ones((1, 3, 16), np.float32)
     expected = mx.array(x, dtype=mx.bfloat16)
-    for layer in mini.layers[18:34]:
+    for layer in mini.layers[27:31]:
         expected = layer(expected, mask="causal")
     np.testing.assert_array_equal(stage(x), np.array(expected.astype(mx.float32)))
 
@@ -242,12 +242,12 @@ def test_https_only_keeps_the_middle_blocks_and_never_saves_shards(streamed, min
 @pytest.mark.parametrize("error", ["hash", "truncated", "extra", "size", "header", "pressure"])
 def test_stream_fails_before_attaching_unverified_weights(streamed, tmp_path, monkeypatch, error):
     payloads, calls = streamed
-    shard = list(large.SHARDS)[2]
+    shard = list(large.SHARDS)[4]
     data = payloads[shard]
     if error == "hash":
         # Corrupt a skipped tensor. Integrity still covers the whole file.
         offset = int.from_bytes(data[:8], "little") + 8
-        spec = json.loads(data[8:offset])["model.layers.12.self_attn.q_proj.weight"]
+        spec = json.loads(data[8:offset])["model.layers.26.self_attn.q_proj.weight"]
         offset += spec["data_offsets"][0]
         data = data[:offset] + bytes([data[offset] ^ 1]) + data[offset + 1:]
     elif error == "truncated":
@@ -292,3 +292,18 @@ def test_stream_only_follows_https_hub_redirects(location):
         with pytest.raises(ValueError, match="Redirección"):
             with stream14._download(client, next(iter(large.SHARDS))):
                 pytest.fail("Destino no permitido")
+
+
+def test_disk_groups_match_resident_prefix(mini, tmp_path):
+    x = np.array([[1, 2, 4]], np.int32)
+    expected = shard14.FrozenStage(tmp_path, 0)(x)
+    prefix = shard14.FrozenStage(tmp_path, 0, block_layers=6)
+    np.testing.assert_array_equal(prefix(x), expected)
+    assert shard14.resident_bytes(tmp_path, 0, 6) < shard14.stage_bytes(tmp_path, 0)
+    with pytest.raises(ValueError):
+        shard14.FrozenStage(tmp_path, 1, block_layers=6)
+    with pytest.raises(ValueError):
+        shard14.load_stage(tmp_path, 0, start=14, stop=28)
+    for invalid in (-1, 9, True, 2.2):
+        with pytest.raises(ValueError):
+            shard14.FrozenStage(tmp_path, 0, block_layers=invalid)

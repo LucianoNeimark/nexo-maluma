@@ -1,9 +1,9 @@
 """Offline tests with the tiny, synthetic BF16 shards and CPU fixture."""
 import hashlib
 import json
+import weakref
 from types import SimpleNamespace
 from unittest.mock import Mock
-import weakref
 
 import numpy as np
 import pytest
@@ -23,6 +23,32 @@ def test_invalid_limits_before_io(steps, budget, tmp_path, monkeypatch):
     monkeypatch.setattr(shard14, "stage_bytes", Mock(side_effect=AssertionError))
     with pytest.raises(ValueError):
         train14.tune(ROWS, ROWS, steps, tmp_path / "new", budget)
+
+
+@pytest.mark.parametrize("layers", [True, False, -1, 9, 1.0, "4", None])
+def test_invalid_block_sizes_before_io(layers, tmp_path, monkeypatch):
+    monkeypatch.setattr(shard14, "stage_bytes", Mock(side_effect=AssertionError))
+    with pytest.raises(ValueError, match="capas"):
+        train14.tune(ROWS, ROWS, 1, tmp_path / "new", 2 * GIB, block_layers=layers)
+
+
+@pytest.mark.parametrize("layers", [1, 4, 8])
+def test_budget_counts_largest_resident_block_and_reserve(layers, monkeypatch):
+    import mlx.core as mx
+
+    monkeypatch.setattr(mx, "device_info", lambda: dict(memory_size=16 * GIB,
+                                                      max_recommended_working_set_size=8 * GIB))
+    monkeypatch.setattr(mx, "get_memory_limit", lambda: 10 * GIB)
+    monkeypatch.setattr(shard14, "stage_bytes", lambda *_: 11 * GIB)
+    monkeypatch.setattr(shard14, "resident_bytes", Mock(return_value=4 * GIB))
+    report = train14.limits(5 * GIB, block_layers=layers)
+    shard14.resident_bytes.assert_called_once_with(shard14.WEIGHTS, 2, layers)
+    assert report["resident_bytes"] == 4 * GIB and report["weights_bytes"] == 11 * GIB
+    assert report["budget_bytes"] == 5 * GIB and report["block_layers"] == layers
+    with pytest.raises(ValueError, match="5120 MiB"):
+        train14.limits(5 * GIB - 1, block_layers=layers)
+    with pytest.raises(ValueError, match="12288 MiB"):
+        train14.limits(5 * GIB)
 
 
 @pytest.mark.parametrize("rows", [
@@ -54,6 +80,18 @@ def test_preflight_reserves_one_gib_before_loading(limit, tmp_path, monkeypatch)
         train14.tune(ROWS, ROWS, 1, tmp_path / "new", caps["requested"])
     shard14.stage_bytes.assert_called_once_with(shard14.WEIGHTS, 2)
     assert not list(tmp_path.iterdir())
+
+
+def test_resident_prefix_blocks_second_stage_allocation(tmp_path, monkeypatch):
+    import mlx.core as mx
+
+    monkeypatch.setattr(mx, "device_info", lambda: dict(memory_size=8 * GIB,
+                                                      max_recommended_working_set_size=4 * GIB))
+    monkeypatch.setattr(mx, "get_active_memory", lambda: GIB + 1)
+    monkeypatch.setattr(shard14, "stage_bytes", lambda *_: GIB)
+    monkeypatch.setattr(shard14, "load_stage", Mock(side_effect=AssertionError))
+    with pytest.raises(MemoryError, match="otros modelos"):
+        train14.tune(ROWS, ROWS, 1, tmp_path / "new", 2 * GIB)
 
 
 def test_only_reply_positions_are_projected():
@@ -114,6 +152,7 @@ def test_cpu_adapter_reloads_and_matches_token_weighted_validation(mini, batches
     assert mx.get_memory_limit() == old_limit
     assert result["budget_bytes"] == 2 * GIB and result["reserve_bytes"] == GIB
     assert result["weights_bytes"] == shard14.stage_bytes(tmp_path, 2)
+    assert result["resident_bytes"] == result["weights_bytes"] and result["block_layers"] == 0
     assert 0 < result["active_bytes"] <= result["peak_bytes"] <= result["budget_bytes"]
     assert result["before"] == pytest.approx(before)
     assert 0 < result["changed_tensors"] <= 16
@@ -143,6 +182,68 @@ def test_cpu_adapter_reloads_and_matches_token_weighted_validation(mini, batches
         with pytest.raises(ValueError):
             train14.verify_checkpoint(output, result["manifest_sha256"])
         file.write_bytes(raw)
+
+
+def test_blocked_cpu_matches_full_stage_and_preserves_labels(batches, tmp_path, monkeypatch):
+    import mlx.core as mx
+
+    _, rows = batches
+    train, valid = rows, rows[::-1]
+    full = train14.tune(train, valid, 3, tmp_path / "full", 2 * GIB)
+    forward = Mock(wraps=shard14.blocked_forward)
+    load = Mock(wraps=shard14.load_stage)
+    monkeypatch.setattr(shard14, "blocked_forward", forward)
+    monkeypatch.setattr(shard14, "load_stage", load)
+    output = tmp_path / "blocks"
+    result = train14.tune(train, valid, 3, output, 2 * GIB, block_layers=4)
+    forward.assert_called_once()
+    path, index, inputs, layers = forward.call_args.args
+    assert (path, index, layers) == (tmp_path, 2, 4) and forward.call_args.kwargs == {"stop": 44}
+    assert all(a is b for a, (b, _) in zip(inputs, train + valid, strict=True))
+    assert load.call_args.args == (tmp_path, 2) and load.call_args.kwargs == {"start": 44}
+    assert result["block_layers"] == 4
+    assert result["resident_bytes"] == shard14.resident_bytes(tmp_path, 2, 4)
+    assert result["resident_bytes"] < result["weights_bytes"] == full["weights_bytes"]
+    assert 0 < result["peak_bytes"] <= result["budget_bytes"]
+    assert result["trained_tokens"] == full["trained_tokens"]
+    for key in ("before", "after"):
+        assert result[key] == pytest.approx(full[key])
+    expected = mx.load(tmp_path / "full" / train14.ADAPTER)
+    actual = mx.load(output / train14.ADAPTER)
+    assert actual.keys() == expected.keys()
+    for key, value in actual.items():
+        assert mx.array_equal(value, expected[key]).item()
+    manifest = train14.verify_checkpoint(output, result["manifest_sha256"])
+    assert manifest["resident_bytes"] == result["resident_bytes"] and manifest["block_layers"] == 4
+
+
+@pytest.mark.parametrize("failure", ["peak", "count", "shape", "nonfinite"])
+def test_invalid_frozen_pass_stops_before_loading_tail(batches, tmp_path, monkeypatch, failure):
+    import mlx.core as mx
+
+    _, rows = batches
+    output = tmp_path / "new"
+    old_limit = mx.get_memory_limit()
+    load = Mock(side_effect=AssertionError)
+    monkeypatch.setattr(shard14, "load_stage", load)
+    # The full stage cannot fit. The frozen pass can start using the smaller footprint.
+    monkeypatch.setattr(shard14, "stage_bytes", lambda *_: 11 * GIB)
+    monkeypatch.setattr(shard14, "resident_bytes", lambda *_: GIB // 2)
+    hidden = [x.copy() for x, _ in rows + rows]
+    if failure == "peak":
+        monkeypatch.setattr(mx, "get_peak_memory", lambda: 2 * GIB + 1)
+    elif failure == "count":
+        hidden.pop()
+    elif failure == "shape":
+        hidden[0] = hidden[0][:, :-1]
+    else:
+        hidden[0][0, 0, 0] = np.nan
+    monkeypatch.setattr(shard14, "blocked_forward", Mock(return_value=hidden))
+    with pytest.raises(MemoryError if failure == "peak" else ValueError):
+        train14.tune(rows, rows, 2, output, 2 * GIB, block_layers=4)
+    shard14.blocked_forward.assert_called_once()
+    load.assert_not_called()
+    assert not output.exists() and mx.get_memory_limit() == old_limit
 
 
 @pytest.mark.parametrize("failure", ["load", "training", "no_update", "nonfinite"])

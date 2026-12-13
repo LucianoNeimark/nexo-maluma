@@ -3,7 +3,7 @@ import json
 import os
 import sys
 from types import SimpleNamespace
-from unittest.mock import Mock
+from unittest.mock import MagicMock, Mock
 
 import httpx
 import numpy as np
@@ -81,7 +81,7 @@ def test_forward_validates_and_reuses_stage(index, budget, effective, device):
     for step, length in [(0, 1), (2047, 384)]:
         x = np.resize(IDS, (1, length)) if index == 0 else np.zeros((1, length, 5120), np.float32)
         info, arrays = handler.execute(dict(META, stage=index, step=step), {"x": x})
-        assert info == dict(stage=index, revision=QWEN14["revision"], pid=os.getpid(),
+        assert info == dict(stage=index, cuts=[0, 27, 31, 48], revision=QWEN14["revision"], pid=os.getpid(),
                             peak_bytes=11 << 30, budget_bytes=effective * MIB,
                             physical_bytes=24 << 30, recommended_bytes=18 << 30)
         assert type(info["peak_bytes"]) is int
@@ -214,3 +214,63 @@ def test_bad_token_or_shards_never_announced(monkeypatch, capsys):
     errors = capsys.readouterr().err
     assert "SHA-256" in errors and TOKEN[:-1] not in errors
     worker.shard14.FrozenStage.assert_not_called()
+
+
+def test_stream_check_is_offline_and_exclusive_to_stage_one(monkeypatch, capsys):
+    monkeypatch.setattr(worker.httpx, "Client", Mock(side_effect=AssertionError))
+    memory = Mock()
+    monkeypatch.setattr(worker.stream14, "check_memory", memory)
+    args = ["--budget-mib", "12288", "--check", "--stream", "--stage"]
+    with pytest.raises(SystemExit):
+        worker.main([*args, "0"])
+    assert "etapa 1" in capsys.readouterr().err
+    with pytest.raises(ValueError):
+        worker.Handler(0, 12288, stream=True)
+    worker.main([*args, "1"])
+    report = json.loads(capsys.readouterr().out)
+    assert report["stream"] and not report["shards_verified"]
+    assert report["weights_bytes"] == SIZES[1]
+    memory.assert_called_once_with(SIZES[1], 12 << 30)
+    worker.shard14.verify_stage.assert_not_called()
+    worker.shard14.FrozenStage.assert_not_called()
+
+
+@pytest.mark.parametrize("error", [None, MemoryError("RAM insuficiente"), ValueError("SHA-256 incorrecto"),
+                                   httpx.ReadError("https://example.org/?secret")])
+def test_stream_loads_once_before_announcing_and_fails_closed(error, monkeypatch, capsys):
+    monkeypatch.setattr(worker.stream14, "check_memory", Mock())
+    monkeypatch.setattr(worker.httpx, "Client", MagicMock())
+    worker.shard14.FrozenStage.side_effect = error
+
+    def connected(client, name, handler):
+        worker.shard14.FrozenStage.assert_called_once_with(worker.WEIGHTS, 1, stream_budget=12 << 30)
+        assert name == "draft14-1"
+        x = np.zeros((1, 2, 5120), np.float32)
+        handler.execute(dict(META, stage=1), {"x": x})
+
+    monkeypatch.setattr(worker, "serve", Mock(side_effect=connected))
+    args = ["--stage", "1", "--stream", "--budget-mib", "12288", "--url", URL]
+    if error is None:
+        worker.main(args)
+        worker.serve.assert_called_once()
+    else:
+        with pytest.raises(SystemExit):
+            worker.main(args)
+        worker.httpx.Client.assert_not_called()
+        worker.serve.assert_not_called()
+        assert "secret" not in capsys.readouterr().err
+    worker.shard14.verify_stage.assert_not_called()
+    worker.shard14.FrozenStage.assert_called_once_with(worker.WEIGHTS, 1, stream_budget=12 << 30)
+
+
+def test_disk_groups_budget_excludes_nonresident_layers(device, monkeypatch):
+    monkeypatch.setattr(worker.shard14, "resident_bytes", Mock(return_value=5 << 30))
+    device.get_peak_memory.return_value = 5 << 30
+    handler = worker.Handler(0, 8192, block_layers=6)
+    report = handler.check()
+    assert report["weights_bytes"] == SIZES[0]
+    assert report["required_bytes"] == 6 << 30
+    handler.execute(META, {"x": IDS})
+    worker.shard14.FrozenStage.assert_called_once_with(worker.WEIGHTS, 0, block_layers=6)
+    with pytest.raises(ValueError):
+        worker.Handler(1, 4096, block_layers=6)

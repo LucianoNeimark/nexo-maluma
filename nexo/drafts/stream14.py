@@ -139,7 +139,7 @@ def _ranges(header, expected):
 
 
 def load_middle(path: Path, budget: int):
-    """Keep only layers 18–33 in their final MLX buffers. Verify before attaching."""
+    """Keep only the middle layers in their final MLX buffers. Verify before attaching."""
     import mlx.core as mx
     from mlx.utils import tree_flatten
     from mlx_lm.models.qwen2 import ModelArgs, TransformerBlock
