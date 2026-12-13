@@ -1,0 +1,48 @@
+body:not(.linked)>:not(#pair-mac) {display:none!important}
+#pair-mac {margin:auto;width:min(1110px,90%);color:#131417}
+.pair-top,.pair-foot,.pair-shell,.pair-top .brand {display:flex;align-items:center;justify-content:space-between;gap:16px}
+.pair-top {height:75px;border-bottom:1px solid var(--line);font-size:13px;color:#555}
+.pair-top .brand {gap:8px;color:#111}
+.pair-shell {min-height:min(680px,calc(100svh - 157px));padding:56px 0;gap:5%}
+.pair-copy {flex:1;min-width:0;max-width:510px}
+.pair-copy h1 {font-size:clamp(40px,4.6vw,69px);font-weight:610;letter-spacing:-.064em;line-height:1.03}
+.pair-copy p,#pair-controls p {color:#51565c;line-height:1.58;max-width:440px;margin:17px 0 22px}
+.pair-copy>p {font-size:17px}
+.pair-copy #pair-status,#device-status {font-size:14px;color:#924009;margin:12px 0}
+#pair-status:empty {margin:0}
+.pair-map {width:47%;aspect-ratio:1;display:grid;place-items:center;background:radial-gradient(#ddd 1px,transparent 1px) 0 0/18px 18px;mask-image:radial-gradient(circle,#000 59%,transparent 72%)}
+.pair-map canvas {width:100%;aspect-ratio:1}
+#pair-mac .primary,#pair-controls .primary {background:#111;color:white;justify-content:center;gap:14px;border-radius:28px;font-weight:530;height:46px;padding:0 22px;font-size:15px}
+#pair-mac .primary:hover,#pair-controls .primary:hover {background:#1d3e70}
+#pair-mac details {color:#393f46;font-size:14px;margin-top:16px}
+#pair-mac summary {cursor:pointer;font-weight:510}
+#pair-mac form {padding:14px 0 0}
+#pair-mac input,#pair-controls input {font:15px var(--mono);width:100%;border:1px solid #cbced3;padding:10px;border-radius:6px;margin:7px 0 10px}
+#pair-mac code {overflow-wrap:anywhere}
+.pair-foot {font-size:13px;color:#555;border-top:1px solid var(--line);padding:20px 0}
+.pair-foot a {color:var(--accent);font-weight:530;white-space:nowrap}
+#device-link {color:var(--accent);font-size:13px;font-weight:550;padding:7px}
+#pair-controls {width:min(450px,94%);max-height:88svh;overflow:auto;border:1px solid #ddd;border-radius:15px;padding:24px;font-size:14px}
+#pair-controls form {float:right}
+#pair-controls form button {font-size:21px}
+#pair-controls button {margin:8px 0}
+#pair-controls form button {margin:0}
+#pair-controls p {margin:9px 0 14px}
+#pair-controls::backdrop {background:#14203544}
+#pair-controls #pair-disconnect {color:#a22}
+@media(max-width:820px) {
+  .pair-map {width:40%}
+  .topright {gap:4px}
+  #device-link {font-size:12px;padding-inline:3px}
+}
+@media(max-width:650px) {
+  .pair-top {height:62px}
+  .pair-top>span {font-size:11px;text-align:right}
+  .pair-shell {flex-direction:column-reverse;justify-content:center;padding:18px 0 36px}
+  .pair-map {width:min(67vw,28svh);margin-bottom:18px}
+  .pair-copy {flex:auto;width:100%}
+  .pair-copy>p {font-size:15px;margin-top:12px}
+  #pair-mac .primary {width:100%}
+  .pair-foot {font-size:12px}
+  body.linked .topright #mode {display:none}
+}

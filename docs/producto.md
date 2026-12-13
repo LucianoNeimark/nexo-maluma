@@ -65,22 +65,29 @@ The adapter transfer estimate includes Base64 encoding and excludes texts and re
 
 The [agent task drafts](../examples/product/board-nexo.json) can be used on the team's own Vercel Board. Posting tasks is separate from training. The dashboard does not send training data to Board.
 
+## Use the hosted Nexo dashboard
+
+Open [Nexo on Vercel](https://nexo-rondas.vercel.app/) on the Mac running the coordinator. For a fresh start, double-click [Abrir Nexo Web.command](../examples/product/cloud/Abrir%20Nexo%20Web.command) in the checkout. Leave its Terminal window open. The launcher starts a local coordinator with three processes on one GPU and the browser connector, or reuses them if already running. Results live in `runs/online` for a new launch.
+
+Choose **Conectar esta Mac**. If the browser asks for local network access, allow it for this origin to connect. **Cluster → Start training** runs Qwen on the connected workers. **Test** compares the original model and the trained adapter. **Repository** supports the packaged sample and authorized datasets. Use the loopback dashboard to inspect a private repository. Remote browser sessions have no GitHub or arbitrary file access.
+
+The site serves HTML, JavaScript and assets. Training, prediction, checkpoints and adapters stay on the coordinator and its workers unless downloaded by an authorized browser. The site needs a running coordinator and connector. Vercel has no copy of the API or its session keys. The hosted panel trusts the code served from the production origin. Give deployment access only to people trusted to operate this coordinator.
+
+- **Same Mac.** The connector accepts browser pairing from the production origin on loopback port 18967. The app keeps a session key in tab storage for up to eight hours. The connector permits a fixed set of dashboard requests. It encrypts each request and response with AES-GCM and rejects duplicate requests.
+- **Another device.** An optional feature requires `cloudflared` installed on the Mac. In **Dispositivos**, choose **Generar código privado** to open a temporary Cloudflare tunnel to a separate encrypted listener. Only then does the connector start the tunnel. On the trusted device, open the same Vercel site and use **Tengo un código de otro equipo** within three minutes. The code is single-use. Treat the recipient as an operator who can train, stop jobs, supply data, and download artifacts for an hour. Use **Cerrar accesos remotos** to revoke access. Closing a tab alone does not revoke a guest. Never use a worker key as a pairing code.
+- **Manual setup.** With a running Nexo Mac coordinator, use `.venv/bin/python -m nexo.product.bridge --panel 18965` and replace the port if needed. Both connector listeners bind only to loopback. Stopping the connector invalidates its sessions. The original coordinator retains its own local access checks.
+
+To build the hosted site, run `python3 examples/product/cloud/build.py /absolute/path/to/new-directory`. Deploy only the generated directory to the existing Vercel project. Keep the production origin in `nexo/product/bridge.py` aligned with the site. The build fails on unexpected changes to the UI hooks. A deployment does not restart a local coordinator.
+
+One production browser check ran eight rounds on three processes on one M1 Pro in 22.39 seconds, with 37/40 correct on validation. The adapter downloaded from the linked browser matched the saved adapter byte for byte. A Spanish payment message returned Payments. This exercised the same-Mac path. The separate-device transport was tested with a simulated tunnel.
+
 ## Explore a round forecast
 
-[Open the Spanish replay on Vercel](https://nexo-rondas.vercel.app/) without a local coordinator or an account. Select a trial and a round, then use **Copiar enlace** to share that view, including whether the outcome is revealed. [Trial B, round 8](https://nexo-rondas.vercel.app/#b8-real) opens with the result visible. The public demo contains aggregate numbers from the two recorded synthetic trials. It cannot launch training or contact a node.
+[Open the recorded Spanish replay](https://nexo-rondas.vercel.app/rondas/) without a coordinator. Select a trial and a round, then use **Copiar enlace**. [Trial B, round 8](https://nexo-rondas.vercel.app/rondas/#b8-real) opens with the result visible. This separate page contains only aggregate numbers from recorded synthetic trials.
 
-To reproduce the static site from the repository root, assemble this isolated directory and serve it locally. Use only that directory as the Vercel project root.
+On the local dashboard, open **Cluster → World model** or scroll below **Repository**. Pick a round with the pointer or arrow keys, or choose **Replay rounds**. Blue dashes show the time forecast. The solid line shows elapsed time between saved rounds. The grids compare the previous, predicted and measured numbers of correct validation answers. They show proportions and never identify individual examples.
 
-```sh
-site="$(mktemp -d)"
-cp examples/product/rondas/index.html examples/product/rondas/demo.js examples/product/rondas/demo.css examples/product/rondas/vercel.json "$site/"
-cp web/Geist-LICENSE.txt web/geist.woff2 web/geist-mono.woff2 web/logo.svg "$site/"
-python3 -m http.server 8800 --bind 127.0.0.1 --directory "$site"
-```
-
-Open **Cluster → World model** or scroll below **Repository**. Pick a round with the pointer or arrow keys, or choose **Replay rounds**. Blue dashes show the time forecast. The solid line shows elapsed time between saved rounds. The grids compare the previous, predicted and measured numbers of correct validation answers. They show proportions and never identify individual examples.
-
-**Recorded demo** replays seven predictions for a local synthetic task. The recording disappears during training. Start matching local data-parallel jobs with **Repository → Auto → Play** to collect new observations. From the third comparable job onward the live panel can show a prediction after each saved round. The outcome stays pending until the next checkpoint. The panel switches back to the recording when no forecast is available outside an active job.
+The hosted app shows this graph only for real observed forecasts. On the loopback dashboard, **Recorded demo** replays seven predictions for a local synthetic task. The recording disappears during training. Start matching local data-parallel jobs with **Repository → Auto → Play** to collect new observations. From the third comparable job onward the live panel can show a prediction after each saved round. The outcome stays pending until the next checkpoint. The panel switches back to the recording when no forecast is available outside an active job.
 
 The question is “What happens if this group trains one more round?” The predictor fits a conditional median over at most 12 earlier runs with matching hardware profile, recipe, data splits, partition layout, round budget, current round and validation score. It needs at least two distinct earlier runs. For validation it learns the change in correct answers. For duration it learns the ratio between next-round time and recent pace, then scales that ratio by the current pace. Pace uses the latest three available intervals after warm-up. At the first checkpoint it uses the elapsed time including baseline evaluation. Ranges in the training form show past scaled estimates, without a statistical coverage guarantee.
 

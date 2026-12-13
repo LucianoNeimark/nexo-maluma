@@ -1,0 +1,235 @@
+// The production origin contains no credentials or training results.
+import {setupGlobe} from "./globe.js"
+
+const LOCAL = "http://127.0.0.1:18967"
+const STORAGE = "nexo.link.v1"
+const encoder = new TextEncoder(), decoder = new TextDecoder()
+const $ = selector=>document.querySelector(selector)
+const headers = {"Content-Type":"application/octet-stream","X-Nexo-Bridge":"1"}
+const join = (...bytes)=> {
+  const data = new Uint8Array(bytes.reduce((n,b)=>n+b.byteLength,0))
+  let offset=0
+  for(const part of bytes) { data.set(new Uint8Array(part),offset); offset+=part.byteLength }
+  return data
+}
+const signal = ms=>AbortSignal.timeout(ms)
+
+function endpoint(slug) {
+  if(slug==="") return LOCAL
+  if(!/^[a-z0-9-]{1,63}$/.test(slug)) throw Error("Código inválido.")
+  return "https://"+slug+".trycloudflare.com"
+}
+async function openSession(slug,code) {
+  if(!/^[A-Za-z0-9_-]{64}$/.test(code)) throw Error("Código inválido.")
+  const bytes = Uint8Array.from(atob(code.replace(/-/g,"+").replace(/_/g,"/")),c=>c.charCodeAt(0))
+  const id = bytes.slice(0,16)
+  const key = await crypto.subtle.importKey("raw",bytes.slice(16),"AES-GCM",false,["encrypt","decrypt"])
+  const origin = endpoint(slug)
+  return async(path,init={})=>{
+    const message = {at:Math.floor(Date.now()/1000),method:init.method || "GET",path,body:init.body || ""}
+    const iv = crypto.getRandomValues(new Uint8Array(12))
+    const header = join(id,iv)
+    const additionalData = join(encoder.encode("Nexo/request/"),id)
+    const box = await crypto.subtle.encrypt({name:"AES-GCM",iv,additionalData},key,encoder.encode(JSON.stringify(message)))
+    const response = await fetch(origin+"/rpc",{method:"POST",headers,body:join(header,box),
+      credentials:"omit",redirect:"error",cache:"no-store",signal:init.signal || signal(125000)})
+    if(!response.ok) {
+      if(response.status === 401 && path!=="/claim") {
+        sessionStorage.removeItem(STORAGE)
+        if(document.body.classList.contains("linked")) location.reload()
+      }
+      throw Error("Falló el enlace.")
+    }
+    const packet = new Uint8Array(await response.arrayBuffer())
+    const plain = new Uint8Array(await crypto.subtle.decrypt({
+      name:"AES-GCM",iv:packet.slice(0,12),additionalData:join(encoder.encode("Nexo/response/"),header)
+    },key,packet.slice(12)))
+    const split = plain.indexOf(10)
+    const meta = decoder.decode(plain.slice(0,split))
+    const status = meta.slice(0,3), mime = meta.slice(4)
+    return new Response(plain.slice(split+1),{status:Number(status),
+      headers:{"content-type":mime,"cache-control":"no-store"}})
+  }
+}
+
+const gate = document.createElement("section")
+gate.id = "pair-mac"
+gate.lang = "es-AR"
+gate.innerHTML = `
+  <div class="pair-top"><div class="brand"><img src="/logo.svg" alt="" width="31" height="31">Nexo</div>
+    <span>Entrenamiento distribuido</span></div>
+  <div class="pair-shell">
+    <div class="pair-copy">
+      <h1>Conectá tu Mac</h1>
+      <p>Entrená un modelo y probalo desde el navegador. El cálculo y los archivos quedan en el equipo que coordina el entrenamiento.</p>
+      <button id="pair-local" class="primary">Conectar esta Mac <span aria-hidden="true">→</span></button>
+      <p id="pair-status" role="status"></p>
+      <details id="pair-other"><summary>Tengo un código de otro equipo</summary>
+        <form>
+          <label for="pair-code">Código de un solo uso</label>
+          <input type="password" id="pair-code" autocomplete="off" spellcheck="false" required>
+          <button class="primary" type="submit">Vincular dispositivo</button>
+        </form>
+      </details>
+      <details id="pair-help"><summary>Cómo conectar el coordinador</summary>
+        <p>En la Mac, abrí <b>Abrir Nexo Web.command</b> en <code>examples/product/cloud</code> del proyecto. Dejá esa ventana abierta. Si el navegador pide acceso a la red local, permitilo para este sitio.</p>
+        <p>Desde un celular, pedí un código en <b>Dispositivos</b> en la Mac vinculada. No uses la clave de los nodos.</p>
+      </details>
+    </div>
+    <div class="pair-map"><canvas width="500" height="500" aria-hidden="true"></canvas></div>
+  </div>
+  <div class="pair-foot"><span>La Mac debe estar encendida.</span><a href="/rondas/">Ver ensayo grabado ↗</a></div>`
+document.body.append(gate)
+const stopGlobe = setupGlobe(gate.querySelector("canvas"))
+let connecting = false
+
+function controls(slug, rpc) {
+  const button = document.createElement("button")
+  button.id = "device-link"
+  button.textContent = "Dispositivos"
+  button.title = "Administrar conexión"
+  $(".topright").prepend(button)
+  const box = document.createElement("dialog")
+  box.lang = "es-AR"
+  box.id = "pair-controls"
+  box.innerHTML = `<form method="dialog"><button aria-label="Cerrar">×</button></form>
+    <h2>Dispositivos</h2>
+    <p id="session-desc"></p>
+    <section id="allow-share">
+      <h3>Vincular otro dispositivo</h3>
+      <p>Al generar el código, abrís un túnel temporal de Cloudflare para mensajes cifrados. Quien lo use podrá entrenar, probar y descargar resultados durante una hora. Usalo solo en un dispositivo de confianza.</p>
+      <button id="pair-create" class="primary">Generar código privado</button>
+      <div id="pair-issued" hidden>
+        <p>Abrí esta misma web en el otro dispositivo y pegá el código en tres minutos. No lo publiques.</p>
+        <input id="device-code" aria-label="Código privado" readonly type="password">
+        <button id="pair-copy" class="btn">Copiar código</button>
+      </div>
+      <button id="pair-revoke" class="btn">Cerrar accesos remotos</button>
+    </section>
+    <p id="device-status" role="status"></p>
+    <button id="pair-disconnect" class="btn">Desvincular esta pestaña</button>`
+  document.body.append(box)
+  $("#session-desc").textContent = slug ? "Sesión cifrada de hasta una hora." :
+    "Sesión local de hasta ocho horas. Desvincular la Mac cierra los accesos remotos."
+  $("#allow-share").hidden = !!slug
+  button.onclick=()=>box.showModal()
+  function clear() {
+    $("#device-code").type="password"
+    $("#device-code").value=""
+    $("#pair-issued").hidden=true
+  }
+  box.onclose=()=>{ clear(); $("#device-status").textContent="" }
+  let expire
+  $("#pair-create").onclick=async()=>{
+    const start = $("#pair-create")
+    const status = $("#device-status")
+    start.disabled = true
+    status.textContent="Preparando enlace…"
+    clear()
+    try {
+      const res = await rpc("/invite",{method:"POST",body:'{"consent":true}',signal:signal(40000)})
+      if(!res.ok) throw Error()
+      const {code} = await res.json()
+      if(!box.open) return
+      status.textContent=""
+      $("#device-code").value=code
+      $("#pair-issued").hidden=false
+      clearTimeout(expire)
+      expire=setTimeout(clear,180000)
+    } catch { status.textContent="No se abrió el enlace. Comprobá que cloudflared esté instalado en la Mac." }
+    finally { start.disabled=false }
+  }
+  $("#pair-copy").onclick=async()=>{
+    try {
+      await navigator.clipboard.writeText($("#device-code").value)
+      $("#device-status").textContent="Código copiado."
+    } catch {
+      $("#device-code").type="text"
+      $("#device-code").select()
+      $("#device-status").textContent="Copiá el texto seleccionado."
+    }
+  }
+  $("#pair-revoke").onclick=async()=>{
+    clear()
+    try {
+      if(!(await rpc("/unshare",{method:"POST"})).ok) throw Error()
+      $("#device-status").textContent="Accesos remotos cerrados."
+    } catch { $("#device-status").textContent="No pudimos confirmar el cierre. Cerrá el conector en la Mac." }
+  }
+  $("#pair-disconnect").onclick=async()=>{
+    sessionStorage.removeItem(STORAGE)
+    try { await rpc("/disconnect",{method:"POST",signal:signal(5000)}) }
+    finally { location.reload() }
+  }
+  document.addEventListener("click",async event=>{
+    const a = event.target.closest("a[download]")
+    if(!a || a.origin!==location.origin || !/^\/(api|red\/api)\//.test(a.pathname)) return
+    event.preventDefault()
+    try {
+      const res = await rpc(a.pathname)
+      if(!res.ok) throw Error()
+      const download = document.createElement("a")
+      download.href = URL.createObjectURL(await res.blob())
+      const name = a.pathname.split("/").at(-1)
+      download.download = ({adapter:"adapter.safetensors",patch:"nexo.patch",report:"report.json"})[name] || "nexo"
+      download.click()
+      setTimeout(()=>URL.revokeObjectURL(download.href),30000)
+    } catch {
+      $("#device-status").textContent="La descarga falló. Comprobá el resultado en la Mac."
+      box.showModal()
+    }
+  })
+}
+
+async function connect(mode) {
+  if(connecting) return
+  connecting=true
+  const notice=$("#pair-status")
+  notice.textContent="Buscando el coordinador…"
+  const connectButton = $("#pair-local")
+  connectButton.disabled=true
+  try {
+    let slug="",code
+    if(mode==="restore") {
+      const saved = JSON.parse(sessionStorage.getItem(STORAGE))
+      slug = saved[0]
+      code = saved[1]
+    } else if(mode==="other") {
+      const token = $("#pair-code").value.trim()
+      $("#pair-code").value=""
+      const invite = token.split(".")
+      if(invite.length!==2 || !invite[0]) throw Error()
+      slug = invite[0]
+      const claim = await openSession(slug,invite[1])
+      const res = await claim("/claim",{method:"POST",signal:signal(15000)})
+      if(!res.ok) throw Error()
+      code=(await res.json()).key
+    } else {
+      const res = await fetch(LOCAL+"/pair",{method:"POST",headers,body:new Uint8Array(),
+        credentials:"omit",redirect:"error",cache:"no-store",signal:signal(15000)})
+      if(!res.ok) throw Error()
+      code=await res.text()
+    }
+    const rpc = await openSession(slug,code)
+    const state = await rpc("/api/state",{signal:signal(10000)})
+    if(!state.ok || !Array.isArray((await state.json()).workers)) throw Error()
+    sessionStorage.setItem(STORAGE,JSON.stringify([slug,code]))
+    window.nexoFetch=rpc
+    stopGlobe()
+    document.body.classList.add("linked")
+    controls(slug,rpc)
+    await import("./app.js")
+    gate.remove()
+  } catch {
+    sessionStorage.removeItem(STORAGE)
+    notice.textContent=mode==="other" ? "Revisá el código. Si venció, generá otro en la Mac." :
+      "No se pudo conectar. Comprobá que el coordinador y el conector estén abiertos y permití el acceso a la red local."
+    if(mode!=="other") $("#pair-help").open=true
+  } finally {
+    connecting=false
+    connectButton.disabled=false
+  }
+}
+$("#pair-local").onclick=()=>connect("local")
+$("#pair-other form").onsubmit=event=>{event.preventDefault();connect("other")}
+if(sessionStorage.getItem(STORAGE)) connect("restore")
