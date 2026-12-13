@@ -1,4 +1,4 @@
-import "./contribute.js"
+import {roleChoices, invitation, copyMessage} from "./contribute.js"
 import {updateForecast} from "./forecast.js"
 import {setupCommunity, updateCommunity} from "./community.js"
 import {updateBoard, unavailable} from "./board.js"
@@ -16,6 +16,8 @@ let requestVersion = 0, connected = false
 const labels = {envios:"Envíos", pagos:"Pagos", devoluciones:"Devoluciones", cuenta:"Cuenta"}
 const statusLabels = {idle:"En espera", training:"Entrenando", evaluating:"Evaluando", completed:"Completado", stopped:"Detenido", failed:"Error"}
 function navigate() {
+  // Following the training guide in a tab already linked to a Mac skips setup.
+  if(location.hash==="#entrenar") history.replaceState(null,"","#entrenamiento")
   const screens = all("#contenido > section")
   const page = screens.some(screen=>"#"+screen.id===location.hash) ? location.hash : "#inicio"
   for(const screen of screens) screen.hidden = "#"+screen.id !== page
@@ -32,6 +34,7 @@ $(".skip").onclick = event => {
   event.preventDefault()
   $("#contenido").focus()
 }
+html("#home-roles",roleChoices(false))
 setupProduct()
 setupCommunity()
 navigate()
@@ -143,6 +146,7 @@ function render(s) {
   text("#status",statusLabels[s.status])
   html("#map",network(s))
   updateProgress(s)
+  updateGuests(s)
   html("#roster",roster(s))
   text("#nodeSummary",numero(s.samples,0)+" ejemplos · "+numero(s.bytes/1024,1)+" KiB por ajuste")
   graph()
@@ -164,6 +168,7 @@ async function refresh(){
       $("#distribution").hidden = true
       nextMeasurement = 0
       text("#mapfoot","Sin conexión con el coordinador.")
+      if ($("#guest-status")) text("#guest-status","Se perdió la conexión con el coordinador.")
       updateForecast(null,api)
       disconnected()
       lastSnapshot=null
@@ -190,13 +195,30 @@ $("#guide").onclick=$("#help").onclick=()=>dialog("Cómo funciona Nexo",`
   <h3>Aportar</h3><p>Con una invitación del grupo, tu Mac puede encargarse de una parte del entrenamiento.</p>
   <button type="button" class="btn jump" data-contribute>Aportar mi computadora</button>`)
 modal.addEventListener("click",e=>{if(e.target.closest(".jump")) modal.close()})
+function updateGuests(s) {
+  const label = $("#guest-status")
+  if (!label) return
+  const guests = online(s).filter(w=>w.local===false)
+  label.classList.toggle("received",guests.length>0)
+  const message = guests.length ? "En línea · "+guests.map(w=>w.name).join(", ") : "Esperando que se conecte otra Mac…"
+  if (label.textContent!==message) label.textContent=message
+}
 $("#board-connect").onclick=$("#join").onclick=()=>{
-  const url=state?.vpn_url
-  const address=url?.replace("http://","").replace(/:8766$/,"")
+  const group=state?.mode==="vpn"
+  const address=state?.vpn_url?.replace("http://","").replace(/:8766$/,"")
   dialog("Sumar otra Mac",`
-    <p>Conectá las dos Macs a la misma VPN privada. Necesitás Apple Silicon y macOS 14 o posterior.</p>
-    ${url?`<p>Pasale por privado al equipo esta dirección y la clave que aparece en la terminal del coordinador.</p><pre>${esc(address)}</pre>`:`<p>Abrí <strong>Nexo Coordinador.command</strong> e ingresá la dirección IPv4 de esta Mac en la VPN. Seguí en el panel local del puerto 8775. La terminal te muestra la clave.</p>`}
-    <p>En la otra Mac, abrí <strong>Nexo Nodo</strong> e ingresá la dirección y la clave. Cuando esté lista, iniciá un entrenamiento.</p>`)
+    <ol class="nexo-steps">
+      <li>${group ?
+        `<b>El coordinador está en modo de equipo</b><p>Conectá ambas Macs a la misma VPN privada.</p>${address?`<pre>${esc(address)}</pre>`:""}` :
+        `<b>Pasá del modo local al modo de equipo</b><p>Conectá las dos Macs a la misma VPN privada. Abrí <strong>Nexo Coordinador.command</strong> en la carpeta de Nexo. Confirmá la IP de tu Mac y dejá la terminal abierta.</p>`}</li>
+      <li><b>Invitá a alguien de confianza</b><p>Mandale la guía. Pasale por privado <strong>Nexo-Nodo.zip</strong>, la IP y la clave que muestra la terminal.</p></li>
+      <li><b>Esperá a que aparezca su Mac</b><p>${group ? "Cuando la veas en el gráfico, ya podés entrenar." : "Usá el panel que abrió el coordinador. Cuando veas las dos Macs en el gráfico, elegí Entrenar en ese panel."}</p></li>
+    </ol>
+    ${group ? '<div id="guest-status" role="status"></div>' : ""}
+    <button type="button" id="copy-invitation" class="primary">${icon("Copy")}Copiar invitación</button>
+    <div class="copy-notice" id="share-status" role="status">El mensaje incluye la guía. La IP y la clave se pasan por separado.</div>`)
+  copyMessage($("#copy-invitation"),$("#share-status"),invitation)
+  if(group) updateGuests(state)
 }
 $("#configure").onclick=()=>{
   if(active(state)) {
@@ -205,10 +227,12 @@ $("#configure").onclick=()=>{
   } else {
     const count = online(state).length
     dialog("Entrenar mi modelo",`
-      <p>Qwen va a clasificar consultas de soporte. Se reparten ${num(state.samples,0)} ejemplos entre ${count} ${count===1?"nodo":"nodos"}${state.mode==="local"?" en esta Mac":""}.</p>
+      <p>Enseñale a Qwen a clasificar consultas de soporte. Para empezar, ya tenés ejemplos cargados.</p>
+      <div class="task-sample"><span>“Me cobraron dos veces”</span>${icon("ArrowRight")}<b>Pagos</b></div>
+      <p>${count} ${count===1?"nodo":"nodos"}${state.mode==="local"?" en esta Mac":""} · ${state.task_id?"Se usará el conjunto inicial de consultas.":num(state.samples,0)+" ejemplos por ronda."}</p>
       <form id="newRun"><label for="rounds">Rondas</label>
         <input id="rounds" name="rounds" type="number" min="1" max="12" value="8" required autocomplete="off">
-        <p class="muted">En cada ronda, el modelo trabaja con todos los ejemplos una vez.</p>
+        <p class="muted">Cada ronda recorre los ejemplos una vez. Al terminar, elegí <b>Probar modelo</b> y escribí otra consulta.</p>
         <button type="submit" class="primary" id="confirm">${icon("Play")}Empezar a entrenar</button></form>
         ${state.capabilities?.product ? '<a class="subtle jump" id="product-link" href="#producto">Usar mis propios datos</a>' : ""}`)
     $("#newRun").onsubmit=e=>{e.preventDefault();command("start",{rounds:$("#rounds").valueAsNumber})}

@@ -6,8 +6,10 @@ Nexo conecta las Macs de tu equipo para ajustar Qwen. En el ejemplo, el modelo a
 
 En una Mac con Apple Silicon y Python 3.12, hacé doble clic en [Abrir Nexo Web.command](examples/product/cloud/Abrir%20Nexo%20Web.command) y dejá la terminal abierta. Desde [Nexo en Vercel](https://nexo-rondas.vercel.app/) controlás el coordinador local. La primera prueba usa tres nodos en esa misma Mac.
 
-- **Entrenar mi modelo** conecta el navegador con tu Mac. Pulsá **Entrenar**, elegí las rondas y confirmá con **Empezar a entrenar**. En esa misma ventana podés elegir **Usar mis propios datos**.
-- **Aportar mi computadora** te permite pedir una invitación al equipo. Conectate a su VPN e ingresá la dirección privada y la clave en **Nexo Nodo**.
+- [Entrenar mi modelo](https://nexo-rondas.vercel.app/#entrenar) te guía para conectar el navegador con tu Mac. Pulsá **Entrenar**, elegí las rondas y confirmá con **Empezar a entrenar**. En esa misma ventana podés elegir **Usar mis propios datos**.
+- [Aportar mi computadora](https://nexo-rondas.vercel.app/#aportar) abre los pasos para sumarte al equipo. Conectate a su VPN e ingresá la dirección privada y la clave en **Nexo Nodo**. La app muestra **Listo para entrenar** cuando espera trabajo y **Aporte recibido** cuando el coordinador confirma tu aporte.
+
+Para sumar otras Macs, abrí [Nexo Coordinador.command](Nexo%20Coordinador.command) en la VPN del grupo y usá el panel que abre. En **Invitar → Copiar invitación** obtenés un mensaje con la guía. Compartí `Nexo-Nodo.zip`, la IP y la clave de sesión por privado con las personas de confianza. Esperá a que aparezcan sus Macs en el gráfico antes de entrenar.
 
 En cada ronda, FedAvg reparte los ejemplos y combina los ajustes de los nodos. Si hay un informe de Nexo Lab, **Última prueba por capas** muestra por separado la latencia y las capas que se asignaron en esa prueba.
 

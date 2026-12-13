@@ -38,6 +38,10 @@ For a three-node FedAvg run with 160 training examples, each worker holds the ba
 - **Entrenar** opens the training view. Choose **Entrenar** or **Volver a entrenar**, select 1–12 rounds and click **Empezar a entrenar**. When training finishes, choose **Probar modelo** to compare predictions or **Descargar** to save the adapter.
 - **Aportar** opens the worker instructions. **Copiar pedido de invitación** copies a request you can send privately to your team. Join the group VPN, enter the private address and session key in **Nexo Nodo**, then select **Conectar nodo**. Keep the app open while contributing. No dashboard pairing is required.
 
+The [training guide](https://nexo-rondas.vercel.app/#entrenar) and [worker guide](https://nexo-rondas.vercel.app/#aportar) can be opened directly without pairing. A host can use **Invitar → Copiar invitación** to copy a message containing the public worker guide. It excludes addresses and credentials. Send the private worker package and connection details separately to trusted participants. Use **Nexo Coordinador.command** on the group VPN, then wait for the remote nodes in the panel it opens. The default hosted launcher runs local processes only.
+
+Run `.venv/bin/python -B tests/product/onboarding.py` to check first visits and recovery without a connector. The invitation checks in `tests/product/browser.py` simulate a remote worker joining and leaving.
+
 The [team pilot](http://127.0.0.1:8876/#comunidad) remains at `/#comunidad` on the integrated coordinator. If your invitation assigns you slot 1, 2 or 3, open **Aportar a Nexo.command** and enter the address, slot and key. This worker disconnects after one run.
 
 ### Read the layer test

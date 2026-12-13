@@ -178,6 +178,31 @@ def landing(page: Page, api: Coordinator):
     assert not api.posts
 
 
+def invite(page: Page, api: Coordinator):
+    api.main.update(mode="vpn", vpn_url="http://100.100.100.101:8766")
+    api.main["workers"][0].update(local=True)
+    page.add_init_script("""Object.defineProperty(navigator, "clipboard", {
+        value: {writeText: async text => {window.copied = text}}
+    })""")
+    page.goto(api.origin + "/#entrenamiento")
+    expect(page.locator("#configure")).to_be_enabled()
+    page.locator("#join").click()
+    expect(page.locator("#guest-status")).to_contain_text("Esperando")
+    page.locator("#copy-invitation").click()
+    expect(page.locator("#share-status")).to_contain_text("Copiado")
+    shared = page.evaluate("window.copied")
+    assert shared.endswith("https://nexo-rondas.vercel.app/#aportar")
+    assert "Nexo-Nodo.zip" in shared and "100.100.100.101" not in shared
+    api.main["workers"].append(dict(id="2", local=False, name="Otra Mac", chip="CPU", status="ready"))
+    expect(page.locator("#guest-status")).to_contain_text("Otra Mac")
+    api.main["workers"][-1]["status"] = "offline"
+    expect(page.locator("#guest-status")).to_contain_text("Esperando")
+    page.evaluate("() => { navigator.clipboard.writeText = async () => { throw Error() } }")
+    page.locator("#copy-invitation").click()
+    expect(page.locator("#share-status textarea")).to_have_value(shared)
+    assert not api.posts
+
+
 def distribution(page: Page, api: Coordinator):
     api.measurement = dict(local=True, steps=2, trained=True, parity=True, measured_at=1797183043,
                            candidates=24, links=[{"from": "A", "to": "B", "rtt_ms": 1.238}],
@@ -453,7 +478,7 @@ def main():
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch(headless=True, executable_path=chromium_path())
         try:
-            for scenario in (landing, locations, distribution, world_model, comparison, legacy, pipeline, shared_group, review):
+            for scenario in (landing, locations, invite, distribution, world_model, comparison, legacy, pipeline, shared_group, review):
                 api = Coordinator(origin, product=scenario is not legacy)
                 page = browser.new_page(service_workers="block")
                 page.set_default_timeout(6000)

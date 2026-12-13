@@ -39,15 +39,11 @@
         <div class="pitch">
           <div class="eyebrow" lang="es"><i data-icon="Layers3"></i> Entrenamiento distribuido</div>
           <h1 lang="es">Un modelo.<br>Varias Macs.</h1>
-          <p lang="es">Entrená con las computadoras de tu equipo o sumá la tuya a un entrenamiento.</p>
-          <div class="actions" lang="es">
-            <a class="primary" href="#entrenamiento" id="home-start">Entrenar mi modelo<i data-icon="ArrowRight"></i></a>
-            <button type="button" class="btn" id="home-contribute" data-contribute><i data-icon="Cpu"></i>Aportar mi computadora</button>
-          </div>
+          <div id="home-roles"></div>
         </div>
         <figure class="network-art">
           <canvas id="globe" width="560" height="560" role="img" aria-label="Illustration of a network connecting nodes around the world"></canvas>
-          <figcaption id="map-caption">Fig. 01 &nbsp;/&nbsp; Network illustration</figcaption>
+          <figcaption id="map-caption">Fig. 01 &nbsp;/&nbsp; Ilustración de la red</figcaption>
         </figure>
         <span class="cross end-top" aria-hidden="true"></span><span class="cross end-bottom" aria-hidden="true"></span>
       </div>
@@ -56,7 +52,7 @@
           <h2 id="board-title"><i data-icon="Activity"></i> Actividad</h2>
           <div class="board-tools">
             <span id="board-mode" class="mono">Esperando al coordinador</span>
-            <button class="btn" id="board-connect"><i data-icon="Plus"></i>Sumar Mac</button>
+            <button class="btn" id="board-connect"><i data-icon="Plus"></i>Invitar</button>
           </div>
         </div>
         <div class="board-layout">
@@ -220,7 +216,7 @@
       <div id="overview" class="panel metrics"></div>
       <div class="dual">
         <section class="panel topology">
-          <div class="phead"><h2>Trabajo por nodo</h2><button id="join" class="subtle"><i data-icon="Plus"></i>Sumar Mac</button></div>
+          <div class="phead"><h2>Trabajo por nodo</h2><button id="join" class="subtle"><i data-icon="Plus"></i>Invitar</button></div>
           <div id="map"></div>
           <div class="mapfoot" id="mapfoot" role="status"></div>
         </section>

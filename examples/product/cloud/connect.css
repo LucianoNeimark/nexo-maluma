@@ -7,7 +7,8 @@ body:not(.linked)>:not(#pair-mac):not(#contribute) {display:none!important}
 .pair-copy {flex:1;min-width:0;max-width:510px}
 .pair-copy h1 {font-size:clamp(40px,4.6vw,69px);font-weight:610;letter-spacing:-.064em;line-height:1.03}
 .pair-copy p,#pair-controls p {color:#51565c;line-height:1.58;max-width:440px;margin:17px 0 22px}
-.pair-copy>p {font-size:17px}
+.pair-copy .setup-link {display:inline-flex;color:var(--accent);font-size:14px;font-weight:550;margin-top:20px}
+.pair-copy a.setup-link:hover,#pair-other a:hover {text-decoration:underline}
 .pair-copy #pair-status,#device-status {font-size:14px;color:#924009;margin:12px 0}
 #pair-status:empty {margin:0}
 .pair-map {width:47%;aspect-ratio:1;display:grid;place-items:center;background:radial-gradient(#ddd 1px,transparent 1px) 0 0/18px 18px;mask-image:radial-gradient(circle,#000 59%,transparent 72%)}
@@ -41,13 +42,24 @@ body:not(.linked)>:not(#pair-mac):not(#contribute) {display:none!important}
   .pair-shell {flex-direction:column-reverse;justify-content:center;padding:18px 0 36px}
   .pair-map {width:min(67vw,28svh);margin-bottom:18px}
   .pair-copy {flex:auto;width:100%}
-  .pair-copy>p {font-size:15px;margin-top:12px}
   #pair-mac .primary {width:100%}
   .pair-foot {font-size:12px}
   body.linked .topright #mode {display:none}
 }
-.pair-actions {display:flex;align-items:center;gap:10px;flex-wrap:wrap}
-#pair-mac .pair-actions button {height:46px;justify-content:center;font-size:15px;border-radius:25px;padding-inline:18px}
-@media(max-width:1050px) {
-  .pair-actions {align-items:stretch;flex-direction:column}
+
+#pair-help h1 {font-size:clamp(32px,3.4vw,46px);letter-spacing:-.05em;line-height:1.08;margin-top:18px}
+#pair-help h1:focus {outline:none}
+#pair-help .setup-link {margin-top:0}
+#pair-help>p {font-size:16px;margin:14px 0}
+#pair-help .nexo-steps p {font-size:14px;margin:4px 0}
+#pair-help .subtle {font-weight:520;text-align:left}
+#pair-help #retry-local {height:auto;min-height:46px;padding:10px 16px}
+#pair-other p {font-size:14px;margin:12px 0 0}
+#pair-other a {color:var(--accent)}
+#pair-mac:has(#pair-help:not([hidden])) .pair-shell {padding:30px 0}
+@media(max-width:650px) {
+  #pair-mac:has(#pair-help:not([hidden])) .pair-map {display:none}
+  #pair-help>p {font-size:15px}
+  #pair-help #retry-local {font-size:14px}
+  .pair-map {width:min(58vw,23svh);margin-bottom:6px}
 }
