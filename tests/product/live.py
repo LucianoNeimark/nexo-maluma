@@ -28,14 +28,14 @@ def check(page, origin, captures):
     page.locator("#estimate summary").click()
     page.locator("#telemetry-demo").click()
     page.locator("#metrics-consent").check()
-    page.get_by_role("button", name="Calcular ahorro neto").click()
-    expect(page.locator("#estimate-results")).to_contain_text("49,89")  # 77.65 × .9 minus 20, rounded for display
+    page.get_by_role("button", name="Calculate net savings").click()
+    expect(page.locator("#estimate-results")).to_contain_text("49.89")  # 77.65 × .9 minus 20, rounded for display
     page.locator("#estimate summary").click()
     expect(page.locator("#flow-play")).to_be_enabled(timeout=25000)
     expect(page.locator("#engine")).to_have_value("auto")
-    expect(page.locator("#strategy-title")).to_contain_text("Por datos")
+    expect(page.locator("#strategy-title")).to_contain_text("Data parallel")
     page.locator("#strategy summary").click()
-    expect(page.locator("#strategy-sim")).to_contain_text("Si sale un nodo")
+    expect(page.locator("#strategy-sim")).to_contain_text("If a node leaves")
     capture("plan")
     with page.expect_response(lambda r: r.url.endswith("/api/product/play")) as response:
         page.locator("#flow-play").click()
@@ -53,7 +53,7 @@ def check(page, origin, captures):
     capture("validation")
     page.locator("#review-change").click()
     page.locator("#shadow").click()
-    expect(page.locator("#mode-live")).to_contain_text("Sombra")
+    expect(page.locator("#mode-live")).to_contain_text("Shadow")
     if report["passed"]:
         page.locator("#rollout").press("End")
         page.locator("#activate").click()
@@ -64,7 +64,7 @@ def check(page, origin, captures):
     expect(page.locator("#resolve-result")).to_contain_text("ms")
     capture("rollout")
     page.locator("#rollback").click()
-    expect(page.locator("#mode-live")).to_contain_text("Proveedor original")
+    expect(page.locator("#mode-live")).to_contain_text("Original provider")
     page.locator("#resolve button").click()
     expect(page.locator("#resolve-result")).to_contain_text("Original")
     print("PASS", report["engine"], "passed", report["passed"], "correct",

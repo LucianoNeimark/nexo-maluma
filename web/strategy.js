@@ -1,12 +1,12 @@
 import {active, esc, num} from "./report.js"
 
-const names = {fedavg:"Por datos", pipeline:"Por capas"}
+const names = {fedavg:"Data parallel", pipeline:"Pipeline"}
 const byId = id => document.getElementById(id)
-const label = (n, word) => n + " " + word + (n === 1 ? "" : "s")
-const inSeconds = n => n == null ? "Sin historial" : num(n, 2)+" s"
+const label = (n, word, plural = word + "s") => num(n, 0) + " " + (n === 1 ? word : plural)
+const inSeconds = n => n == null ? "No history" : num(n, 2)+" s"
 
 function scenario(row) {
-  if(row.action === "wait") return '<div class="sim-result">Hay que esperar a que vuelva un nodo.</div>'
+  if(row.action === "wait") return '<div class="sim-result">Wait for a node to reconnect.</div>'
   // Boxes are logical partitions, grouped into dispatch waves. Never invent device names.
   const shown = Math.min(row.partitions, 16)
   const waves = []
@@ -15,15 +15,15 @@ function scenario(row) {
       '<span class="sim-chunk">'+(start+i+1)+'</span>').join("")
     waves.push('<span class="sim-batch">'+cells+'</span>')
   }
-  const compute = row.compute_seconds == null ? "" : " · "+inSeconds(row.compute_seconds)+" de cálculo estimado"
-  return '<div class="sim-result">'+label(row.workers,"nodo")+' · '+label(row.waves,"tanda")+compute+
+  const compute = row.compute_seconds == null ? "" : " · "+inSeconds(row.compute_seconds)+" estimated compute time"
+  return '<div class="sim-result">'+label(row.workers,"node")+' · '+label(row.waves,"wave")+compute+
     '</div><div class="sim-sequence" aria-hidden="true">'+waves.join('<span>→</span>')+
     (shown < row.partitions ? "…" : "")+'</div>'
 }
 
 export function mount(product) {
   const engine = byId("engine")
-  const option = new Option("Automático · Elegir por rendimiento","auto")
+  const option = new Option("Auto · Choose by performance","auto")
   engine.prepend(option)
   const link = document.createElement("link")
   link.rel = "stylesheet"
@@ -32,9 +32,9 @@ export function mount(product) {
   const card = document.createElement("section")
   card.id = "strategy"
   card.setAttribute("aria-labelledby", "strategy-title")
-  card.innerHTML = '<div class="strategy-head"><strong id="strategy-title">Plan del grupo</strong>'+
+  card.innerHTML = '<div class="strategy-head"><strong id="strategy-title">Cluster plan</strong>'+
     '<span id="strategy-count"></span></div><p id="strategy-why" aria-live="polite"></p>'+
-    '<div id="strategy-summary"></div><details><summary>Ver alternativas y simular una baja</summary>'+
+    '<div id="strategy-summary"></div><details><summary>Compare engines and simulate a node leaving</summary>'+
     '<div id="strategy-choices"></div><div id="strategy-sim"></div></details>'
   engine.after(card)
   let serial = 0, lastKey, running, actual = "fedavg", lastPlan
@@ -45,34 +45,34 @@ export function mount(product) {
     const ongoing = state && running === state.run && active(state)
     const nodes = ongoing && choice?.engine === "fedavg"
       ? (state.workers || []).filter(w=>w.status !== "offline" && w.enabled !== false).length : plan.workers
-    byId("strategy-count").textContent = label(nodes,"nodo") + (local ? " · 1 Mac" : " · VPN")
-    byId("strategy-title").textContent = choice ? (ongoing ? "En curso · " : "Plan · ")+names[choice.engine] : "En espera"
+    byId("strategy-count").textContent = label(nodes,"node") + (local ? " · 1 Mac" : " · VPN")
+    byId("strategy-title").textContent = choice ? (ongoing ? "Running · " : "Plan · ")+names[choice.engine] : "Waiting"
     byId("strategy-why").textContent = nodes !== plan.workers
-      ? "El grupo cambió durante la corrida. El plan inicial tenía "+label(plan.workers,"nodo")+"."
+      ? "The cluster changed during this run. The initial plan used "+label(plan.workers,"node")+"."
       : plan.reason
     let summary = []
-    if(choice?.seconds != null) summary.push(inSeconds(choice.seconds)+" estimados · "+(choice.seen === 1 ? "1 medición" : choice.seen+" mediciones"))
-    else if(choice) summary.push("Falta medir una corrida comparable.")
+    if(choice?.seconds != null) summary.push(inSeconds(choice.seconds)+" estimated · "+label(choice.seen,"measurement"))
+    else if(choice) summary.push("No comparable runs yet.")
     if(ongoing && state.history?.length > 1) {
       const done = state.history.length - 1
       if(state.elapsed > 0 && state.rounds > done)
-        summary = ["Quedan unos "+inSeconds(state.elapsed/done*(state.rounds-done))+" al ritmo actual."]
+        summary = ["About "+inSeconds(state.elapsed/done*(state.rounds-done))+" left at this pace."]
     }
     const retries = (state?.history || []).reduce((sum,h)=>sum+Math.max(0,(h.attempts || 0)-(h.partitions || 0)),0)
-    if(retries && state?.run && state.run === running) summary.push(label(retries,"reintento")+" en esta corrida.")
-    if(!plan.saved) summary.push("Historial disponible solo durante esta sesión.")
-    if(plan.last?.run && plan.last.run === running && plan.last.retried) summary.push("Se pidió retomar la última ronda guardada.")
-    if(plan.last?.run && plan.last.run === running && plan.last.interrupted) summary.push("Supervisión interrumpida. Revisá el estado.")
+    if(retries && state?.run && state.run === running) summary.push(label(retries,"retry","retries")+" in this run.")
+    if(!plan.saved) summary.push("History is available only for this session.")
+    if(plan.last?.run && plan.last.run === running && plan.last.retried) summary.push("Nexo requested a restart from the last saved round.")
+    if(plan.last?.run && plan.last.run === running && plan.last.interrupted) summary.push("Monitoring stopped. Check the run status.")
     byId("strategy-summary").textContent = summary.join(" ")
     byId("strategy-choices").innerHTML = options.map(o=>'<div><b>'+names[o.engine]+'</b><span>'+
         esc(o.reason || inSeconds(o.seconds))+'</span></div>').join("")
     const [a,b] = scenarios
     byId("strategy-sim").innerHTML = a ?
-      '<div class="sim-title">Por datos · '+a.partitions+' lotes por ronda</div>'+
-      '<div class="sim-compare"><div><b>Grupo actual</b>'+scenario(a)+'</div><div><b>Si sale un nodo</b>'+scenario(b)+'</div></div>'+
-      '<p>Simulación con los mismos lotes. '+(local ? "En esta Mac los procesos comparten la GPU. " : "")+
-      (a.payload_bytes == null ? "" : num(a.payload_bytes/1048576,1)+" MiB de adaptadores en "+plan.rounds+
-        " rondas antes de sumar textos y reintentos.")+'</p>' : ""
+      '<div class="sim-title">Data parallel · '+label(a.partitions,"batch","batches")+' per round</div>'+
+      '<div class="sim-compare"><div><b>Current cluster</b>'+scenario(a)+'</div><div><b>If a node leaves</b>'+scenario(b)+'</div></div>'+
+      '<p>Both scenarios use the same batches. '+(local ? "Processes on this Mac share one GPU. " : "")+
+      (a.payload_bytes == null ? "" : num(a.payload_bytes/1048576,1)+" MiB of adapter data over "+label(plan.rounds,"round")+
+        ", excluding text and retries.")+'</p>' : ""
   }
 
   async function update(state, force=false) {
@@ -88,8 +88,8 @@ export function mount(product) {
     lastKey = key
     const requestId = ++serial
     if(byId("data-kind").value !== "demo") {
-      byId("strategy-title").textContent = "Plan con tus datos"
-      byId("strategy-why").textContent = "Al dar Play validamos tus archivos antes de elegir el motor."
+      byId("strategy-title").textContent = "Plan for your data"
+      byId("strategy-why").textContent = "When you press Play, Nexo checks your files before choosing an engine."
       byId("strategy-count").textContent = ""
       byId("strategy-summary").textContent = ""
       card.querySelector("details").hidden = true
@@ -104,8 +104,8 @@ export function mount(product) {
     } catch {
       if(serial === requestId) {
         lastKey = null
-        byId("strategy-title").textContent = "Sin pronóstico"
-        byId("strategy-why").textContent = "No se pudo consultar al grupo. Play vuelve a comprobar la disponibilidad."
+        byId("strategy-title").textContent = "Estimate unavailable"
+        byId("strategy-why").textContent = "The cluster did not respond. Press Play to check availability again."
         byId("strategy-summary").textContent = ""
         card.querySelector("details").hidden = true
       }

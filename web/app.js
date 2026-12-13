@@ -1,3 +1,4 @@
+import {updateBoard, unavailable} from "./board.js"
 import {setupProduct, updateProduct, disconnected} from "./product.js"
 import { active, online, icon, esc, num, pct, overview, network, roster, plot, project } from "./report.js"
 
@@ -9,17 +10,21 @@ for (const placeholder of all("[data-icon]")) placeholder.outerHTML = icon(place
 
 let state, series = "accuracy", lastSnapshot, latestScores, prediction
 let requestVersion = 0, connected = false
-const labels = {envios:"Envíos", pagos:"Pagos", devoluciones:"Devoluciones", cuenta:"Cuenta"}
-const statusLabels = {idle:"En espera", training:"Entrenando", evaluating:"Evaluando", completed:"Completado", stopped:"Detenido", failed:"Interrumpido"}
+const labels = {envios:"Shipping", pagos:"Payments", devoluciones:"Returns", cuenta:"Account"}
+const statusLabels = {idle:"Idle", training:"Training", evaluating:"Evaluating", completed:"Completed", stopped:"Stopped", failed:"Failed"}
 function navigate() {
-  const page = ["#entrenamiento","#costos","#probar","#producto"].includes(location.hash) ? location.hash : "#entrenamiento"
+  const page = ["#inicio","#entrenamiento","#costos","#probar","#producto"].includes(location.hash) ? location.hash : "#inicio"
   for (const link of all("nav a")) {
     $(link.hash).hidden = link.hash !== page
     if (link.hash === page) link.setAttribute("aria-current","page")
     else link.removeAttribute("aria-current")
   }
-  document.title = "Nexo · " + $(page+" h1").textContent
+  document.title = page === "#inicio" ? "Nexo · Your distributed AI lab" : "Nexo · " + $(page+" h1").textContent
   window.scrollTo(0,0)
+}
+$(".skip").onclick = event => {
+  event.preventDefault()
+  $("#contenido").focus()
 }
 setupProduct()
 navigate()
@@ -32,7 +37,7 @@ function warn(message) {
 async function api(route,body) {
   const response = await fetch("/api/"+route, body === undefined ? {cache:"no-store"} :
     {method:"POST",headers:{"X-Nexo":"1","Content-Type":"application/json"},body:JSON.stringify(body)})
-  if(!response.ok) throw Error((await response.json()).detail || "Revisá el coordinador y volvé a intentar.")
+  if(!response.ok) throw Error((await response.json()).detail || "Check the coordinator and try again.")
   return response.json()
 }
 function graph() {
@@ -41,39 +46,40 @@ function graph() {
   html("#chart",plot(state,series))
   const first=state.history[0], last=state.history.at(-1)
   if(!last) {
-    text("#chartfoot","40 consultas sintéticas reservadas para evaluación")
+    text("#chartfoot",state.task_id ? "Evaluation uses a separate set of messages." : "40 synthetic messages reserved for evaluation")
     return
   }
   const value = row=>series==="accuracy"?pct(row.accuracy):num(row.loss,3)
-  const metric = series==="accuracy"?last.correct+" de "+last.total+" aciertos":"Entropía cruzada"
-  html("#chartfoot",`<span>Base <strong>${value(first)}</strong></span>${icon("ArrowRight")}<span>Actual <strong>${value(last)}</strong></span><span>${metric}</span>`)
+  const metric = series==="accuracy"?num(last.correct,0)+" of "+num(last.total,0)+" correct":"Cross-entropy"
+  html("#chartfoot",`<span>Base <strong>${value(first)}</strong></span>${icon("ArrowRight")}<span>Current <strong>${value(last)}</strong></span><span>${metric}</span>`)
 }
 for(const b of all("[data-series]")) b.onclick=()=>{series=b.dataset.series;graph()}
 
 function render(s) {
   connected = true
+  updateBoard(s)
   updateProduct(s)
   s.workers ??= []
   s.history ??= []
   state=s
-  s.workers.sort((a,b)=>a.name.localeCompare(b.name))
+  s.workers.sort((a,b)=>a.name.localeCompare(b.name,"en-US"))
   const key = JSON.stringify([s.status,s.run,s.round,s.history.length,s.workers,s.mode])
   html("#overview",overview(s))
   if(key===lastSnapshot) return
   lastSnapshot=key
   warn(s.error)
   $("#connection").classList.remove("down")
-  text("#mode",s.mode==="vpn"?"Puerto VPN activo":"Modo local")
+  text("#mode",s.mode==="vpn"?"VPN port active":"Local mode")
   $("#configure").disabled=!active(s)&&!online(s).length
   $("#configure").classList.toggle("danger",active(s))
-  html("#configure",icon(active(s)?"Square":"Play")+(active(s)?"Detener":s.available?"Volver a entrenar":"Iniciar entrenamiento"))
+  html("#configure",icon(active(s)?"Square":"Play")+(active(s)?"Stop":s.available?"Train again":"Start training"))
   $("#download").hidden=!s.available
   $("#status").className="pill "+s.status
   text("#status",statusLabels[s.status])
   html("#map",network(s))
-  html("#mapfoot",`<span>${icon("Workflow")}FedAvg</span><span>${icon("ArrowUpRight")}${s.bytes/1024} KiB por aporte</span>`)
+  html("#mapfoot",`<span>${icon("Workflow")}FedAvg</span><span>${icon("ArrowUpRight")}${num(s.bytes/1024,2)} KiB per update</span>`)
   html("#roster",roster(s))
-  text("#nodeSummary",s.samples+" ejemplos · "+num(s.bytes/4)+" parámetros ajustables")
+  text("#nodeSummary",num(s.samples,0)+" examples · "+num(s.bytes/4,0)+" trainable parameters")
   graph()
   latestScores = s.available_scores?.length ? s.available_scores : undefined
   if(prediction && prediction.available_run!==s.available_run) prediction=null
@@ -89,12 +95,13 @@ async function refresh(){
   } catch(error){
     if (version===requestVersion) {
       connected=false
+      unavailable()
       disconnected()
       lastSnapshot=null
       $("#connection").classList.add("down")
-      text("#mode","Sin conexión")
+      text("#mode","Offline")
       $("#configure").disabled=true
-      warn("No se puede leer el estado del coordinador. Verificá que ./nexo.sh server esté activo.")
+      warn("Couldn’t reach the coordinator. Make sure ./nexo.sh server is running.")
       console.error(error)
     }
   }
@@ -109,34 +116,34 @@ function dialog(title,body){
   html("#modalBody",body)
   modal.showModal()
 }
-$("#guide").onclick=$("#help").onclick=()=>dialog("Guía de la demo",`
-  <h3>1 · Distribuí el entrenamiento</h3><p>Cada nodo recibe una parte de las 160 consultas sintéticas y ajusta Qwen con LoRA. En el modo local todos usan la misma Mac. Para sumar equipos usá “Conectar nodo”.</p>
-  <h3>2 · Mirá la curva</h3><p>Al final de cada ronda, el coordinador promedia los ajustes según la cantidad de ejemplos de cada nodo. Mide los aciertos y la pérdida en otras 40 consultas. “pp” significa puntos porcentuales.</p>
-  <h3>3 · Probá el modelo y estimá el gasto</h3><p>Clasificá un mensaje nuevo. En Costos, elegí cuándo derivar a una API y revisá cuántos errores quedarían en las consultas locales.</p>
-  <a class="btn primary jump" href="#probar">Probar modelo ${icon("ArrowRight")}</a>`)
+$("#guide").onclick=$("#help").onclick=()=>dialog("Demo guide",`
+  <h3>1 · Distribute training</h3><p>Each node fine-tunes Qwen with LoRA on a share of 160 synthetic messages. In local mode, all nodes run on the same Mac. Select “Connect node” to add another Mac.</p>
+  <h3>2 · Read the chart</h3><p>After each round, the coordinator averages the updates, weighting each node by its number of examples. It measures accuracy and loss on 40 separate messages. “pp” stands for percentage points.</p>
+  <h3>3 · Test the model and estimate costs</h3><p>Classify a new message. In Costs, set the threshold for sending messages to the API and check how many local predictions would be wrong.</p>
+  <a class="btn primary jump" href="#probar">Test model ${icon("ArrowRight")}</a>`)
 modal.addEventListener("click",e=>{if(e.target.closest(".jump")) modal.close()})
 $("#join").onclick=()=>{
   const url=state?.vpn_url
   const address=url?.replace("http://","").replace(/:8766$/,"")
-  dialog("Conectar otra Mac",`
-    <p>Conectá ambas Mac a la misma VPN privada. Usá equipos de confianza con Apple Silicon y macOS 14 o posterior.</p>
-    <h3>1 · En esta Mac</h3>
-    ${url?`<p>El puerto de nodos está activo. Compartí esta dirección y la clave de sesión que figura en tu terminal.</p><pre>${esc(address)}</pre>`:`<p>Abrí <code>Nexo Coordinador.command</code> e ingresá la IPv4 de esta Mac en la VPN. Usá el nuevo panel del puerto 8775. La clave aparece en la terminal.</p>`}
-    <h3>2 · En la otra Mac</h3>
-    <p>Abrí <strong>Nexo Nodo.app</strong> desde el ZIP descomprimido, ingresá la IP del coordinador y la clave, y elegí “Conectar nodo”. Esperá a que diga “Listo para entrenar”.</p>
-    <p>El nodo se suma al próximo entrenamiento. Mantené la app abierta y la VPN conectada.</p>`)
+  dialog("Connect another Mac",`
+    <p>Connect both Macs to the same private VPN. Use trusted Macs with Apple silicon and macOS 14 or later.</p>
+    <h3>1 · On this Mac</h3>
+    ${url?`<p>The node port is open. Share this address and the session key shown in Terminal with the other Mac.</p><pre>${esc(address)}</pre>`:`<p>Open <code>Nexo Coordinador.command</code> and enter this Mac’s IPv4 address on the VPN. Use the new dashboard on port 8775. The session key appears in Terminal.</p>`}
+    <h3>2 · On the other Mac</h3>
+    <p>Unzip the archive and open <strong>Nexo Nodo.app</strong>. Enter the coordinator’s IP address and session key, connect the node and wait until it’s ready to train.</p>
+    <p>The node will join the next training run. Keep the app open and the VPN connected.</p>`)
 }
 $("#configure").onclick=()=>{
   if(active(state)) {
-    dialog("¿Detener el entrenamiento?",`<p>Se descartan las actualizaciones en curso. El último adaptador completo queda disponible.</p><button class="primary danger" id="confirm">Detener entrenamiento</button>`)
+    dialog("Stop training?",`<p>This discards updates in progress. The last completed adapter stays available.</p><button class="primary danger" id="confirm">Stop training</button>`)
     $("#confirm").onclick=()=>command("stop",{})
   } else {
-    dialog("Nuevo entrenamiento",`
-      <p>Partí de Qwen2.5 0.5B y distribuí ${state.samples} ejemplos entre los ${online(state).length} nodos activos. El último adaptador seguirá disponible hasta completar el siguiente.</p>
-      <form id="newRun"><label for="rounds">Rondas de entrenamiento</label>
+    dialog("New training run",`
+      <p>Fine-tune Qwen2.5 0.5B on ${num(state.samples,0)} examples across ${online(state).length} active ${online(state).length===1?"node":"nodes"}. The previous adapter stays available until this run finishes.</p>
+      <form id="newRun"><label for="rounds">Training rounds</label>
         <input id="rounds" name="rounds" type="number" min="1" max="12" value="8" required autocomplete="off">
-        <p class="muted">De 1 a 12 rondas. Cada ronda recorre el conjunto de entrenamiento una vez.</p>
-        <button type="submit" class="primary" id="confirm">${icon("Play")}Iniciar entrenamiento</button></form>`)
+        <p class="muted">Choose 1 to 12 rounds. Each round makes one pass through the training set.</p>
+        <button type="submit" class="primary" id="confirm">${icon("Play")}Start training</button></form>`)
     $("#newRun").onsubmit=e=>{e.preventDefault();command("start",{rounds:$("#rounds").valueAsNumber})}
   }
 }
@@ -170,26 +177,26 @@ function routing(result){
   if(!result) return ""
   const threshold=$("#threshold").valueAsNumber
   const local=result.confidence>=threshold/100
-  return '<div class="route"><strong>'+(local?"Clasificación local":"Derivar a revisión")+
-    '</strong> · Umbral del '+threshold+'% <a href="#costos">Ajustar</a></div>'
+  return '<div class="route"><strong>'+(local?"Classify locally":"Send for review")+
+    '</strong> · Threshold '+threshold+'% <a href="#costos">Adjust</a></div>'
 }
 function showPrediction(){
   function scoreCard(title,row){
-    if(!row) return `<div class="muted">Completá un entrenamiento para comparar el ajuste.</div>`
+    if(!row) return `<div class="muted">Complete a training run to compare the fine-tuned model.</div>`
     return `<div class="score"><div class="split"><span>${title}</span><strong>${labels[row.label]} · ${pct(row.confidence)}</strong></div>
             <div class="meter"><div style="width:${row.confidence*100}%"></div></div></div>`
   }
   html("#predictions",prediction?
-    scoreCard("Qwen base",prediction.base)+scoreCard("Qwen + LoRA",prediction.tuned)+routing(prediction.tuned)+
-    `<div class="muted">${prediction.base.tokens} tokens de entrada · ${num(prediction.ms,0)} ms en total</div>`:
-    `<div class="empty">${icon("FlaskConical")}<strong>Probá con un mensaje</strong>Elegí un ejemplo o escribí tu propia consulta.</div>`)
+    scoreCard("Base Qwen",prediction.base)+scoreCard("Qwen + LoRA",prediction.tuned)+routing(prediction.tuned)+
+    `<div class="muted">${num(prediction.base.tokens,0)} input tokens · ${num(prediction.ms,0)} ms total</div>`:
+    `<div class="empty">${icon("FlaskConical")}<strong>Try a message</strong>Choose an example or enter your own message.</div>`)
 }
 $("#predict").onsubmit=async e=>{
   e.preventDefault()
   const query=$("#message").value.trim()
-  if(!query){$("#message").focus();text("#predictions","Escribí una consulta para continuar.");return}
+  if(!query){$("#message").focus();text("#predictions","Enter a message to continue.");return}
   $("#test").disabled=true
-  text("#test span","Clasificando…")
+  text("#test span","Classifying…")
   const start=performance.now()
   try {
     const result=await api("predict",{text:query})
@@ -197,34 +204,34 @@ $("#predict").onsubmit=async e=>{
       prediction={...result,ms:performance.now()-start}
       showPrediction()
     }
-  } catch(error){text("#predictions","No se pudo clasificar la consulta. Revisá el coordinador.")}
-  finally{$("#test").disabled=false;text("#test span","Clasificar consulta")}
+  } catch(error){text("#predictions","Couldn’t classify the message. Check the coordinator.")}
+  finally{$("#test").disabled=false;text("#test span","Classify message")}
 }
 
-const money=v=>"USD "+num(v,2)
+const money = new Intl.NumberFormat("en-US", {style:"currency", currency:"USD"}).format
 function simulate() {
   text("#confidence", $("#threshold").value+"%")
   if(!latestScores){
-    html("#simulation",`<div class="empty">${icon("ChartNoAxesCombined")}<strong>Faltan resultados</strong>Completá un entrenamiento para estimar el costo.</div>`)
+    html("#simulation",`<div class="empty">${icon("ChartNoAxesCombined")}<strong>No results yet</strong>Complete a training run to estimate costs.</div>`)
     return
   }
   const inputs=[...$("#rates").elements].filter(el=>el.tagName==="INPUT")
   if(inputs.some(input=>!input.validity.valid)){
-    text("#simulation","Revisá los valores ingresados. Usá cantidades y tarifas válidas.")
+    text("#simulation","Enter valid volumes and rates.")
     return
   }
   const values=Object.fromEntries(inputs.map(el=>[el.name,el.valueAsNumber]))
   const p=project(latestScores,values)
   const n=latestScores.length
   const costs=[
-    ["Solo API",money(p.baseCost)],["API con derivación + costo local",money(p.projected)],
-    ["Tokens externos evitados",num(p.avoidedTokens,0)],
-    ["Consultas locales de la muestra",p.selected+" de "+n],
-    ["Errores entre las locales",p.selected-p.correct]
+    ["API only",money(p.baseCost)],["Local inference + API fallback",money(p.projected)],
+    ["API tokens avoided",num(p.avoidedTokens,0)],
+    ["Messages handled locally",num(p.selected,0)+" of "+num(n,0)],
+    ["Incorrect local predictions",num(p.selected-p.correct,0)]
   ]
-  html("#simulation",`<div class="result"><span>${p.net>=0?"Ahorro neto estimado":"Sobrecosto estimado"}</span><strong>${money(Math.abs(p.net))}</strong></div>
+  html("#simulation",`<div class="result"><span>${p.net>=0?"Estimated net savings":"Estimated extra cost"}</span><strong>${money(Math.abs(p.net))}</strong></div>
     ${costs.map(([name,value])=>`<div class="split line"><span>${name}</span><strong>${value}</strong></div>`).join("")}
-    <p class="footnote">Proyección sobre ${n} consultas sintéticas con la longitud de entrada medida por Qwen y un token de salida. La API puede tokenizar distinto. Incluí energía, operación y entrenamiento en el costo local. La estimación excluye el costo de los errores.</p>`)
+    <p class="footnote">This estimate uses ${num(n,0)} evaluation messages, Qwen’s input token counts and one output token per message. The API may count tokens differently. Include electricity, operations and training in your local cost. The estimate excludes the cost of errors.</p>`)
 }
 $("#rates").oninput=()=>{simulate();showPrediction()}
 $("#rates").onsubmit=e=>e.preventDefault()

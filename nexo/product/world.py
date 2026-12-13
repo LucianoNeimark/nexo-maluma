@@ -67,28 +67,28 @@ def option(engine, state, size, rounds, records, supports_resume):
     state = state or {}
     nodes = workers(state)
     if not state:
-        reason = "Motor no disponible en este grupo."
+        reason = "This engine is unavailable on this cluster."
     elif state.get("status") not in {"idle", "completed", "stopped", "failed"}:
-        reason = "El motor está ocupado o sin confirmar."
+        reason = "The engine is busy or its status is unknown."
     elif engine == "pipeline":
         stages = state.get("stages") or []
         if (state.get("metrics") or {}).get("parity_passed") is not True:
-            reason = "Falta verificar que las capas den el mismo resultado."
+            reason = "Pipeline output still needs to match the reference model."
         elif not stages or any(s.get("status") not in {"ready", "done", "completed"}
                                or not s.get("node") for s in stages):
-            reason = "Hay etapas sin asignar o sin conexión."
+            reason = "Some stages are unassigned or offline."
         elif any(w.get("status") == "offline" or w.get("enabled") is False
                  for w in state.get("workers") or []):
-            reason = "El motor por capas informa nodos sin conexión."
+            reason = "Pipeline reports offline nodes."
     elif not nodes:
-        reason = "Conectá al menos un nodo habilitado."
+        reason = "Connect at least one enabled node."
     elif not supports_resume and not len(nodes) <= size <= 160 * len(nodes):
-        reason = "El motor v1 necesita entre 1 y 160 ejemplos por nodo."
+        reason = "The v1 engine requires 1 to 160 examples per node."
     limit = state.get("max_samples")
     if positive(limit) and size > limit:
-        reason = "El conjunto supera la capacidad declarada."
+        reason = "The dataset exceeds the reported capacity."
     if state.get("memory_ok") is False:
-        reason = "El modelo supera la memoria disponible."
+        reason = "The model needs more memory than is available."
     estimate = forecast(fingerprint(engine, state, size, rounds), records)
     return dict(engine=engine, eligible=reason is None, reason=reason, **estimate)
 
@@ -150,19 +150,19 @@ def plan(main, pipeline, size, rounds, records):
     busy = any((s or {}).get("status") in ACTIVE for s in (main, pipeline))
     ready = [o for o in options if o["eligible"]]
     if caps.get("pipeline") is True and pipeline is None:
-        chosen, reason = None, "No se pudo confirmar si el motor por capas está libre."
+        chosen, reason = None, "Nexo could not confirm Pipeline availability."
     elif busy:
-        chosen, reason = None, "Ya hay una corrida activa. Esperá a que termine."
+        chosen, reason = None, "A run is in progress. Wait for it to finish."
     elif not ready:
-        chosen, reason = None, "Ningún motor está listo para esta tarea."
+        chosen, reason = None, "No engine is ready for this task."
     elif len(ready) == 1:
-        chosen, reason = ready[0], "Es el único motor compatible disponible."
+        chosen, reason = ready[0], "This is the only available engine that supports this task."
     elif all(o["seen"] >= 2 for o in ready):
         chosen = min(ready, key=lambda o: o["seconds"])
-        reason = "Menor mediana de tiempo en corridas comparables de este grupo."
+        reason = "This engine had the lowest median time on comparable runs in this cluster."
     else:
         chosen = ready[0]
-        reason = "Preferimos repartir ejemplos hasta medir dos corridas comparables por motor."
+        reason = "Nexo uses Data parallel until each engine has two comparable runs."
     group = workers(main)
     devices = {w["device_id"] for w in group if w.get("device_id")}
     return dict(engine=chosen["engine"] if chosen else None, reason=reason,

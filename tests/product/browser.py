@@ -6,6 +6,7 @@ Optionally set CHROMIUM_PATH to a local Chromium or headless shell.
 """
 
 import argparse
+import json
 import os
 import re
 from pathlib import Path
@@ -18,6 +19,8 @@ RUN = "b" * 32
 CONFLICT = "El checkpoint cambió. Actualizá la corrida."
 STATIC = {"/", "/index.html", "/app.js", "/product.js", "/report.js", "/review.js",
           "/style.css", "/product.css", "/dm-sans.woff2", "/icons.svg",
+          "/geist.woff2", "/geist-mono.woff2", "/board.css", "/board.js",
+          "/globe.js", "/earth-dots.json",
           "/logo.svg", "/hub.svg", "/laptop.svg", "/favicon.ico"}
 
 
@@ -36,11 +39,23 @@ def state(status="idle"):
                 workers=[dict(id="1", name="Mock A", chip="CPU", status="ready")])
 
 
+def evaluation():
+    stats = dict(samples=4, correct=4, coverage=1, accuracy=1, p95_ms=5,
+                 cost_per_correct_usd=None, by_class={"pagos": {"accuracy": 1}})
+    return dict(mode="off", percent=0, engine="fedavg", task_id=TASK, run=RUN, threshold=.9,
+                passed=True, reasons=[], diff="parche simulado", pr_text="PR de prueba",
+                calibration={"samples": 4}, metrics=dict(original=stats, base=stats, tuned=stats),
+                gate=dict(min_accuracy=.8, min_class_accuracy=.6, min_coverage=.5,
+                          min_local_accuracy=.85, max_p95_ms=1500))
+
+
 class Coordinator:
     def __init__(self, origin, product):
         self.origin = origin
         self.posts = []
         self.errors = []
+        self.report = None
+        self.candidate = "mock-call"
         self.main = state()
         self.pipeline = dict(state(), task_id=None, checkpoint=None,
                              stages=[dict(index=0, node="Mock A", status="ready",
@@ -63,6 +78,8 @@ class Coordinator:
             return route.continue_()
         if request.method == "GET" and path in ("/api/state", "/api/pipeline/state"):
             return route.fulfill(json=self.main if path == "/api/state" else self.pipeline)
+        if request.method == "GET" and path == "/api/product/evaluation":
+            return route.fulfill(body=json.dumps(self.report), content_type="application/json")
         if (request.method != "POST" or request.headers.get("x-nexo") != "1"
                 or not request.headers.get("content-type", "").startswith("application/json")
                 or len(request.post_data_buffer or b"") > 8192):
@@ -76,12 +93,21 @@ class Coordinator:
         if path == "/api/product/scan":
             candidate = dict(path="sample/support.py", line=16, provider="openai", model="gpt-4o-mini",
                              task="support_classification", contract="envios | pagos | devoluciones | cuenta",
-                             confidence="high", dynamic=False, wrappers=["classify"], id="mock-call",
+                             confidence="high", dynamic=False, wrappers=["classify"], id=self.candidate,
                              evidence="OpenAI · cuatro etiquetas")
             return route.fulfill(json=dict(kind="sample", files=1, sha="1" * 64,
                                            candidates=[candidate], warnings=[]))
         if path == "/api/product/tasks/demo":
             return route.fulfill(json=dict(task_id=TASK, counts={"train": 160, "eval": 40, "test": 40}))
+        if path == "/api/product/evaluate":
+            self.report = evaluation()
+            return route.fulfill(json=self.report)
+        if path == "/api/product/replacement":
+            body = request.post_data_json
+            self.report.update(mode=body["mode"], percent=body["percent"])
+            if body["mode"] == "active":
+                return route.abort("failed")  # Activation succeeded before the reply was lost.
+            return route.fulfill(json=self.report)
         if path == "/api/pipeline/start":
             self.pipeline.update(status="training", task_id=TASK, run=RUN, round=3)
         elif path == "/api/pipeline/stop":
@@ -96,21 +122,54 @@ class Coordinator:
                 return route.abort("failed")
             self.pipeline.update(status="training", round=4, history=[{"accuracy": None}])
             self.pipeline["metrics"].update(step=4, parity_passed=True)
+            if self.resumes == 4:
+                return route.abort("failed")  # Resume reached the motor. State must be checked.
         else:
             self.errors.append(f"Unexpected POST {path}")
             return route.abort()
         return route.fulfill(json=self.pipeline)
 
 
+def landing(page: Page, api: Coordinator):
+    page.emulate_media(reduced_motion="reduce")
+    page.goto(api.origin + "/")
+    expect(page.locator("#inicio")).to_be_visible()
+    expect(page.locator("#board-feed")).to_contain_text("Mock A")
+    expect(page.locator("#log-nodes")).to_have_text("1")
+    expect(page.locator("#home-start")).to_have_attribute("href", "#producto")
+    page.wait_for_function("""() => {
+      const c = document.getElementById('globe')
+      return c.getContext('2d').getImageData(0,0,c.width,c.height).data.some(x=>x)
+    }""", timeout=5000)
+    for width in (1440, 850, 390, 320):
+        page.set_viewport_size({"width": width, "height": 860})
+        assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+        assert page.locator("nav").evaluate("el => el.scrollWidth <= el.clientWidth")
+    page.locator('[data-log="rounds"]').click()
+    expect(page.locator("#board-feed")).to_contain_text("when training starts")
+    page.locator('[data-log="version"]').click()
+    expect(page.locator("#board-feed")).to_contain_text("Qwen")
+    page.locator("#home-engines").click()
+    expect(page.locator("#entrenamiento")).to_be_visible()
+    page.locator(".brand").click()
+    page.locator("#home-start").click()
+    expect(page.locator("#producto")).to_be_visible()
+    assert not api.posts
+
+
 def legacy(page: Page, api: Coordinator):
-    page.goto(api.origin + "/#entrenamiento")
+    page.goto(api.origin + "/")
+    expect(page.locator("#board-feed")).to_contain_text("Mock A")
+    expect(page.locator("#home-engines")).to_be_hidden()
+    page.locator("#home-start").click()
+    expect(page.locator("#entrenamiento")).to_be_visible()
     expect(page.locator("#configure")).to_be_enabled()
     expect(page.locator("#product-link")).to_have_count(1)
     expect(page.locator("#product-link")).to_be_hidden()
     page.locator("#configure").click()
     expect(page.locator("#rounds")).to_have_value("8")
     page.locator("#confirm").click()
-    expect(page.locator("#status")).to_have_text("Entrenando")
+    expect(page.locator("#status")).to_have_text("Training")
     assert api.posts == [("/api/start", {"rounds": 8})], api.posts
 
 
@@ -123,18 +182,18 @@ def pipeline(page: Page, api: Coordinator):
     expect(page.locator("#selected-call")).to_contain_text("sample/support.py")
     page.locator("#engine").select_option("pipeline")
     view = page.locator("#run-view")
-    expect(view).to_contain_text("Procesos locales")
-    expect(view).to_contain_text("Etapa 0")
-    for title in ["Paso", "Tokens por segundo", "Transferencia", "Pérdida", "Paridad"]:
+    expect(view).to_contain_text("Local processes")
+    expect(view).to_contain_text("Stage 0")
+    for title in ["Step", "Tokens per second", "Transfer", "Loss", "Parity"]:
         expect(view.locator(".line").filter(has_text=title).locator("strong")).to_have_text("—")
     expect(view).not_to_contain_text(re.compile(r"NaN|undefined|null"))
 
     page.locator("#flow-play").click()
     status = page.locator("#run-state")
-    expect(status).to_have_text("Entrenando")
+    expect(status).to_have_text("Training")
     expect(page.locator("#engine")).to_be_disabled()
     page.locator("#flow-stop").click()
-    expect(status).to_have_text("Detenido")
+    expect(status).to_have_text("Stopped")
     expect(view).to_contain_text("c1")
 
     resume = page.locator("#flow-resume")
@@ -143,13 +202,20 @@ def pipeline(page: Page, api: Coordinator):
     expect(alert).to_have_text(CONFLICT)
     expect(view).to_contain_text("fresh-checkpoint")
     resume.click()
-    expect(alert).to_contain_text("No hubo respuesta")
+    expect(alert).to_contain_text("No response")
     expect(resume).to_be_enabled()
     resume.click()
-    expect(status).to_have_text("Entrenando")
+    expect(status).to_have_text("Training")
     expect(alert).to_be_hidden()
-    expect(view).to_contain_text("Verificada")
+    expect(view).to_contain_text("Verified")
     expect(view).not_to_contain_text(re.compile(r"NaN|undefined|null"))
+    page.locator("#flow-stop").click()
+    expect(status).to_have_text("Stopped")
+    resume.click()
+    expect(alert).to_contain_text("No response")
+    expect(status).to_have_text("Training")
+    expect(resume).to_be_hidden()
+    expect(page.locator("#flow-stop")).to_be_enabled()
     assert api.posts == [
         ("/api/product/scan", {"kind": "sample", "repo": "", "ref": "HEAD"}),
         ("/api/product/tasks/demo", {}),
@@ -158,7 +224,72 @@ def pipeline(page: Page, api: Coordinator):
         ("/api/pipeline/resume", {"checkpoint_id": "c1"}),
         ("/api/pipeline/resume", {"checkpoint_id": "fresh-checkpoint"}),
         ("/api/pipeline/resume", {"checkpoint_id": "fresh-checkpoint"}),
+        ("/api/pipeline/stop", {}),
+        ("/api/pipeline/resume", {"checkpoint_id": "c1"}),
     ], api.posts
+
+
+def review(page: Page, api: Coordinator):
+    api.main.update(status="completed", task_id=TASK, run=RUN, round=8)
+    page.goto(api.origin + "/#producto")
+    page.locator("#scan-submit").click()
+    page.locator("[data-candidate]").click()
+    page.locator("#validate").click()
+    page.locator("#review-change").click()
+    page.locator("#rollout").press("End")
+    page.locator("#activate").click()
+    expect(page.locator("#flow-alert")).to_contain_text("No response")
+    expect(page.locator("#mode-live")).to_contain_text("100%")
+
+    audit = page.locator('[data-step="audit"]')
+    deploy = page.locator('[data-step="deploy"]')
+    api.pipeline.update(status="completed", task_id=TASK, run=RUN, round=8)
+    page.locator('[data-step="train"]').click()
+    page.locator("#engine").select_option("pipeline")
+    expect(page.locator("#run-view")).to_contain_text("Pipeline")
+    expect(audit).to_be_disabled()
+    expect(page.locator("#mode-live")).to_contain_text("Different selection")
+    page.locator("#engine").select_option("fedavg")
+    expect(audit).to_be_enabled()
+
+    for key in ["run", "task_id"]:
+        previous = api.main[key]
+        api.main[key] = "c" * 32
+        page.reload()
+        expect(page.locator("#mode-live")).to_contain_text("Different selection")
+        expect(audit).to_be_disabled()
+        expect(deploy).to_be_enabled()
+        expect(page.locator("#change-diff")).to_be_empty()
+        api.main[key] = previous
+
+    api.report["engine"] = "pipeline"
+    page.reload()
+    expect(audit).to_be_enabled()
+    expect(page.locator("#engine")).to_have_value("pipeline")
+    expect(page.locator("#evaluation-note")).to_contain_text("Pipeline")
+    api.report["engine"] = "fedavg"
+    page.reload()
+    expect(audit).to_be_enabled()
+    deploy.click()
+    expect(page.locator("#mode-live")).to_contain_text("100%")
+    expect(page.locator("#rollout")).to_have_value("100")
+    expect(page.locator("#change-diff")).to_contain_text("parche simulado")
+
+    page.locator('[data-step="source"]').click()
+    api.candidate = "different-call"
+    page.locator("#scan-submit").click()
+    page.locator("[data-candidate]").click()
+    expect(audit).to_be_disabled()
+    expect(page.locator("#validate")).to_be_disabled()
+    deploy.click()
+    expect(page.locator("#activate")).to_be_disabled()
+    expect(page.locator("#shadow")).to_be_disabled()
+    expect(page.locator("#mode-live")).to_contain_text("Different selection")
+    expect(page.locator("#change-diff")).to_be_empty()
+    page.locator("#rollback").click()
+    expect(deploy).to_be_disabled()
+    assert api.report["mode"] == "off"
+    assert [data["mode"] for path, data in api.posts if path.endswith("/replacement")] == ["active", "off"]
 
 
 def main():
@@ -170,8 +301,8 @@ def main():
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch(headless=True, executable_path=chromium_path())
         try:
-            for scenario in (legacy, pipeline):
-                api = Coordinator(origin, product=scenario is pipeline)
+            for scenario in (landing, legacy, pipeline, review):
+                api = Coordinator(origin, product=scenario is not legacy)
                 page = browser.new_page(service_workers="block")
                 page.set_default_timeout(6000)
                 page.on("pageerror", lambda error: api.errors.append(str(error)))
