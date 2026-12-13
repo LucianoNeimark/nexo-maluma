@@ -2,7 +2,7 @@
 
 **Entrenamiento distribuido para clasificar consultas de soporte en español.** Un coordinador reparte ejemplos entre MacBooks, combina los ajustes y sirve el clasificador en local. La demo usa 200 mensajes sintéticos de comercio electrónico. No requiere claves de proveedores de IA.
 
-[Panel local](http://127.0.0.1:8765) · [Análisis y resultados](docs/analisis.md) · [Corpus](data/README.md) · [Guion de 90 segundos](#guion-de-90-segundos)
+[Panel local](http://127.0.0.1:8765) · [Roadmap de las tres Mac](ROADMAP.md) · [Análisis y resultados](docs/analisis.md) · [Corpus](data/README.md) · [Guion de 90 segundos](#guion-de-90-segundos)
 
 ![Panel real después de ocho rondas](docs/panel.png)
 

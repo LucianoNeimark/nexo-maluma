@@ -1,0 +1,106 @@
+{
+  "fecha": "2026-12-13",
+  "fuente": "Dos reportes locales de Nexo en modo VPN. El identificador corresponde al prefijo de la corrida. Cada proceso declara su chip. Los reportes no identifican equipos físicos.",
+  "revision_base": "a5339a4131f135d0fdc6a5c8b5bbed2753bbe0f3",
+  "sha256_pesos": "ddffab9cbc7bf6dde941c6724841eeca8981fcfa81ca20ff8efff1396326d153",
+  "bytes_de_tensores": {
+    "bloques_00_07": 67139584,
+    "bloques_08_15": 67139584,
+    "bloques_16_23": 67139584,
+    "model.embed_tokens.biases": 4254208,
+    "model.embed_tokens.scales": 4254208,
+    "model.embed_tokens.weight": 68067328,
+    "model.norm.weight": 1792
+  },
+  "bytes_adaptador_por_sentido_y_proceso": 262144,
+  "ejemplos_entrenamiento": 160,
+  "ejemplos_evaluacion": 40,
+  "corridas": [
+    {
+      "corrida": "8dcf5940",
+      "rondas": 8,
+      "segundos": 21.519,
+      "procesos": [
+        {
+          "chip": "Apple M5",
+          "ejemplos": 54
+        },
+        {
+          "chip": "Apple M5",
+          "ejemplos": 53
+        },
+        {
+          "chip": "Apple M4",
+          "ejemplos": 53
+        }
+      ],
+      "aciertos_por_ronda_desde_cero": [
+        12,
+        18,
+        29,
+        35,
+        35,
+        37,
+        35,
+        34,
+        36
+      ],
+      "perdida_por_ronda_desde_cero": [
+        1.40177,
+        1.32025,
+        0.84495,
+        0.51281,
+        0.41846,
+        0.37648,
+        0.35333,
+        0.39215,
+        0.39161
+      ]
+    },
+    {
+      "corrida": "7ee68358",
+      "rondas": 8,
+      "segundos": 22.886,
+      "procesos": [
+        {
+          "chip": "Apple M5",
+          "ejemplos": 40
+        },
+        {
+          "chip": "Apple M5",
+          "ejemplos": 40
+        },
+        {
+          "chip": "Apple M4",
+          "ejemplos": 40
+        },
+        {
+          "chip": "Apple M1 Pro",
+          "ejemplos": 40
+        }
+      ],
+      "aciertos_por_ronda_desde_cero": [
+        12,
+        16,
+        25,
+        30,
+        34,
+        33,
+        34,
+        37,
+        36
+      ],
+      "perdida_por_ronda_desde_cero": [
+        1.40177,
+        1.33069,
+        1.00456,
+        0.71427,
+        0.48435,
+        0.4979,
+        0.39177,
+        0.39269,
+        0.521
+      ]
+    }
+  ]
+}

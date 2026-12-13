@@ -36,7 +36,9 @@ Cada corrida usó 8 rondas sobre los mismos 160 ejemplos. La medición incluye l
 
 El modelo sin ajustar acertó 13 de 40 (32,5%) y registró una pérdida de 1,403. El resultado con tres nodos fue 92,5%, una mejora de 60 puntos porcentuales en esta prueba. Cada mensaje cambia la exactitud en 2,5 puntos. Los tres nodos de la demo predeterminada se turnan en una GPU. En el ensayo con procesos separados, la misma Mac tenía alta presión de memoria. Las corridas no permiten atribuir la diferencia de tiempo a una única causa ni afirmar que tres Mac físicas sean más rápidas que una.
 
-Se probó además el despliegue con dos procesos MLX, dos puertos TCP locales y 80 ejemplos por nodo durante dos rondas. El puerto de nodos respondió 401 a pedidos sin clave y 404 al acceso al panel. Falta validar el recorrido por una VPN real con dispositivos distintos, diferentes chips y latencias.
+Se probó además el despliegue con dos procesos MLX, dos puertos TCP locales y 80 ejemplos por nodo durante dos rondas. El puerto de nodos respondió 401 a pedidos sin clave y 404 al acceso al panel.
+
+El 13 de diciembre de 2026 el equipo confirmó la conexión entre tres Mac físicas. Las [dos corridas por VPN](linea-base-vpn.json) terminaron con 36/40 aciertos cada una. Los reportes identifican procesos y chips. El [roadmap](../ROADMAP.md) propone repetir la medición con un proceso por equipo y latencias registradas para comparar rendimiento.
 
 Se midieron también 40 solicitudes secuenciales a `/api/classify` con el modelo cargado, sin entrenamiento concurrente y con conexión HTTP reutilizada en el mismo equipo. La mediana fue 13,0 ms y el percentil 95 fue 16,3 ms. Estos tiempos no describen el rendimiento con concurrencia empresarial. Las diferencias pequeñas entre puntajes individuales y por lote pueden afectar casos cercanos al umbral.
 

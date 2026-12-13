@@ -1,5 +1,7 @@
 # Nexo Maluma
 
+[Plan de ejecución y prompts para Max, Luciano y Martín](docs/hackathon/README.md) · [MVP de las tres Mac](README-Nexo.md) · [Roadmap](ROADMAP.md)
+
 **¿Puede una comunidad de X entrenar un modelo especializado con las computadoras que ya tiene?** Alguien publica un problema, los colaboradores prestan cómputo y el grupo recibe un modelo abierto que puede seguir usando cuando todos se desconectan.
 
 > **Estado · Propuesta técnica para Ship BA, 13 de diciembre de 2026.** El nombre de trabajo es Vaquita. Este repositorio contiene el diseño y un [ensayo reproducible de búsqueda local](#pruebas). Quedan por demostrar la ejecución internacional, el ajuste de pesos y la mejora del modelo.

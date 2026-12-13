@@ -1,0 +1,22 @@
+# Max · Coordinación, recuperación e integración
+
+Sos responsable del motor de entrenamiento por datos y de integrar Nexo en las tres Mac. Implementá el recorrido completo. Entregá avances funcionales, probalos y seguí hasta que el entrenamiento sobreviva a la pérdida de una Mac, pueda cambiar de coordinadora y funcione desde Play con ambos motores. Conservá evidencia de cada prueba y del último commit estable.
+
+## Prepará la rama y conectá los módulos
+
+Leé `README-Nexo.md` y `docs/hackathon/README.md`. Creá o retomá `codex/max-resume` desde la base común del índice, respetando el trabajo local. Ejecutá `./nexo.sh setup` y `./nexo.sh test`. Trabajá en `nexo/coordinator.py`, `nexo/__main__.py`, `nexo/checkpoints.py`, `nexo/scheduler.py`, `nexo/tasks.py`, `nexo/worker.py`, `nexo/model.py`, `tests/test_recovery*.py`, `tests/test_integration*.py`, los lanzadores de coordinación y `docs/recuperacion.md`. Sos el único que integra dependencias globales. Dejá intactos el frontend, el experimento de Luciano y el módulo de Martín.
+
+Primero implementá los puntos de integración del índice. Registrá los módulos disponibles antes de los estáticos en `create_app`. Montá la aplicación VPN de Luciano solo en `worker_app`. Asegurá exclusión entre motores con `admin.state.training_lock` desde antes de lanzar la tarea hasta su cierre, incluso al cancelar o fallar. Verificá con dobles que cada combinación de módulos arranca sola. Conservá la API de v1 y su cliente Swift. Incorporá `task_id`, capacidades y estado resumible. Validá el manifiesto y los hashes de cada tarea antes de usar sus datos, incluida la evaluación. Separá conjuntos, adaptadores y resultados por tarea. Evitá que el motor FedAvg cargue la base grande de Luciano.
+
+## Recuperá trabajo sin duplicarlo
+
+1. **Checkpoint durable.** Persistí al completar cada ronda el adaptador global, historial, particiones lógicas, hashes de datos y modelo, versión de LoRA, semillas, próxima ronda y configuración. Verificá los archivos y publicá el manifiesto atómicamente. Conservá otro checkpoint válido ante corrupción. El Adam actual se reinicia por ronda. Para recuperar dentro de una ronda guardá también el estado que haga falta o repetí los lotes sin confirmar. Separá checkpoint, candidato y versión aprobada para inferencia.
+2. **Pausa y recuperación.** Conservá el último checkpoint al detener y permití reanudar después de reiniciar. Implementá `POST /api/resume` según el índice. Si se interrumpe la ronda 4, restaurá la 3 y ejecutá la 4 una sola vez. Rechazá IDs viejos, cambios de datos, reanudaciones simultáneas y resultados vencidos.
+3. **Relevo automático.** Separá equipo, proceso y partición. Asigná lotes con vencimiento, renovación e intentos. Si una Mac se desconecta, reasigná el trabajo a las disponibles. Para tres particiones en dos Mac ejecutá tandas de dos y una desde el mismo adaptador. Promediá una sola vez por cantidad de ejemplos. Para clientes v1 usá identificadores físicos de trabajo de 32 caracteres hexadecimales distintos en los reintentos. Mantené el ID lógico de corrida estable. Una actualización tardía debe recibir 409.
+4. **Cambio de coordinadora.** Implementá exportación e importación verificadas y réplica cifrada a una ubicación autorizada. Impedí dos líderes simultáneos mediante una generación y un único escritor. Probá el relevo manual y, donde haya un registro compartido adecuado, la elección automática. Documentá cómo reconectar clientes y renovar credenciales con una IP autorizada. Mantené privados el panel y las claves. Identificá nodos con credenciales revocables y conservá la compatibilidad de la demo.
+
+## Integrá y probá en cada avance
+
+Ejecutá pruebas automatizadas de cierre abrupto, corrupción, datos distintos de igual longitud, entregas tardías y 3→2→3 nodos. Compará contra una corrida continua con tolerancia numérica explícita. Exigí ocho rondas, un solo aporte por partición y 160 ejemplos por ronda en el corpus de demo. Comprobá 401 sin clave y 404 para rutas administrativas sobre la VPN.
+
+Hacé commits por logro verificable y, con autorización, subí tu rama. Integrá las otras ramas conforme estén disponibles siguiendo el índice. Verificá en el navegador GitHub → oportunidad → Play → corte → recuperación → predicción → cambio reversible. Ejecutá la prueba de partición de Luciano y validá el modo por capas en las tres Mac. Documentá comandos, SHA, métricas reales, riesgos y última versión estable. No publiques releases ni despliegues.
