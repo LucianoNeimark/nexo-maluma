@@ -2,6 +2,10 @@
 
 Nexo conecta las Macs de tu equipo para ajustar Qwen. En el ejemplo, el modelo aprende a clasificar consultas de soporte sobre envíos, pagos, devoluciones y cuentas.
 
+## Visualizá el cómputo compartido en la Mac
+
+[Nexo Nodo 1.2](docs/nexo-nodo.md) muestra el aporte por nodo en una ronda de clasificación, el ensayo histórico de Qwen 14B en tres Mac y una simulación interactiva de hasta 64 equipos. Incluye un laboratorio de destilación que funciona sin conexión.
+
 ## Entrená con el agente de Nexo
 
 Abrí [Nexo Equipo](https://nexo-rondas.vercel.app/equipo/) con el archivo privado de operador `nexo-equipo.txt`. Elegí una meta de aciertos y el máximo de rondas. Podés cerrar el panel. Nexo mantiene el pedido en la nube y reparte los ejemplos entre los nodos disponibles.
