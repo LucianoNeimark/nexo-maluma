@@ -230,6 +230,10 @@ class Knowledge:
             return _hold("Se necesitan datos verificados del caso.", "pagos" if payment else "estado")
 
         topics = _topics(q)
+        # A review of an account or profile is not a video review. Do not
+        # infer which object the creator meant when both are mentioned.
+        if "review" in topics and _words(r"cuentas?|perfiles?|perfil|usuarios?").search(q):
+            return _hold("La revisión de una cuenta requiere asistencia del equipo.", "cuentas")
         if "link" in topics and not _words(
                 r"cuenta\w*|redes|red social|perfil\w*|instagram|tiktok|tik tok|ig|usuario").search(q):
             return _hold("No está claro qué cuenta se quiere vincular.")
