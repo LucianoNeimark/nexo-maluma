@@ -1,29 +1,33 @@
-// One public page URL only. Never include the current query, hash or a session secret.
+// Only copy public instructions. Never read the clipboard or the current URL parameters.
 const link = new URL("/unirse/", location.origin).href
 const messages = {
   link,
-  invite: "¿Me ayudás a entrenar un modelo de IA entre dos Macs? Nexo decide cómo repartir el trabajo al conectarnos. Seguí la guía en " + link + " Te paso por privado la invitación de Tailscale, el ZIP y la clave temporal.",
-  request: "Quiero sumar mi Mac a la prueba de Nexo. ¿Me pasás por privado la invitación de Tailscale y Nexo-A.zip?",
-  command: "./examples/product/Preparar-Nexo.command",
+  invite: "¿Te sumás al entrenamiento de Nexo? Seguí la guía en " + link +
+    " Te envío por privado Nexo-Swarm.zip, el acceso de Tailscale y el código para Aportar.command.",
+  request: "¿Me pasás por privado Nexo-Swarm.zip, el acceso de Tailscale a tu Mac y el código de la sesión?",
+  command: "./examples/product/Preparar-Swarm.command",
 }
 const notice = document.querySelector("#notice")
 const dialog = document.querySelector("dialog")
+dialog.querySelector(".close").addEventListener("click", () => dialog.close())
 let timeout
-for(const button of document.querySelectorAll("[data-copy]")){
-  button.addEventListener("click", async()=>{
-    const kind = button.dataset.copy, text = messages[kind]
+for (const button of document.querySelectorAll("[data-copy]")) {
+  button.addEventListener("click", async () => {
+    const kind = button.dataset.copy
+    const text = messages[kind]
     try {
       await navigator.clipboard.writeText(text)
-      notice.textContent = {link:"Enlace para aportar copiado", invite:"Mensaje copiado", request:"Pedido copiado", command:"Comando copiado"}[kind]
+      notice.textContent = {link:"Enlace copiado", invite:"Mensaje copiado", request:"Pedido copiado", command:"Comando copiado"}[kind]
       notice.hidden = false
       clearTimeout(timeout)
-      timeout = setTimeout(()=>{notice.hidden = true}, 2300)
+      timeout = setTimeout(() => { notice.hidden = true }, 2300)
     } catch {
-      const field = dialog.querySelector("textarea")
-      field.value = text
-      if(!dialog.open) dialog.showModal()
+      const field = dialog.querySelector("pre")
+      field.textContent = text
+      dialog.showModal()
       field.focus()
-      field.select()
+      const selection = window.getSelection()
+      selection?.selectAllChildren(field)
     }
   })
 }

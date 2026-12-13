@@ -1,6 +1,5 @@
-import {copyMessage, roleChoices} from "./contribute.js"
-// The production origin contains no credentials or training results.
-import {setupGlobe} from "./globe.js"
+import {copyMessage} from "./contribute.js"
+import {showNetwork} from "./swarm.js"
 
 const LOCAL = "http://127.0.0.1:18967"
 const STORAGE = "nexo.link.v1"
@@ -57,48 +56,58 @@ const gate = document.createElement("section")
 gate.id = "pair-mac"
 gate.lang = "es-AR"
 gate.innerHTML = `
-  <div class="pair-top"><div class="brand"><img src="/logo.svg" alt="" width="31" height="31">Nexo</div>
-    <a class="pair-guide" href="/coordinar/">Conectar dos Macs <span aria-hidden="true">→</span></a></div>
+  <div class="pair-top">
+    <a class="brand" href="/"><img src="/logo.svg" alt="" width="30" height="30">Nexo</a>
+    <div class="top-links">
+      <button id="pair-contribute" data-contribute type="button">Aportar sin VPN</button>
+      <a id="pair-team" href="/equipo/">Panel del equipo <span aria-hidden="true">↗</span></a>
+    </div>
+  </div>
   <div class="pair-shell">
     <div class="pair-copy">
       <div id="pair-menu">
-        <h1>Un modelo.<br>Varias Macs.</h1>
-        <p class="pair-idea">Dale una meta al agente de Nexo. Reparte el trabajo entre las Macs y elige cuándo parar.</p>
-        ${roleChoices(true)}
-        <div class="pair-local-actions">
-          <button type="button" id="pair-local">Usar solo esta Mac</button>
-          <a class="setup-link" href="#entrenar">Cómo prepararla</a>
+        <h1>Entrená IA <span>en equipo.</span></h1>
+        <p class="pair-idea">Cada computadora entrena una parte del modelo. <br>Si un nodo se va, Nexo reasigna sus capas.</p>
+        <div class="swarm-actions">
+          <a href="/unirse/">Sumarme al equipo <svg aria-hidden="true" width="18" height="18" viewBox="0 0 20 20"><path d="M3 10h14m-6-6 6 6-6 6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
+          <a href="/coordinar/">Crear sesión</a>
         </div>
-        <details id="pair-other"><summary>Vincular otro dispositivo</summary>
-          <p>Para manejar el panel desde otro dispositivo, pedí un código en <b>Dispositivos</b>. Si querés aportar tu Mac, elegí <a href="#aportar">Aportar mi computadora</a>.</p>
-          <form>
-            <label for="pair-code">Código del panel de un solo uso</label>
-            <input type="password" id="pair-code" autocomplete="off" spellcheck="false" required>
-            <button class="primary" type="submit">Vincular dispositivo</button>
-          </form>
-        </details>
+        <section id="swarm-network" aria-label="Cómo se distribuye el entrenamiento"></section>
       </div>
       <section id="pair-help" aria-labelledby="start-heading" hidden>
         <a class="setup-link" href="#inicio">← Volver</a>
         <h1 id="start-heading" tabindex="-1">Entrená en esta Mac</h1>
-        <p>Enseñale a Qwen a clasificar mensajes de clientes. Empezá con una Mac o <a class="pair-guide" href="/coordinar/">repartí las capas entre dos Macs</a>.</p>
+        <p>Enseñale a Qwen a clasificar mensajes de clientes. Empezá con una Mac o <a class="pair-guide" href="/coordinar/">coordiná una sesión con tu equipo</a>.</p>
         <ol class="nexo-steps">
           <li><b>Prepará tu Mac</b><p>Necesitás Apple Silicon, Python 3.12 y la carpeta del proyecto Nexo.</p>
             <button type="button" id="request-project" class="subtle">Copiar pedido de acceso al proyecto</button>
             <div class="copy-notice" id="project-status" role="status"></div>
           </li>
           <li><b>Abrí el coordinador</b><p>En <code>examples/product/cloud</code>, hacé doble clic en <strong>Abrir Nexo Web.command</strong> y dejá la ventana abierta. La primera vez se descarga el modelo.</p></li>
-          <li><b>Conectá y entrená</b><p>Permití el acceso a la red local si el navegador lo pide. Elegí <strong>Entrenar</strong>, confirmá las rondas y seguí el gráfico. Al final, elegí <strong>Probar modelo</strong>.</p></li>
+          <li><b>Conectá y entrená</b><p>Permití el acceso a la red local si el navegador lo pide. Elegí <strong>Entrenar</strong>, importá tus datos y confirmá las rondas. Al final, elegí <strong>Probar modelo</strong>.</p></li>
         </ol>
         <button type="button" class="primary" id="retry-local">Ya abrí Nexo · Conectar mi Mac →</button>
       </section>
       <p id="pair-status" role="status"></p>
     </div>
-    <div class="pair-map"><canvas width="500" height="500" aria-hidden="true"></canvas></div>
   </div>
-  <div class="pair-foot"><span>El entrenamiento se ejecuta en las Macs conectadas.</span></div>`
+  <div class="pair-foot">
+    <span>Apple Silicon <span aria-hidden="true">·</span> macOS 14+</span>
+    <div class="pair-utilities">
+      <button id="pair-local" type="button">Panel local</button>
+      <details id="pair-other"><summary>Vincular pantalla</summary>
+        <form>
+          <p>Usá el código de un solo uso que generaste en Dispositivos del panel local.</p>
+          <label for="pair-code">Código del panel</label>
+          <input type="password" id="pair-code" autocomplete="off" spellcheck="false" required>
+          <button class="primary" type="submit">Vincular pantalla</button>
+          <div id="screen-status" role="status"></div>
+        </form>
+      </details>
+    </div>
+  </div>`
 document.body.append(gate)
-const stopGlobe = setupGlobe(gate.querySelector("canvas"))
+showNetwork($("#swarm-network"))
 let connecting = false
 copyMessage($("#request-project"), $("#project-status"),
   "Quiero entrenar mi primer modelo en Nexo. ¿Me compartís por privado la carpeta del proyecto con Abrir Nexo Web.command y las instrucciones para preparar mi Mac?")
@@ -106,7 +115,7 @@ function firstVisit() {
   const guided = location.hash==="#entrenar"
   $("#pair-menu").hidden=guided
   $("#pair-help").hidden=!guided
-  if (location.hash==="#aportar") $("#pair-other").open=false
+  $("#pair-other").open=false
   if (!connecting) $("#pair-status").textContent=""
   if (guided) $("#start-heading").focus({preventScroll:true})
   window.scrollTo(0,0)
@@ -122,7 +131,7 @@ function controls(slug, rpc) {
   const teamLink = document.createElement("a")
   teamLink.href="/equipo/"
   teamLink.id="agent-link"
-  teamLink.textContent="Agente"
+  teamLink.textContent="Equipo"
   $(".topright").prepend(teamLink,button)
   const box = document.createElement("dialog")
   box.lang = "es-AR"
@@ -219,7 +228,7 @@ function controls(slug, rpc) {
 async function connect(mode) {
   if(connecting) return
   connecting=true
-  const notice=$("#pair-status")
+  const notice=mode==="other" ? $("#screen-status") : $("#pair-status")
   notice.textContent="Buscando el coordinador…"
   const connectButton = $("#pair-local"), retry = $("#retry-local")
   connectButton.disabled=retry.disabled=true
@@ -267,7 +276,6 @@ async function connect(mode) {
       return
     }
     window.removeEventListener("hashchange",firstVisit)
-    stopGlobe()
     controls(slug,rpc)
     document.body.classList.add("linked")
     gate.remove()
@@ -289,5 +297,15 @@ async function connect(mode) {
   }
 }
 $("#pair-local").onclick=$("#retry-local").onclick=()=>connect("local")
+$("#pair-other").addEventListener("toggle",()=>{
+  if($("#pair-other").open) $("#pair-code").focus()
+  else $("#pair-code").value=""
+})
+gate.addEventListener("keydown",event=>{
+  if(event.key==="Escape" && $("#pair-other").open) {
+    $("#pair-other").open=false
+    $("#pair-other summary").focus()
+  }
+})
 $("#pair-other form").onsubmit=event=>{event.preventDefault();connect("other")}
 if(!["#aportar","#entrenar"].includes(location.hash) && sessionStorage.getItem(STORAGE)) connect("restore")

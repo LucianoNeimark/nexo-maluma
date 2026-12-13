@@ -1,4 +1,4 @@
-"""Package the public Nexo UI, private team API, guides and replay into a new directory.
+"""Package the Nexo, its private team API and Swarm guides into a new directory.
 
 The build includes a private browser connector and no access codes.
 Run with python3 examples/product/cloud/build.py /path/to/new-site.
@@ -8,9 +8,13 @@ import argparse
 from pathlib import Path
 import re
 
+if __package__:
+    from .production import prepare
+else:
+    from production import prepare
+
 ROOT = Path(__file__).resolve().parents[3]
 WEB = ROOT / "web"
-REPLAY = ROOT / "examples" / "product" / "rondas"
 SHARED = ("logo.svg", "geist.woff2", "geist-mono.woff2", "Geist-LICENSE.txt")
 ASSETS = SHARED + (
     "index.html", "icons.svg", "Lucide-LICENSE.txt", "earth-dots.json", "earth-LICENSE.txt",
@@ -19,7 +23,6 @@ ASSETS = SHARED + (
     "board.css", "community.css", "forecast.css", "places.css", "product.css",
     "strategy.css", "style.css", "topology.css",
 )
-REPLAY_ASSETS = ("index.html", "demo.css", "demo.js")
 
 
 def between(source, start, end, replacement=""):
@@ -45,8 +48,9 @@ def transform(name, source):
         source = once(source, '<script type="module" src="/app.js"></script>',
                       '<link rel="stylesheet" href="/connect.css">\n'
                       '  <script type="module" src="/connect.js"></script>')
+        source = once(source, "Un modelo.<br>Varias Macs.", "Entrená IA<br>en equipo.")
         source = once(source, '<div id="home-roles"></div>',
-                      '<p>Nexo reparte el entrenamiento de un modelo de IA entre las Macs de tu equipo.</p>'
+                      '<p>Nexo reparte el entrenamiento de un modelo de IA entre las computadoras del equipo.</p>'
                       '<div id="home-roles"></div>')
         source = between(source, '                <option value="github">',
                          '              <p class="muted" id="source-info">', '              </select>\n')
@@ -56,7 +60,7 @@ def transform(name, source):
     elif name == "contribute.js":
         source = once(source, '<!-- private-kit -->',
                       '<p class="split-route"><a class="pair-guide" href="/unirse/">'
-                      '¿Recibiste Nexo-A.zip? Seguí la guía para dos Macs →</a></p>')
+                      '¿Tenés Nexo-Swarm.zip o Nexo-A.zip? Abrí la guía →</a></p>')
     elif name == "product.js":
         source = between(source, "function sourceFields() {", "const product =")
         source = once(source, '  $("#source-kind").onchange = sourceFields\n', '')
@@ -65,6 +69,7 @@ def transform(name, source):
                          'const result = await product("scan",{kind:"sample"})\n')
     elif name == "community.js":
         source = once(source, "Scan a repository", "Explore sample code")
+    source = prepare(name, source)
     if name.endswith(".js") and name != "globe.js" and re.search(r"\bfetch\s*\(", source):
         raise ValueError(f"Unrouted network call in {name}")
     return source
@@ -86,7 +91,7 @@ def build(destination):
         if name.endswith((".js", ".html")):
             data = transform(name, data.decode("utf8")).encode("utf8")
         public[name] = data
-    for name in ("connect.js", "connect.css", "vercel.json"):
+    for name in ("connect.js", "connect.css", "swarm.js", "vercel.json"):
         public[name] = asset(Path(__file__).resolve().parent, name)
     # Vercel only bundles the coordinator inside the function. No worker
     # runtime, model, datasets, operator credentials or checkout files.
@@ -97,10 +102,6 @@ def build(destination):
     public["api/_core/coordinator.mjs"] = asset(cloud, "coordinator.mjs")
     endpoint = asset(cloud / "api", "nexo.mjs").decode()
     public["api/nexo.mjs"] = once(endpoint, '"../coordinator.mjs"', '"./_core/coordinator.mjs"').encode()
-    for name in SHARED:
-        public["rondas/" + name] = public[name]
-    for name in REPLAY_ASSETS:
-        public["rondas/" + name] = asset(REPLAY, name)
 
     # The public guide only links to the Tailscale console and its official download.
     # A private kit, invitation URLs and session keys never belong in this build.
@@ -109,9 +110,9 @@ def build(destination):
     template = asset(cloud, "guide.html").decode()
     for route, role, title, heading, idea in (
         ("unirse", "guest", "Aportar mi Mac", "Sumá tu Mac.",
-         "Entrená un modelo de IA en equipo. El coordinador mide la velocidad de cada Mac y de la red para decidir cómo repartir las capas."),
-        ("coordinar", "host", "Coordinar la prueba", "Conectá dos Macs.",
-         "Tu Mac mide el rendimiento de ambos equipos y la conexión. Después elige cómo repartir las capas del modelo de IA."),
+         "Tu Mac aporta cómputo al modelo del equipo. Nexo mide la conexión y decide qué capas procesás."),
+        ("coordinar", "host", "Coordinar una sesión", "Coordiná el entrenamiento.",
+         "Tu Mac mide la red, reparte las capas y guarda el progreso del equipo."),
     ):
         data = template
         slots = {
@@ -128,7 +129,7 @@ def build(destination):
             raise ValueError("Unresolved guide template")
         public[route + "/index.html"] = data.encode()
     destination.mkdir(parents=True, exist_ok=False)
-    for directory in ("rondas", "unirse", "coordinar", "equipo", "api", "api/_core"):
+    for directory in ("unirse", "coordinar", "equipo", "api", "api/_core"):
         (destination / directory).mkdir()
     for name, data in public.items():
         (destination / name).write_bytes(data)
