@@ -11,6 +11,7 @@ from nexo.coordinator import create_app, worker_app
 from nexo.product.api import install
 from nexo.product.datasets import LABELS, load_split
 from nexo.weights import REVISION
+from nexo.worker import Job
 
 ADMIN = {"X-Nexo": "1"}
 TOKEN = "panel-test"
@@ -23,6 +24,10 @@ class Engine:
 
     def __init__(self):
         self.rows = []
+
+    async def evaluate_rows(self, weights, rows):
+        self.rows = rows
+        return await self.evaluate(weights)
 
     async def evaluate(self, weights):
         return dict(accuracy=0, correct=0, total=len(self.rows), loss=1, scores=[])
@@ -93,12 +98,14 @@ def next_task(client):
     raise AssertionError(client.get("/api/state").json())
 
 
-def upload(client):
+def upload(client, train_size=len(LABELS)):
     uid = post(client, "product/uploads", authorized=True, source="panel-test").json()["upload_id"]
     path = "product/uploads/" + uid
     for split in ("train", "eval", "test"):
-        rows = [dict(text=f"Consulta {split} de {label}", label=label) for label in LABELS]
-        assert post(client, path + "/batch", split=split, rows=rows).status_code == 200
+        size = train_size if split == "train" else len(LABELS)
+        rows = [dict(text=f"Consulta {split} {i}", label=LABELS[i % len(LABELS)]) for i in range(size)]
+        for i in range(0, size, 80):
+            assert post(client, path + "/batch", split=split, rows=rows[i:i+80]).status_code == 200
     return post(client, path + "/finish").json()["task_id"]
 
 
@@ -142,9 +149,13 @@ def test_standalone_panel_validates_selection_and_switches_back_to_v1(tmp_path):
         started = post(client, "start", rounds=2, task_id=task_id).json()
         assert started["task_id"] == task_id and started["samples"] == 4
         assert started["rounds"] == 2 and started["status"] in ("training", "evaluating")
-        assert engine.rows == load_split(tmp_path, task_id, "eval")
         job = next_task(client)
-        assert job["run"] == started["run"]
+        assert engine.rows == load_split(tmp_path, task_id, "eval")
+        if state["capabilities"].get("resume"):
+            # In the recovery coordinator each lease has a distinct job ID.
+            assert re.fullmatch("[0-9a-f]{32}", job["run"])
+        else:
+            assert job["run"] == started["run"]
         assert sorted(r["text"] for r in job["rows"]) == sorted(
             r["text"] for r in load_split(tmp_path, task_id, "train"))
         assert post(client, "start", rounds=1).status_code == 409
@@ -158,5 +169,55 @@ def test_standalone_panel_validates_selection_and_switches_back_to_v1(tmp_path):
         assert poll(client).status_code == 204
         legacy = post(client, "start", rounds=1).json()
         assert legacy["task_id"] is None and legacy["samples"] == 160
-        assert len(engine.rows) == 40 and len(next_task(client)["rows"]) == 160
+        assert len(next_task(client)["rows"]) == 160
+        if not state["capabilities"].get("resume"):
+            assert len(engine.rows) == 40
         assert post(client, "stop").json()["status"] == "stopped"
+
+
+def test_v1_per_worker_limit_preserves_previous_selection(tmp_path, monkeypatch):
+    from examples.product.serve import make_panel
+
+    engine = Engine()
+    with local(make_panel(engine, TOKEN, tmp_path)) as client:
+        first = upload(client)
+        at_limit = upload(client, 480)
+        too_many = upload(client, 481)
+        for name in "abcd":
+            worker = {**POLL, "id": name * 32, "name": name}
+            assert client.post("/worker/poll", headers=AUTH, json=worker).status_code == 204
+        assert post(client, "start", task_id=first).status_code == 200
+        assert post(client, "stop").status_code == 200
+        before = engine.rows
+        # A stale node still appears in /state but is pruned before dispatch.
+        monkeypatch.setattr("nexo.coordinator.Node.online", lambda node: node.name != "d")
+        response = post(client, "start", task_id=too_many)
+        if client.get("/api/state").json()["capabilities"].get("resume"):
+            # The integrated coordinator already partitions larger tasks into wire batches.
+            assert response.status_code == 200 and response.json()["samples"] == 481
+            assert len(Job.model_validate(next_task(client), strict=True).rows) <= 160
+            assert post(client, "stop").status_code == 200
+            return
+        assert response.status_code == 422 and "480" in response.json()["detail"]
+        state = client.get("/api/state").json()
+        assert state["task_id"] == first and state["samples"] == 4 and state["status"] == "stopped"
+        assert engine.rows is before
+
+        started = post(client, "start", task_id=at_limit).json()
+        assert started["task_id"] == at_limit
+        assert [n["samples"] for n in started["workers"]] == [160, 160, 160]
+        assert len(Job.model_validate(next_task(client), strict=True).rows) == 160
+        assert post(client, "stop").status_code == 200
+
+
+def test_separate_identifiers_for_two_calls_on_one_line(tmp_path, monkeypatch):
+    from nexo.product import api
+
+    def scan(files):
+        return [dict(path="example.ts", line=1, dynamic=False, task="classification",
+                     confidence="medium") for _ in range(2)]
+
+    monkeypatch.setattr(api, "scan_files", scan)
+    candidates = api.analyze(api.Source(kind="sample"))["candidates"]
+    assert candidates[0]["id"] != candidates[1]["id"]
+    assert candidates == api.analyze(api.Source(kind="sample"))["candidates"]
