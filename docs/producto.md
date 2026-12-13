@@ -37,6 +37,29 @@ On the coordinator, run `Coordinar.command`, open [the session monitor](https://
 
 The [Vercel team panel](https://nexo-rondas.vercel.app/equipo/) runs a separate data-parallel protocol. Each participating Mac loads the whole model and submits updates over HTTPS. Its contributor code cannot start a private layer-split session.
 
+### Scale the Vercel team to 20 contributors
+
+This release raises the earlier four-worker team limit to **20 online clients**. On each Mac with the updated project, run `./nexo.sh setup` once and open [Aportar-en-Nexo.command](../examples/product/Aportar-en-Nexo.command). Enter the code from the [team panel](https://nexo-rondas.vercel.app/equipo/) in Terminal. Wait for the expected online count and dataset confirmations before starting if everyone should participate in the first round. Workers use the same complete local Qwen 0.5B. A larger model that cannot fit on one machine requires the separate pipeline workflow.
+
+1. Workers check the local model revision and ordered synthetic corpus. The handshake includes the two SHA-256 hashes. A mismatch fails before dispatch. Legacy workers verify locally and are shown separately. A matching digest is a compatibility check for trusted peers.
+2. Each round covers 160 messages in 20 balanced batches of eight. The coordinator optimizes the slowest predicted completion time by dynamic programming over workers and batch offsets, accounting for cached inputs and timing variability. A new node can split an unsent range or pick up a released assignment. If everything is in flight it waits for the next opportunity. With 20 nodes, each receives one batch.
+3. The optional **Más pasos locales en equipos grandes** setting is off by default. With compatible clients it enables two passes per local assignment for 10–19 nodes and five for 20. A participant reuses cached frozen features for extra local Adam steps. It returns one adapter per assignment. The coordinator weights that result by unique examples only. With older clients present at planning time or fewer than 10 nodes, training uses one pass. An older replacement can finish one assignment using a single pass. The panel flags the mixed round.
+4. Updated workers send heartbeats every four seconds. After 16 seconds of silence, the next request can release the missing work. Legacy leases expire after 120 seconds. A clean departure releases work immediately. One conditional write records the accepted task and its weighted FP64 sum. An identical retry of the latest accepted result by an updated worker receives a duplicate acknowledgment. Late results from reassigned leases are rejected. Concurrent requests on a single warm instance can share a write. Independent instances retry on version conflicts.
+
+One private Blob is still the coordination point per team. Active multi-pass runs, teams over four clients and partial sums use state version 2. Older clients can connect to the new service. Drain active work and return to a group of at most four before deploying an old service that only understands version 1.
+
+#### Reproduce the checks
+
+```sh
+node --test tests/product/*.test.mjs
+.venv/bin/python -B -m pytest -q tests/test_product_cloud_node.py tests/test_product_guides.py
+# Real model, private local pipes, no production traffic
+.venv/bin/python -B tests/product/cloud-mlx.py
+.venv/bin/python -B tests/product/cloud-mlx.py --scale
+```
+
+In a single-Mac run with six logical IDs, a worker left with 24 messages pending. Its replacement completed those messages. All 160 indices were counted once and the aggregate matched NumPy byte for byte. In a separate four-round run with 20 logical IDs, the one-pass configuration scored 18/40 on the final validation and the five-pass configuration scored 32/40. Both used the same 40 synthetic validation messages throughout. The extra passes consumed more compute. These results measure a specific training recipe. They do not establish generalization, multi-Mac speedup or throughput across countries.
+
 ### Negotiate storage before loading Qwen 14B
 
 This preflight is independent of 0.5B training. On each of three Macs, set `--root` to the local directory containing the pinned config.json and model.safetensors.index.json for Qwen2.5-14B-Instruct. The revision and checksums live in `nexo/pipeline/large.py`. The default directory is `.cache/qwen14-bf16`.
