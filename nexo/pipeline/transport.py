@@ -4,6 +4,7 @@ import hashlib
 import hmac
 import json
 import math
+import os
 import re
 import struct
 import subprocess
@@ -23,6 +24,7 @@ NAME = re.compile(r"[a-zA-Z0-9_-]{1,36}")
 _HEX = re.compile(r"[0-9a-f]{32}")
 _TYPES = {"<f4", "<i4", "<u4", "<i8", "|u1"}
 _MAGIC = b"NXP1"
+FAST_WIRE = "compact-poll-v1"
 
 
 def _require(condition):
@@ -105,6 +107,94 @@ def unpack(data: bytes) -> tuple[dict, dict[str, np.ndarray]]:
     return meta, arrays
 
 
+# NXC1 wraps NXP1 with a uint16 count and a tag per tensor in descriptor
+# order. Only the network channel negotiates it. Checkpoints always use NXP1.
+_COMPACT_MAGIC = b"NXC1"
+_RAW, _BF16, _FP16 = range(3)
+
+
+def _encode(x):
+    if x.ndim != 3 or x.dtype.str != "<f4":
+        return _RAW, x
+    _require(np.isfinite(x).all())
+    bits = x.view("<u4")
+    # MLX BF16 values widened to FP32 have zero low words. Check without
+    # allocating a mask the size of the whole activation.
+    if not (np.bitwise_or.reduce(bits, axis=None) & 0xffff):
+        words = np.ascontiguousarray(x).view("<u2")[..., 1::2].copy()
+        tag = _BF16
+    else:
+        with np.errstate(over="ignore", under="ignore"):
+            words = x.astype("<f2", order="C")
+            if not np.array_equal(words.astype("<f4").view("<u4"), bits):
+                return _RAW, x
+        tag = _FP16
+    return tag, words.view(np.uint8).reshape(*x.shape, 2)
+
+
+def pack_frame(meta, arrays, *, compact=False):
+    if not compact:
+        return pack(meta, arrays)
+    _require(isinstance(arrays, dict) and len(arrays) <= 512)
+    total = 8
+    for x in arrays.values():
+        _require(isinstance(x, np.ndarray) and x.size)
+        total += x.nbytes
+        _require(total <= MAX_FRAME)
+    tags = bytearray()
+    tensors = {}
+    saved = 0
+    for name, x in arrays.items():
+        tag, encoded = _encode(x)
+        tensors[name] = encoded
+        tags.append(tag)
+        saved += x.nbytes - encoded.nbytes
+    if saved <= 6 + 3 * len(tags):
+        return pack(meta, arrays)
+    try:
+        inner = pack(meta, tensors)
+    except ValueError:
+        # Two extra shape characters per compact tensor can tip the header
+        # over its cap. Keep any valid baseline frame interoperable.
+        return pack(meta, arrays)
+    prefix = _COMPACT_MAGIC + struct.pack("!H", len(tags)) + tags
+    # Include the wrapper and the (slightly larger) packed header in the
+    # expanded size bound. Near the limit, use plain NXP1 if it fits.
+    if len(prefix) + len(inner) + saved > MAX_FRAME:
+        return pack(meta, arrays)
+    return prefix + inner
+
+
+def unpack_frame(data, *, compact=False):
+    if not compact or data[:4] != _COMPACT_MAGIC:
+        return unpack(data)
+    _require(6 <= len(data) <= MAX_FRAME)
+    count, = struct.unpack_from("!H", data, 4)
+    _require(1 <= count <= 512 and len(data) >= 6 + count)
+    tags = data[6:6 + count]
+    _require(any(tags) and all(tag in (_RAW, _BF16, _FP16) for tag in tags))
+    meta, arrays = unpack(data[6 + count:])
+    _require(len(arrays) == count)
+    # Validate the entire expanded frame before allocating any FP32 result.
+    expanded = len(data)
+    for tag, x in zip(tags, arrays.values()):
+        if tag:
+            _require(x.dtype == np.uint8 and x.ndim == 4 and x.shape[-1] == 2)
+            expanded += x.nbytes
+    _require(expanded <= MAX_FRAME)
+    for tag, (name, x) in zip(tags, arrays.items()):
+        if tag:
+            words = x.view("<u2").reshape(x.shape[:-1])
+            if tag == _BF16:
+                y = np.left_shift(words, 16, dtype="<u4").view("<f4")
+            else:
+                with np.errstate(invalid="ignore"):  # Reject signaling NaNs below.
+                    y = words.view("<f2").astype("<f4")
+            _require(np.isfinite(y).all())
+            arrays[name] = y
+    return meta, arrays
+
+
 @cache
 def machine_id() -> str:
     """Same opaque ID across processes on one boot. Zero means unverified."""
@@ -148,17 +238,23 @@ class _Peer:
     pending: asyncio.Event = field(default_factory=asyncio.Event)
     job: _Job | None = None
     polling: bool = False
+    fast: bool = False
 
 
 class Hub:
     """One RPC in flight per peer. Both listeners run on the same event loop."""
 
-    def __init__(self, token: str):
+    def __init__(self, token: str, *, fast=None):
         self._auth = f"Bearer {token}".encode("ascii") if token else None
+        self.fast = os.getenv("NEXO_SPLIT_WIRE") != "legacy" if fast is None else fast
         self._peers: dict[str, _Peer] = {}
         self.transfer_bytes = 0
         self.app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None, redirect_slashes=False)
         self.app.post("/v1")(self._exchange)
+
+    def session_id(self, name):
+        """Check ownership without making session identifiers part of public state."""
+        return self._peers[name].session if name in self.nodes() else None
 
     def nodes(self):
         now = time.monotonic()
@@ -173,7 +269,10 @@ class Hub:
             raise ConnectionError("Etapa no disponible.")
         peer = self._peers[node]
         key = {**identity(meta), "id": uuid.uuid4().hex}
-        payload = pack({"id": key["id"], "input": meta}, arrays)
+        envelope = {"id": key["id"], "input": meta}
+        if peer.fast:
+            envelope["wire"] = FAST_WIRE
+        payload = pack_frame(envelope, arrays, compact=peer.fast)
         future = asyncio.get_running_loop().create_future()
         peer.job = _Job(key, payload, time.monotonic() + timeout, future)
         peer.pending.set()
@@ -205,8 +304,13 @@ class Hub:
                         raise HTTPException(413)
                     data.extend(chunk)
             _require(len(data) == int(length))
-            meta, arrays = unpack(data)
+            meta, arrays = unpack_frame(data, compact=self.fast)
+            if data[:4] == _COMPACT_MAGIC:
+                name = meta.get("name")
+                peer = self._peers.get(name) if isinstance(name, str) else None
+                _require(meta.get("kind") == "result" and peer and peer.fast)
             self.transfer_bytes += len(data)
+            del data
             return await self._route(meta, arrays)
         except (ClientDisconnect, TimeoutError):
             raise HTTPException(408) from None
@@ -226,7 +330,8 @@ class Hub:
             if peer is None:
                 if len(self._peers) >= 8:
                     raise HTTPException(409, "Límite de nodos.")
-                peer = self._peers[name] = _Peer(machine, session, time.monotonic())
+                fast = self.fast and meta.get("wire") == FAST_WIRE
+                peer = self._peers[name] = _Peer(machine, session, time.monotonic(), fast=fast)
             return await self._poll(peer)
         if not peer:
             raise HTTPException(409, "Sesión vencida.")
@@ -235,6 +340,7 @@ class Hub:
             del self._peers[name]
             if job and not job.reply.done():
                 job.reply.set_exception(ConnectionError("Nodo desconectado."))
+            peer.pending.set()
             return Response(status_code=204)
         _require(kind in ("result", "error"))
         key = meta.get("key")
@@ -245,7 +351,16 @@ class Hub:
         peer.seen = time.monotonic()
         if kind == "result":
             _require(isinstance(meta.get("output"), dict))
+            # With both peers upgraded, the result request doubles as the next
+            # long poll. Clear the old signal *before* waking the caller, so it
+            # cannot be mistaken for a new job. Probes still measure two RTTs.
+            again = (peer.fast and meta.get("wire") == FAST_WIRE
+                     and key["op"] not in ("probe", "finish", "close"))
+            if again:
+                peer.pending.clear()
             job.reply.set_result((meta["output"], arrays))
+            if again:
+                return await self._poll(peer)
         else:
             job.reply.set_exception(ConnectionError("La etapa rechazó la operación."))
         return Response(status_code=204)

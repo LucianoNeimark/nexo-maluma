@@ -10,12 +10,16 @@ from pathlib import Path
 
 import httpx
 
-from nexo.pipeline.transport import MAX_FRAME, MIME, NAME, identity, machine_id, pack, unpack
+from nexo.pipeline.transport import (
+    FAST_WIRE, MAX_FRAME, MIME, NAME, _COMPACT_MAGIC, identity, machine_id, pack_frame, unpack_frame,
+)
 from nexo.worker import coordinator_url
 
 
 def exchange(client, meta, arrays):
-    with client.stream("POST", "/pipeline/v1", content=pack(meta, arrays)) as response:
+    compact = meta.get("wire") == FAST_WIRE
+    frame = pack_frame(meta, arrays, compact=compact)
+    with client.stream("POST", "/pipeline/v1", content=frame) as response:
         if response.status_code == 204:
             return None
         if response.status_code != 200:
@@ -32,15 +36,23 @@ def exchange(client, meta, arrays):
             data.extend(chunk)
         if len(data) != int(length):
             raise ValueError("Respuesta incompleta.")
-        return unpack(data)
+        envelope, tensors = unpack_frame(data, compact=compact)
+        if data.startswith(_COMPACT_MAGIC) and envelope.get("wire") != FAST_WIRE:
+            raise ValueError("Respuesta compacta sin confirmación del servidor.")
+        return envelope, tensors
 
 
 def serve(client, name, handler):
     peer = {"name": name, "session": uuid.uuid4().hex, "machine": machine_id()}
+    poll = {**peer, "kind": "poll"}
+    if os.getenv("NEXO_SPLIT_WIRE") != "legacy":
+        poll["wire"] = FAST_WIRE
     active = False
+    job = None
     try:
         while True:
-            job = exchange(client, {**peer, "kind": "poll"}, {})
+            if job is None:
+                job = exchange(client, poll, {})
             if not active:
                 print(f"{name} conectado. Ctrl+C para salir.", flush=True)
                 active = True
@@ -57,8 +69,15 @@ def serve(client, name, handler):
                 # Never include raw data, paths or credentials in remote errors.
                 exchange(client, {**peer, "kind": "error", "key": key}, {})
                 raise ConnectionError("La etapa rechazó la operación.") from None
-            exchange(client, {**peer, "kind": "result", "key": key, "output": output}, tensors)
-            del job, arrays, tensors
+            result = {**peer, "kind": "result", "key": key, "output": output}
+            if "wire" in poll and envelope.get("wire") == FAST_WIRE:
+                result["wire"] = FAST_WIRE
+            # A legacy server returns 204 and gets a normal poll next time.
+            del job, arrays
+            job = exchange(client, result, tensors)
+            del tensors
+            if job is not None and "wire" not in result:
+                raise ValueError("Trabajo no negociado en una respuesta.")
     finally:
         if active:
             with suppress(httpx.HTTPError, ConnectionError, ValueError):

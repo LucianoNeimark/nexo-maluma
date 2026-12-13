@@ -291,3 +291,22 @@ Cuando el inventario local se trunca, elegí archivos confirmados relativos a la
 ```
 
 Se crea una vista temporal local con los objetos Git seleccionados, sin ejecutar archivos ni leer el árbol de trabajo. El informe conserva el SHA de origen y los identificadores de llamada de esa revisión. El análisis queda limitado a las rutas elegidas, con los mismos límites de tamaño. Requiere un clon independiente, sin enlaces ni almacenes compartidos. Una referencia a un modelo configurable necesita verificación con el responsable del despliegue.
+
+### Comparar el transporte de los prefijos congelados
+
+El canal HTTP negocia `compact-poll-v1` al registrarse el cliente. Ambos extremos conservan NXP1 para pares anteriores. El modo automático envía una representación de 16 bits solo si es posible reconstruir **todos** los bits del tensor FP32 original. Los demás tensores mantienen el formato completo. Los checkpoints conservan su formato original. Al entregar un resultado, la misma solicitud puede recibir la próxima operación durante un máximo de dos segundos. El coordinador ya puede consumir el resultado durante esa espera. Las operaciones de calibración y cierre se confirman por separado. Para desactivar ambas optimizaciones, iniciá el cliente o el coordinador con `NEXO_SPLIT_WIRE=legacy`.
+
+```sh
+export HF_HUB_OFFLINE=1
+./nexo.sh test tests/test_pipeline_wire.py tests/test_pipeline_fast.py tests/test_pipeline_transport.py
+.venv/bin/python -m scripts.split_jobs --rows 28 --tokens 310 --output runs/trafico-local.json
+```
+
+La última orden usa los pesos de Qwen3 4B a 4 bits ya disponibles. En una sola M4 de 24 GiB, dos procesos calcularon las capas 0–15 y 16–31 con el mismo lote sintético, por HTTP en loopback. Se excluye una fila de calentamiento. El tráfico suma los cuerpos de los mensajes del canal durante 28 filas. Los picos MLX incluyen carga y calentamiento.
+
+| Modo | Bytes | Tiempo (s) | Tokens/s | Pico de las etapas (bytes) |
+|---|---:|---:|---:|---:|
+| Anterior | 266.733.196 | 23,057 | 376,47 | 1.581.064.328 y 1.364.975.752 |
+| Automático | 133.402.992 | 23,072 | 376,21 | 1.581.064.328 y 1.364.975.752 |
+
+Los SHA-256 de las salidas coincidieron para las dos etapas. Los 44.441.600 valores fueron finitos. El tráfico bajó 49,99 %. La diferencia de 16 ms en esta corrida no demuestra una mejora de tiempo local. Para medir el impacto en la VPN se necesita repetir con las mismas tres Mac, semilla, corpus, modelo y pasos, alternando los modos. Este ensayo mide los prefijos congelados. Excluye la actualización de LoRA en el sufijo.
