@@ -20,6 +20,10 @@ OWNER_REPO = re.compile(r"[a-zA-Z0-9][a-zA-Z0-9-]{0,38}/[a-zA-Z0-9_][a-zA-Z0-9_.
 REF = re.compile(r"[a-zA-Z0-9_][a-zA-Z0-9_./-]{0,159}")
 SHA = re.compile("[0-9a-f]{40}")
 PARSE_LIMIT = 160
+_SDK_PATH = re.compile(
+    r"(?:^|[/._-])(?:openai|anthropic|ai|llms?|agents?|assistants?|chatbots?|prompts?|"
+    r"completions?|inference|models?|clients?|config|settings|env)(?=$|[/._-])", re.I)
+_TEST_PATH = re.compile(r"(?:^|[/._-])(?:tests?|spec|fixtures?|mocks?)(?=$|[/._-])", re.I)
 
 
 def _command(args, limit, deadline, *, payload=None):
@@ -163,11 +167,14 @@ def inspect_source(kind: str, repo: str, ref: str = "HEAD") -> dict:
     deadline = monotonic() + 45
     try:
         sha, tree, read = (_local if kind == "local" else _github)(repo, ref, deadline)
+        eligible = [item for item in tree if _eligible(item[0], item[1])]
+        # Rank local paths using tree metadata only. Never read extra blobs to
+        # find the SDK, and keep the original order when the project fits.
+        if kind == "local" and (len(eligible) > PARSE_LIMIT or sum(e[2] for e in eligible) > MAX_TEXT):
+            eligible.sort(key=lambda e: (bool(_TEST_PATH.search(e[1])), not _SDK_PATH.search(e[1])))
         entries, total, omitted = [], 0, 0
-        for mode, path, size, oid in tree:
-            if not _eligible(mode, path):
-                continue
-            if not (0 <= size <= MAX_FILE) or total + size > MAX_TEXT or len(entries) >= (
+        for mode, path, size, oid in eligible:
+            if not (0 < size <= MAX_FILE) or total + size > MAX_TEXT or len(entries) >= (
                 PARSE_LIMIT if kind == "local" else 80
             ):
                 omitted += 1

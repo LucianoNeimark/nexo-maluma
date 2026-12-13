@@ -57,6 +57,78 @@ export async function respond(q: string) {
     assert "PRIVATE" not in json.dumps(candidate)
 
 
+def test_nullable_sdk_factory_and_config_default_are_only_review_context():
+    files = {
+        "service/client.ts": '''
+import Bot from "@anthropic-ai/sdk";
+let cached: Bot | undefined;
+export function connect(): Bot | undefined {
+    if (cached) return cached;
+    if (!enabled) return undefined;
+    cached = new Bot();
+    return cached;
+}
+''',
+        "service/main.ts": '''
+import { connect } from "./client";
+const instance = connect();
+if (instance) instance.messages.parse({ model: readModel(), messages: [] });
+''',
+        "settings.ts": '''
+const settings = schema.object({
+    ANTHROPIC_MODEL: schema.preprocess(clean, schema.string().default("claude-3-5-sonnet")),
+    OPENAI_MODEL: schema.string().default("gpt-4o-mini"),
+    OTHER: schema.string().default("sk-PRIVATE"),
+});
+''',
+    }
+    row, = scan_files(files)
+    assert row["provider"] == "anthropic" and row["evidence"].startswith("anthropic.messages.parse")
+    assert row["configured_default"] == "claude-3-5-sonnet"
+    assert row["dynamic"] and row["model"] is None and row["confidence"] == "low"
+    assert "PRIVATE" not in json.dumps(row)
+    files["service/client.ts"] = files["service/client.ts"].replace("Bot | undefined", "Bot | Other")
+    assert not scan_files(files)
+
+
+@pytest.mark.parametrize("other", [
+    'schema.string().default("claude-3-opus")', 'schema.string().default("sk-PRIVATE")',
+    'schema.string().default("gpt-4o")', 'schema.string().default(getSecret())',
+])
+def test_multiple_or_unknown_defaults_never_resolve_runtime_parameter(other):
+    files = {
+        "config.ts": 'const a = {ANTHROPIC_MODEL: schema.string().default("claude-3-5-sonnet")}',
+        "settings.ts": 'const b = {ANTHROPIC_MODEL: ' + other + '}',
+        "bot.ts": '''
+import type SDK from "@anthropic-ai/sdk";
+function send(bot: SDK, model: string) {
+    return bot.messages.create({model, messages: []});
+}
+''',
+    }
+    row, = scan_files(files)
+    assert row["dynamic"] and "configured_default" not in row and "PRIVATE" not in json.dumps(row)
+    del files["config.ts"]
+    if "claude-3-opus" not in other:
+        assert "configured_default" not in scan_files(files)[0]
+
+
+def test_static_model_takes_precedence_over_config_and_ignores_comments():
+    files = {
+        "config.ts": 'const c = {OPENAI_MODEL: z.string().default("gpt-4o-mini")}',
+        "app.ts": '''
+import OpenAI from "openai";
+const bot = new OpenAI();
+// const d = {OPENAI_MODEL: z.string().default("gpt-4o")};
+bot.responses.create({model: "gpt-4.1-mini"});
+bot.responses.create({model: getModel()});
+''',
+    }
+    fixed, dynamic = scan_files(files)
+    assert fixed["model"] == "gpt-4.1-mini" and "configured_default" not in fixed
+    assert dynamic["model"] is None and dynamic["configured_default"] == "gpt-4o-mini"
+
+
 @pytest.mark.parametrize("path,code", [
     ("agent.py", '''
 import openai as sdk

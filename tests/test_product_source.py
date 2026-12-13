@@ -9,6 +9,38 @@ import pytest
 from nexo.product import source
 
 
+def test_large_local_tree_prioritizes_sdk_and_config_before_reading_blobs(monkeypatch):
+    contents = {
+        "demo/agent.test.ts": b"throw Error()",
+        "ui/widget.ts": b"const x = 1",
+        "ui/empty.ts": b"",
+        "vendor/llm.ts": b"throw Error()",
+        "web/.env.ts": b"throw Error()",
+        "web/config.ts": b'const schema = { OPENAI_MODEL: z.string().default("gpt-4o") }',
+        "web/llm/invoke.ts": b'import Bot from "openai"; new Bot().responses.create({model: find()})',
+    }
+    tree = [("100644", name, len(data), "b" * 40) for name, data in contents.items()]
+    reads = []
+
+    def read(entries):
+        for name, _ in entries:
+            reads.append(name)
+            yield name, contents[name]
+
+    monkeypatch.setattr(source, "_local", lambda *_: ("a" * 40, tree, read))
+    monkeypatch.setattr(source, "PARSE_LIMIT", 2)
+    result = source.inspect_source("local", "demo")
+    assert reads == ["web/config.ts", "web/llm/invoke.ts"]
+    assert result["files"] == 2 and result["warnings"][0].startswith("Skipped 3 files")
+    row, = result["candidates"]
+    assert row["configured_default"] == "gpt-4o" and row["dynamic"]
+    reads.clear()
+    monkeypatch.setattr(source, "MAX_TEXT", len(contents["web/config.ts"]))
+    result = source.inspect_source("local", "demo")
+    assert sum(len(contents[path]) for path in reads) <= source.MAX_TEXT
+    assert result["files"] == 1 and result["candidates"] == []
+
+
 def test_real_git_snapshot_no_checkout_or_execution(tmp_path):
     root = tmp_path / "demo"
     root.mkdir()
