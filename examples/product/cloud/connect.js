@@ -242,12 +242,26 @@ async function connect(mode) {
     if(!state.ok || !Array.isArray((await state.json()).workers)) throw Error()
     sessionStorage.setItem(STORAGE,JSON.stringify([slug,code]))
     if(mode!=="restore" && location.hash!=="#aportar") history.replaceState(null,"","#entrenamiento")
-    window.removeEventListener("hashchange",firstVisit)
     window.nexoFetch=rpc
+    // The coordinator is already reachable. A failed dynamic import during a
+    // rollout needs a fresh page, not a new pairing or another one-time code.
+    try {
+      await import("./app.js")
+    } catch {
+      const reload = document.createElement("button")
+      reload.type="button"
+      reload.className="subtle"
+      reload.id="reload-panel"
+      reload.textContent="Recargar el panel"
+      reload.onclick=()=>location.reload()
+      notice.replaceChildren("Tu Mac está conectada. Faltan archivos del panel.", reload)
+      reload.focus()
+      return
+    }
+    window.removeEventListener("hashchange",firstVisit)
     stopGlobe()
-    document.body.classList.add("linked")
     controls(slug,rpc)
-    await import("./app.js")
+    document.body.classList.add("linked")
     gate.remove()
   } catch {
     sessionStorage.removeItem(STORAGE)
