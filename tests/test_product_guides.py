@@ -33,6 +33,7 @@ def test_guides_are_built_without_private_assets(monkeypatch, tmp_path):
         assert before.rfind("<details>") > before.rfind("</details>") and "</details>" in after
         assert "Conectar.command" in after
     host = (root / "coordinar/index.html").read_text()
+    assert 'href="/sesion/"' in host
     assert "Coordinar.command" in host and "Preparar-Swarm.command" in host
     assert 'href="https://login.tailscale.com/admin/machines"' in host
     guest = (root / "unirse/index.html").read_text()
@@ -73,6 +74,7 @@ def test_public_site_has_no_demo_or_private_payload(tmp_path):
         assert not any(word in content for word in (
             "demo", "replay", "checkpoint", "nexo1.", "12 capas", "/rondas/"))
     assert {str(p.relative_to(root)) for p in root.rglob("*") if p.is_file()} == {
+        "sesion/index.html", "session.js", "session.css",
         "equipo/index.html", "equipo.js", "equipo.css", "package.json", "package-lock.json",
         "api/nexo.mjs", "api/_core/coordinator.mjs",
         *cloud.ASSETS, "connect.js", "swarm.js", "guide.js", "guide.css", "connect.css",

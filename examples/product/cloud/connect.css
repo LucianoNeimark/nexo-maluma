@@ -7,7 +7,7 @@ body:not(.linked)>:not(#pair-mac):not(#contribute) {display:none!important}
 .pair-top img{filter:grayscale(1) brightness(.35)}
 .top-links,.pair-utilities{gap:24px;font-size:14px;font-weight:490;letter-spacing:-.016em}
 .top-links>button,.pair-utilities{color:#54555b}
-.top-links button:hover,.pair-utilities button:hover,.pair-utilities summary:hover{color:var(--blue)}
+.top-links button:hover,.pair-utilities a:hover,.pair-utilities button:hover,.pair-utilities summary:hover{color:var(--blue)}
 #pair-team,.swarm-actions a{border:1px solid #dddfe3;border-radius:9px;justify-content:center;gap:10px;letter-spacing:-.018em;transition:background .2s,color .2s,border-color .2s}
 #pair-team{font-weight:510;background:white;padding:0 14px;height:37px;box-shadow:0 1px 2px #00000009}
 #pair-team span{font:18px/1 system-ui}
@@ -100,7 +100,7 @@ body:not(.linked)>:not(#pair-mac):not(#contribute) {display:none!important}
   .node-legend span{font-size:11px;font-family:Geist,system-ui,sans-serif}
   .node-legend strong{font-size:12px}
   .node-legend{margin-top:13px}
-  .pair-foot{font-size:11px;flex-wrap:wrap;gap:10px;padding:16px 0}
+  .pair-foot{font-size:11px;flex-direction:column-reverse;justify-content:center;gap:14px;padding:18px 0}
   .pair-utilities{font-size:12px;gap:12px}
   #pair-help>p{font-size:15px}
   #pair-help #retry-local{font-size:14px}

@@ -94,6 +94,7 @@ gate.innerHTML = `
   <div class="pair-foot">
     <span>Apple Silicon <span aria-hidden="true">·</span> macOS 14+</span>
     <div class="pair-utilities">
+      <a href="/sesion/">Ver sesión</a>
       <button id="pair-local" type="button">Panel local</button>
       <details id="pair-other"><summary>Vincular pantalla</summary>
         <form>

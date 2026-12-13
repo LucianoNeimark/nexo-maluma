@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="es-AR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#ffffff">
+  <meta name="referrer" content="no-referrer">
+  <title>Sesión de entrenamiento · Nexo</title>
+  <link rel="icon" href="/logo.svg">
+  <link rel="preload" as="font" href="/geist.woff2" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/session.css">
+  <script src="/session.js" defer></script>
+</head>
+<body>
+  <header>
+    <a href="/" class="brand" aria-label="Inicio de Nexo"><img src="/logo.svg" width="26" height="26" alt="">Nexo</a>
+    <a class="guide" href="/coordinar/">Guía para coordinar <span aria-hidden="true">↗</span></a>
+  </header>
+  <main>
+    <section id="intro">
+      <svg class="symbol" viewBox="0 0 72 60" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <rect x="8" y="6" width="56" height="40" rx="4"/><path d="M2 46h68l-3 5q-1 2-5 2H10q-4 0-5-2zM29 46l1 2h12l1-2"/>
+        <path stroke="#0055ff" d="M17 27h9l5-11 8 20 5-12 3 3h8"/>
+      </svg>
+      <h1>Seguí el entrenamiento.</h1>
+      <p>Abrí <code>Coordinar.command</code> en la Mac que coordina el equipo. Permití el acceso a la red local si el navegador te lo pide.</p>
+    </section>
+    <div id="controls">
+      <div id="live" hidden>
+        <h1>Entrenamiento</h1>
+        <div class="meta"><span id="state" role="status"></span><time id="seen"></time></div>
+      </div>
+      <button id="watch" type="button"><span>Ver sesión</span><span aria-hidden="true">→</span></button>
+    </div>
+    <p id="message" role="status" hidden></p>
+    <section id="report" aria-label="Estado de la sesión" hidden>
+      <dl id="metrics"></dl>
+      <progress id="progress" aria-label="Progreso del entrenamiento"></progress>
+      <div class="row"><h2>Reparto de capas</h2><span class="mono" id="count"></span></div>
+      <div id="layers" aria-hidden="true"></div>
+      <p id="empty" hidden>Todavía no hay capas asignadas.</p>
+      <div id="roster" role="list" aria-label="Computadoras y asignaciones"></div>
+    </section>
+    <noscript>Activá JavaScript para consultar la sesión local.</noscript>
+  </main>
+  <footer>
+    <span>La web solo lee el estado en esta Mac. Las activaciones y los gradientes viajan entre las Macs por Tailscale.</span>
+    <a href="/">Volver al inicio</a>
+  </footer>
+</body>
+</html>
