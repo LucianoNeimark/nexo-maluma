@@ -52,4 +52,6 @@ def test_physical_14b_is_a_separate_capacity_trial(tmp_path):
     assert "24 / 24" in extended and "27,51 GiB" in extended and "4 min 34 s" in extended
     assert "1,567 s" not in show.PHYSICAL and "Opus" not in show.PHYSICAL
     assert "Checkpoint verificado" in show.PHYSICAL and "A · 0–26" in show.PHYSICAL
+    assert "7 min 31,7 s" in show.PHYSICAL and "16 tensores LoRA" in show.PHYSICAL
+    assert "generación con 14B quedó incompleta" in show.PHYSICAL
     assert "pages.length" in show.JS

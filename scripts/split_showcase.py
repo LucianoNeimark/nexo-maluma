@@ -69,12 +69,13 @@ show(0);
 PHYSICAL = """<section hidden><div><div class="meta">Ensayo de capacidad · Qwen2.5 14B BF16</div>
 <h1>48 capas en <em>tres Mac.</em></h1>
 <p>Los pesos completos ocupan 27,51 GiB. La primera Mac tiene 24 GiB de memoria y procesa sus capas en grupos de seis.</p>
+<small>El ajuste terminó. La prueba de generación con 14B quedó incompleta.</small>
 <div class="stat"><div><strong>10 / 10</strong>entradas aceptadas</div><div><strong>24 / 24</strong>pasos de ajuste</div></div></div>
 <article><div class="row"><div class="meta">Tres equipos físicos</div><span class="tag">Checkpoint verificado</span></div>
 <div class="track" aria-label="Reparto de capas"><b>A · 27</b><b>B</b><b>C · 17</b></div>
 <div class="row"><small>A · 0–26</small><small>B · 27–30</small><small>C · 31–47</small></div>
 <div class="rule"><strong>A y B procesaron las entradas</strong><p>El coordinador recibió 8 ejemplos para entrenamiento y 2 de validación. Entre el primero y el último pasaron 4 min 34 s.</p></div>
-<div class="rule"><strong>C ajustó el adaptador LoRA</strong><p>Las tres Mac participaron en el recorrido de las capas. La última entrenó el adaptador con datos ficticios.</p></div>
+<div class="rule"><strong>C ajustó el adaptador LoRA</strong><p>El ajuste con datos ficticios llevó 7 min 31,7 s. Cambiaron 16 tensores LoRA. El coordinador verificó el adaptador antes de pasar a inferencia.</p></div>
 </article></section>"""
 
 PAGE = Template("""<!doctype html>
