@@ -24,7 +24,12 @@ const commands = createInterface({input:process.stdin, crlfDelay:Infinity})
 for await (const line of commands) {
   try {
     const body = JSON.parse(line)
-    now += 20
+    // The quality scenario controls latency only. Do not forward a simulated
+    // server clock through the coordinator's request protocol.
+    const {advanceMs=20}=body
+    if(!Number.isSafeInteger(advanceMs) || advanceMs<0) throw Error("clock")
+    delete body.advanceMs
+    now += advanceMs
     const key = ["state","start"].includes(body.op) ? owner : code
     const result = await service.request(key, body)
     process.stdout.write(JSON.stringify({status:200, result})+"\n")

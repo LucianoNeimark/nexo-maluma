@@ -46,6 +46,10 @@ function leave() {
   $("run-form").reset()
   $("decisions").open = false
   $("forecast-details").open = false
+  $("choice").textContent = $("comparison").textContent = ""
+  $("allocation").replaceChildren()
+  $("validation").open = false
+  clearValidation()
   message()
 }
 $("logout").onclick = leave
@@ -110,16 +114,40 @@ function renderAgent(s) {
   }))
 }
 
+const seconds = value => value.toLocaleString("es-AR",{maximumFractionDigits:2})+" s"
+const predictedHits = value => Number.isFinite(value) && value >= 0 && value <= 40
+const hits = value => value.toLocaleString("es-AR",{maximumFractionDigits:1})
+
+function choiceReason(f) {
+  const choice = f.choice
+  switch (choice?.reason) {
+    case "quality":
+      return predictedHits(choice.expectedCorrect) && predictedHits(choice.alternativeCorrect) ?
+        "Prioricé los aciertos. Estimé "+hits(choice.expectedCorrect)+" de 40 frente a "+hits(choice.alternativeCorrect)+" con la alternativa." :
+        "Prioricé los aciertos previstos."
+    case "balanced":
+      return choice.confirmDelay ? "Mantengo el reparto parejo hasta confirmar la demora de entrega." :
+        "Elegí un reparto parejo según los tiempos de cada nodo."
+    case "speed":
+      return Number.isFinite(f.equal) && f.equal-f.expected >= .01 ?
+        "Estimé que este reparto tardaría "+seconds(f.equal-f.expected)+" menos que el parejo." :
+        "Prioricé el tiempo de la ronda."
+    case "solo":
+      return "Asigné todos los mensajes al único nodo disponible."
+    default: return ""
+  }
+}
+
 function renderForecast(s) {
   const f = Array.isArray(s.forecasts) && s.forecasts.at(-1)
   const duration = value => Number.isFinite(value) && value >= 0
-  const seconds = value => value.toLocaleString("es-AR",{maximumFractionDigits:2})+" s"
   $("forecast").hidden = !f || !duration(f.expected)
   if ($("forecast").hidden) {
     $("forecast-details").open = false
     return
   }
   $("forecast-title").textContent = "Predicción de la ronda "+f.round
+  $("choice").textContent = choiceReason(f)
   $("interrupted").hidden = !f.interrupted
   const observed = duration(f.actual)
   const max = Math.max(f.expected, observed ? f.actual : 0) || 1
@@ -134,8 +162,23 @@ function renderForecast(s) {
   const info = []
   if (Number.isInteger(f.candidates) && f.candidates > 0)
     info.push(f.candidates===1 ? "Un reparto posible." : f.candidates.toLocaleString("es-AR")+" repartos posibles.")
-  if (Array.isArray(f.sizes) && f.sizes.length) info.push("Ejemplos por nodo en el plan elegido · "+f.sizes.join(" + ")+".")
-  if (duration(f.equal)) info.push("Tiempo estimado con reparto uniforme · "+seconds(f.equal)+".")
+  const sizes = Array.isArray(f.sizes) && f.sizes.length <= 20 && f.sizes.every(n=>count(n) && n>0) ? f.sizes : []
+  $("allocation").hidden = sizes.length < 2
+  $("allocation").replaceChildren(...sizes.map(n => {
+    const segment = element("i")
+    segment.style.flexGrow = n
+    return segment
+  }))
+  if (sizes.length) info.push("Ejemplos por nodo en el plan elegido · "+sizes.join(" + ")+".")
+  if (predictedHits(f.choice?.expectedCorrect) && count(f.choice.seen) && f.choice.seen) {
+    const basis = plural(f.choice.seen,"ronda comparable","rondas comparables")
+    info.push(f.choice.reason === "quality" ? "La estimación de aciertos se basa en "+basis+"." :
+      "Estimé "+hits(f.choice.expectedCorrect)+" aciertos sobre 40 a partir de "+basis+".")
+  }
+  if (f.choice?.reason === "quality" && duration(f.choice.alternativeSeconds))
+    info.push("Tiempo estimado de la alternativa · "+seconds(f.choice.alternativeSeconds)+".")
+  if (duration(f.equal) && f.equal !== f.choice?.alternativeSeconds)
+    info.push("Tiempo estimado con reparto uniforme · "+seconds(f.equal)+".")
   if (f.interrupted) info.push(observed ? "La interrupción puede haber alargado la ronda." : "La ronda se interrumpió antes de completar la medición.")
   $("forecast-details").hidden = !info.length
   $("comparison").textContent = info.join(" ")
@@ -143,6 +186,82 @@ function renderForecast(s) {
 
 const count = n => Number.isSafeInteger(n) && n >= 0
 const plural = (n,one,many) => n + " " + (n===1 ? one : many)
+
+// Independent, on-demand snapshot. Never feed validation data into the live
+// team renderer, its controls, invitation state or polling timer.
+let validationRequest
+function clearValidation() {
+  validationRequest?.abort()
+  validationRequest = null
+  $("validation-status").textContent = ""
+  $("validation-recovery").textContent = ""
+  $("validation-history").replaceChildren()
+  $("validation-history").hidden = $("validation-guide").hidden = true
+  $("validation-refresh").disabled = false
+}
+
+function renderValidation(data) {
+  const labels = {idle:"Todavía no hay pruebas", training:"Prueba en curso", evaluating:"Evaluando la prueba",
+    stopped:"Prueba detenida", completed:"Prueba completa"}
+  if (data?.validation !== true || !Object.hasOwn(labels, data.status) ||
+      !Array.isArray(data.history) || data.history.length > 9 ||
+      !data.history.every((h,i)=>h.round===i && h.total===40 && count(h.correct) && h.correct<=40)) throw Error()
+  $("validation-status").textContent = data.queued ? "La prueba espera un nodo" : labels[data.status]
+  $("validation-guide").hidden = !!data.history.length || running(data)
+  const recovered = data.history.findLast(h=>h.round && h.samples===160 && count(h.reassigned) && h.reassigned)
+  const history = $("validation-history")
+  history.hidden = !data.history.length
+  history.replaceChildren(...data.history.map(h=>{
+    const row = element("li")
+    if (h === recovered) row.className = "recovered"
+    const bar = element("meter")
+    bar.max = 40
+    bar.value = h.correct
+    bar.setAttribute("aria-hidden","true")
+    row.append(element("small",h.round ? "Ronda "+h.round : "Modelo base"),element("b",h.correct+" / 40"),bar)
+    return row
+  }))
+  if (recovered) {
+    const elapsed = recovered.recoverySeconds
+    const wait = Number.isFinite(elapsed) && elapsed > 0 ?
+      " · "+seconds(elapsed)+" desde la última señal" : ""
+    $("validation-recovery").textContent = "Ronda "+recovered.round+" · "+
+      plural(recovered.reassigned,"lote reasignado","lotes reasignados")+wait+
+      ". Se procesaron los 160 mensajes sin duplicados."
+  }
+}
+
+async function readValidation() {
+  if (!state || !secret || validationRequest || !$("validation").open) return
+  clearValidation()
+  const controller = new AbortController()
+  validationRequest = controller
+  const timeout = setTimeout(()=>controller.abort(),20000)
+  $("validation-refresh").disabled = true
+  $("validation-status").textContent = "Buscando la última prueba…"
+  try {
+    const response = await fetch("/api/nexo", {
+      method:"POST", mode:"same-origin", credentials:"omit", cache:"no-store", redirect:"error",
+      headers:{"Content-Type":"application/json","X-Nexo-Validation":"1",Authorization:"Bearer "+secret},
+      body:JSON.stringify({op:"state",validation:true}), signal:controller.signal
+    })
+    if (!response.ok) throw Error()
+    const data = await response.json()
+    if (controller === validationRequest && $("validation").open) renderValidation(data)
+  } catch {
+    if (controller === validationRequest)
+      $("validation-status").textContent = "No se pudo confirmar la prueba privada. Volvé a intentarlo."
+  } finally {
+    clearTimeout(timeout)
+    if (controller === validationRequest) {
+      validationRequest = null
+      $("validation-refresh").disabled = false
+    }
+  }
+}
+
+$("validation").ontoggle = () => $("validation").open ? readValidation() : clearValidation()
+$("validation-refresh").onclick = readValidation
 
 function roundProgress(s) {
   const bar = $("progress")
@@ -400,6 +519,7 @@ async function send(op, extra={}) {
     }
     const data = await response.json()
     if (token !== generation) return
+    if (data?.validation === true) throw Error()
     if (op === "invite") {
       if (!invitation.test(data.code) || !(data.expires > Date.now())) throw Error()
       state.inviteUntil = data.expires

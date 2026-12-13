@@ -73,6 +73,7 @@
           <div>
             <b id="forecast-title"></b>
             <span id="interrupted" hidden>Interrumpida</span>
+            <p id="choice"></p>
             <small>Desde el reparto hasta recibir los ajustes, sin contar la evaluación.</small>
           </div>
           <div class="times">
@@ -81,10 +82,26 @@
           </div>
           <details id="forecast-details">
             <summary>Comparar repartos</summary>
+            <div id="allocation" aria-hidden="true" hidden></div>
             <p id="comparison"></p>
           </details>
         </section>
       </section>
+      <details id="validation">
+        <summary>Ver prueba privada</summary>
+        <div class="validation-body">
+          <div class="apart">
+            <div>
+              <b id="validation-status" role="status"></b>
+              <small>La prueba usa dos procesos en una Mac y guarda sus resultados aparte del entrenamiento del equipo.</small>
+            </div>
+            <button type="button" id="validation-refresh">Actualizar prueba</button>
+          </div>
+          <ol id="validation-history" aria-label="Aciertos de la prueba privada por ronda" hidden></ol>
+          <p id="validation-recovery"></p>
+          <p id="validation-guide" hidden>Abrí <code>Probar-Nexo.command</code> en <code>examples/product</code> y confirmá con <b>Probar Nexo</b>. En la segunda ronda se corta un proceso para que el otro recupere su lote. Al terminar, elegí <b>Actualizar prueba</b>.</p>
+        </div>
+      </details>
       <div class="grid">
         <section class="box training">
           <div class="apart"><h2>Entrenamiento</h2><span id="status" role="status"></span></div>

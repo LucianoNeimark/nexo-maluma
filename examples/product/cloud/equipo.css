@@ -80,6 +80,28 @@ header .wrap{min-height:70px;font-size:14px;font-weight:510}
 #expected-bar{--bar:#7897be}
 #actual-bar{--bar:var(--blue)}
 #forecast-details[open]{grid-column:1/-1}
+#choice{font-size:13px;color:#183e68;margin:4px 0}
+#allocation{display:flex;gap:2px;height:7px;border-radius:4px;overflow:hidden;margin:10px 0 7px}
+#allocation i{flex-basis:0;background:#3174c3}
+#allocation i:nth-child(even){background:#87acd8}
+#validation{margin:-6px 0 16px;min-width:0}
+#validation summary{width:fit-content;cursor:pointer;color:#365875;font-size:13px;font-weight:530;padding:6px 2px}
+.validation-body{margin-top:5px;padding:16px 20px;border:1px solid var(--line);background:#f9fafc;border-radius:12px}
+.validation-body .apart{flex-wrap:wrap}
+.validation-body .apart>div{flex:1 1 340px}
+.validation-body small{margin-top:3px}
+#validation-refresh{min-height:38px;font-size:13px}
+#validation-history{list-style:none;padding:0;margin-top:14px;display:grid;grid-template-columns:repeat(auto-fit,minmax(84px,1fr));gap:12px 14px}
+#validation-history small{font-size:12px}
+#validation-history b{font-size:15px}
+#validation-history meter{display:block;width:100%;min-width:0;height:12px}
+#validation-history meter::-webkit-meter-bar{background:#e0e7ef;border:none}
+#validation-history meter::-webkit-meter-optimum-value{background:var(--blue);border-radius:5px}
+#validation-history meter::-moz-meter-bar{background:var(--blue)}
+#validation-history .recovered small,#validation-recovery{color:var(--green);font-weight:530}
+#validation-history .recovered meter::-webkit-meter-optimum-value{background:var(--green)}
+#validation-history .recovered meter::-moz-meter-bar{background:var(--green)}
+#validation-guide,#validation-recovery{font-size:13px;margin-top:12px;overflow-wrap:anywhere}
 .grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
 .grid .box>.apart:first-child,.invite-setup>.apart{min-height:34px;margin-bottom:16px}
 #status,#online{border-radius:24px;font-weight:540;font-size:13px;color:#505969;padding:5px 11px;background:#f0f2f5}
@@ -197,6 +219,10 @@ footer{text-align:center;color:var(--muted);font-size:13px;padding:23px 0}
   .refresh{display:flex;align-items:center;gap:12px}
   #sync{margin:0}
   .agent{margin-bottom:12px;padding:15px}
+  #validation{margin-bottom:12px}
+  #validation summary{padding:10px 2px}
+  .validation-body{padding:14px}
+  #validation-refresh{min-height:42px}
   .agent details,.agent details[open]{grid-column:auto}
   .grid h2{font-size:17px}
   #score{font-size:19px}

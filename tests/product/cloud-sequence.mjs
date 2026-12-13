@@ -63,7 +63,11 @@ function even(n) {
 
 function decide(simulate, nodes, round) {
   // Never share the other policy's allocation or observer state.
-  const {sizes, forecast} = simulate(structuredClone(nodes))
+  // Invoke the agent policy too. No evaluation outcomes are available in
+  // this timing-only trace. Prior versions ignore the extra argument.
+  const {sizes, forecast} = simulate(structuredClone(nodes), {
+    memory:[],splits:[],passes:1,target:0,previous:0,
+  })
   assert.equal(sizes.length, nodes.length)
   assert.ok(sizes.every(size => Number.isInteger(size) && size > 0))
   assert.equal(sizes.reduce((sum, count) => sum + count, 0), EXAMPLES)

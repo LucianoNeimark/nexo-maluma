@@ -194,6 +194,8 @@ async def wait_for_team(client, workers, previous, expires):
         online = sum(n["online"] for n in state["nodes"])
         check(online <= 2, "Se conectó otro nodo al equipo.")
         if online == 2:
+            check(state.get("verifiedNodes") == 2 and state.get("totalExamples") == 160,
+                  "Los dos nodos deben verificar los mismos ejemplos antes de empezar.")
             workers.healthy()
             return state
         await asyncio.sleep(2)
@@ -305,6 +307,16 @@ def verify(state, evidence, raw):
           and sorted(forecasts[0]["sizes"]) == sorted(evidence["survivor_batches"]),
           "El pronóstico de la ronda 2 no refleja los lotes y la interrupción.")
 
+    receipt = history[2]
+    rows = receipt.get("measurements", [])
+    check(len(rows) == 2 and rows[0]["slot"] == rows[1]["slot"]
+          and [row["extra"] for row in rows] == [False, True]
+          and [row["count"] for row in rows] == evidence["survivor_batches"]
+          and all(row["passes"] == 1 for row in rows)
+          and receipt["trainSeconds"] == forecasts[0]["actual"],
+          "No se pudo verificar quién completó cada lote de la segunda ronda.")
+    if receipt.get("earlyRescue"):
+        log("El agente adelantó el relevo al detectar que faltaban dos señales.")
     model, train, evaluation = _prepare()
     flat = np.frombuffer(raw, dtype="<f4").copy()
     verified = model.evaluate(flat, evaluation)

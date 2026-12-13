@@ -125,16 +125,68 @@ function improve(profiles, equal, baseline, equalRisk) {
   return sizes
 }
 
-export function simulate(nodes) {
+// Compare only recipes actually evaluated after this exact sequence of
+// partitions, number of local passes and previous validation score.
+function chooseByQuality(plan, context, time) {
+  const {memory,splits,passes,previous,target}=context
+  const n=plan.sizes.length
+  const prefix=(splits.length ? splits.join("/")+"/" : "")+(passes>1 ? passes+"x:" : "")
+  const suffix=":"+previous
+  const evidence=new Map()
+  if (!/late:|:mixed/.test(prefix)) for (const {key,correct} of memory) {
+    if (!key.startsWith(prefix) || !key.endsWith(suffix)) continue
+    const label=key.slice(prefix.length,-suffix.length)
+    if(!/^\d+(,\d+)*$/.test(label) || !Number.isInteger(correct) || correct<0 || correct>40) continue
+    evidence.set(label,[...(evidence.get(label) || []),correct].slice(-8))
+  }
+  const original=plan.sizes.join(",")
+  const observed=evidence.get(original) || []
+  const typical=observed.length>=2 ? Math.round(median(observed)) : null
+  const choice={
+    reason:n===1 ? "solo" : plan.forecast.expected===plan.forecast.equal ? "balanced" : "speed",
+    expectedCorrect:typical,seen:observed.length,alternativeCorrect:null,
+  }
+  // Avoid trading speed for a noisy or already sufficient score. A measured
+  // advantage must hold across repeated trials. Bound both time and risk.
+  if(n>1 && typical!==null && !(target && Math.min(...observed)>=target)) {
+    const cap=Math.ceil(1.25*BLOCKS/n)*BATCH
+    const deadline=plan.forecast.expected*1.15
+    const riskLimit=time(plan.sizes,true)*1.15
+    let best=null
+    for (const [label,scores] of evidence) {
+      if(label===original || scores.length<2 || Math.min(...scores)<=Math.max(...observed)) continue
+      const sizes=label.split(",").map(Number)
+      if(sizes.length!==n || sizes.some(v=>v<BATCH || v%BATCH || v>cap) ||
+         sizes.reduce((a,b)=>a+b,0)!==EXAMPLES) continue
+      const score=Math.round(median(scores))
+      if(score<typical+2 && !(target && typical<target && Math.min(...scores)>=target)) continue
+      const expected=time(sizes)
+      if(expected>deadline || time(sizes,true)>riskLimit) continue
+      if(!best || score>best.score || (score===best.score && expected<best.expected))
+        best={sizes,score,expected,seen:scores.length}
+    }
+    if(best) {
+      Object.assign(choice,{reason:"quality",expectedCorrect:best.score,seen:best.seen,
+        alternativeCorrect:typical,alternativeSeconds:plan.forecast.expected})
+      plan.sizes=plan.forecast.sizes=best.sizes
+      plan.forecast.expected=best.expected
+    }
+  }
+  plan.forecast.choice=choice
+  return plan
+}
+
+export function simulate(nodes, context=null) {
   const equal = even(nodes?.length)
   const profiles = nodes.map(n => profile(n,nodes.length))
   if (profiles.some(p => !p)) return {sizes:equal, forecast:null}
 
-  function time(sizes, withRisk=false) {
+  function time(sizes, withRisk=false, computeOnly=false) {
     let offset=0, longest=0
     for (let i=0; i<profiles.length; i++) {
       const blocks = sizes[i]/BATCH
-      longest = Math.max(longest, cost(profiles[i], offset, blocks, withRisk))
+      const seconds=cost(profiles[i],offset,blocks,withRisk)
+      longest = Math.max(longest, computeOnly ? seconds-profiles[i].overhead : seconds)
       offset += blocks
     }
     return longest
@@ -143,8 +195,20 @@ export function simulate(nodes) {
   let sizes = improve(profiles, equal, baseline, time(equal,true))
   // Apply the 5% guard after selecting the lexicographically first risk optimum.
   if (time(sizes) > .95*baseline) sizes = equal
-  return {sizes, forecast:{expected:time(sizes), equal:baseline,
+  // A first poll can include a one-off wait for a Mac to request work.
+  // For a modest gain, repeat the probe if moving the split actually makes
+  // the compute bottleneck worse. Later observations can confirm the delay.
+  const confirmDelay=context && sizes!==equal && baseline<=time(sizes)*1.15 &&
+    nodes.some(n=>n.observations.filter(row=>!row.extra).length<2) &&
+    time(sizes,false,true)>time(equal,false,true)
+  if(confirmDelay) sizes=equal
+  const plan={sizes, forecast:{expected:time(sizes), equal:baseline,
     candidates:candidates(nodes.length), actual:null, sizes, interrupted:false}}
+  if(context) {
+    chooseByQuality(plan,context,time)
+    if(confirmDelay && plan.forecast.choice.reason==="balanced") plan.forecast.choice.confirmDelay=true
+  }
+  return plan
 }
 
 export function allocation(nodes) { return simulate(nodes).sizes }

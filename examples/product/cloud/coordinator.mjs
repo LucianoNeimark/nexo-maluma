@@ -18,6 +18,7 @@ export const CORPUS = Object.freeze({
   train:"511f62fbb9a815375f89adba660a893f09cbc7d18ef4cac5db3a3f858acd87d5",
   eval:"bec95ae2820dc64b6a3d0e699333f5c906b4f60b473a52743d8f9f09af5631a6",
 })
+const RECIPE = [REVISION,CORPUS.train,CORPUS.eval,"mlx-lora-v1"].join("/")
 const token = () => randomBytes(16).toString("hex")
 const matches = (a,b) => a.length === b.length && timingSafeEqual(a,b)
 const integer = (x,lo,hi) => Number.isInteger(x) && x >= lo && x <= hi
@@ -47,20 +48,40 @@ function record(s,at,action,why) {
   s.decisions.push({at,action,why})
   s.decisions = s.decisions.slice(-12)
 }
-const busy = (s,n) => s.tasks.some(t=>t.worker===n.id && t.lease)
+const assigned = (t,id) => t.worker===id && t.lease ? t : t.backup?.worker===id ? t.backup : null
+const busy = (s,n) => s.tasks.some(t=>assigned(t,n.id))
 const online = (s,n,now) => s.inviteUntil>now && !n.left && (now-n.seen<ONLINE || busy(s,n))
 function release(s,now,worker) {
+  const expired=job=>job?.lease && (job.worker===worker || job.until<=now || s.inviteUntil<=now)
+  function forget(job) {
+    const node=s.nodes.find(n=>n.id===job.worker)
+    if(node) {
+      node.cache=null
+      if(job.until<=now) node.left=true
+    }
+    return node
+  }
   for (const t of s.tasks) {
-    if(t.lease && (t.worker===worker || t.until<=now || s.inviteUntil<=now)) {
+    if(expired(t.backup)) {
+      forget(t.backup)
+      t.failedBackup=true
+      delete t.backup
+    }
+    if(expired(t)) {
       interrupted(s)
-      const missed = t.until<=now
-      const lost=s.nodes.find(n=>n.id===t.worker)
-      if (lost) lost.cache=null
-      if (lost && missed) lost.left=true
-      t.lostAt=missed ? (t.lastPulse ?? t.sent) : now
-      const why=missed ? "Se venció la reserva de "+(lost?.name ?? "un nodo")+"." : "El nodo salió del grupo."
-      record(s,now,"Trabajo devuelto a la cola", why+" Conservo los demás aportes.")
-      t.worker = t.lease = t.preferred = null
+      const missed=t.until<=now
+      const lost=forget(t)
+      if(t.backup) {
+        // Keep the already running replacement, including its own clock.
+        Object.assign(t,t.backup)
+        delete t.backup
+        record(s,now,"El relevo sigue en curso","El nodo original salió. Conservo los demás aportes.")
+      } else {
+        t.lostAt=missed ? (t.lastPulse ?? t.sent) : now
+        const why=missed ? "Se venció la reserva de "+(lost?.name ?? "un nodo")+"." : "El nodo salió del grupo."
+        record(s,now,"Trabajo devuelto a la cola", why+" Conservo los demás aportes.")
+        t.worker = t.lease = t.preferred = null
+      }
     }
     if (worker && t.preferred===worker) { t.preferred=null; t.returned=true }
   }
@@ -101,9 +122,11 @@ function planRound(s,now) {
     ? Math.floor(5/Math.ceil(MAX_NODES/nodes.length)) || 1 : 1
   s.passes=passes
   s.mixed=false
+  s.splits ??= []
+  const previous=s.history.at(-1).correct
   const {sizes,forecast}=simulate(nodes.map(n=>({
     cache:n.cache, observations:n.observations?.filter(row=>(row.passes??1)===passes),
-  })))
+  })),{memory:s.memory||[],splits:s.splits,passes,previous,target:s.target})
   s.status="training"
   s.partial=null
   s.released=0
@@ -111,15 +134,15 @@ function planRound(s,now) {
   s.plannedAt=now
   // Only compare quality to runs with exactly the same sequence of index
   // splits and preceding score. Anonymous worker names do not enter the key.
-  s.splits ??= []
   s.splits.push((passes>1 ? passes+"x:" : "")+sizes.join(","))
-  const key=s.splits.join("/")+":"+s.history.at(-1).correct
-  const evidence=(s.memory || []).filter(row=>row.key===key).slice(-8)
+  const key=s.splits.join("/")+":"+previous
+  const comparable=!/late:|:mixed/.test(key)
+  const evidence=comparable ? (s.memory || []).filter(row=>row.key===key).slice(-8) : []
   if (evidence.length>=2) {
     record(s,now,"Estimé la próxima evaluación","Encontré "+evidence.length+" rondas comparables.")
     s.history.at(-1).next={expected:Math.round(median(evidence.map(row=>row.correct))),seen:evidence.length}
   }
-  s.memoryKey=key
+  s.memoryKey=comparable ? key : null
   s.forecasts ??= []
   if (forecast) s.forecasts.push({...forecast,round:s.round,slots:nodes.map(n=>n.slot)})
   for(const n of s.nodes) n.samples=0
@@ -133,6 +156,9 @@ function planRound(s,now) {
     nodes.length+" nodos · "+EXAMPLES+" mensajes"
   const why = nodes.length===1 ? "Hay un solo nodo disponible." :
     !forecast ? "Estoy midiendo la velocidad de los nodos con un reparto parejo." :
+    forecast.choice.reason==="quality" ? "Elegí el reparto que obtuvo "+forecast.choice.expectedCorrect+
+      " de 40 aciertos frente a "+forecast.choice.alternativeCorrect+" en rondas comparables. Voy a verificar el resultado." :
+    forecast.choice.confirmDelay ? "Mantengo el reparto parejo. Voy a comprobar si se repite la demora de entrega." :
     forecast.expected===forecast.equal ? "Un reparto parejo es la opción más estable según las últimas mediciones." :
     "Elegí entre "+forecast.candidates+" repartos posibles según los tiempos y la variación de cada nodo."
   record(s,now,"Ronda "+s.round+" · "+split,why+(passes>1 ?
@@ -209,12 +235,13 @@ function receipt(b) {
 }
 
 function leasedTask(s,now,b) {
-  const t=s.tasks.find(task=>task.lease && task.lease===b.lease && task.worker===b.id)
-  requireThat(t && t.until>now,409)
-  return t
+  const task=s.tasks.find(t=>assigned(t,b.id)?.lease===b.lease && b.lease)
+  const assignment=task && assigned(task,b.id)
+  requireThat(assignment && assignment.until>now,409)
+  return {task,assignment}
 }
 function pulse(s,now,b) {
-  const t=leasedTask(s,now,b)
+  const {assignment:t}=leasedTask(s,now,b)
   requireThat(t.pulse,409)
   if(now>t.lastPulse) {
     t.lastPulse=now
@@ -227,12 +254,27 @@ function pulse(s,now,b) {
 function accept(s,now,b) {
   const n=s.nodes.find(n=>n.id===b.id)
   if(n?.receipt && n.receipt===receipt(b)) return {accepted:true,duplicate:true}
-  const t=leasedTask(s,now,b)
+  const {task:t,assignment}=leasedTask(s,now,b)
   requireThat(Number.isFinite(b.seconds) && b.seconds>0 && b.seconds<=120 &&
     Number.isFinite(b.loss) && b.loss>=0 && b.loss<1e6)
   requireThat((b.passes===undefined ? 1 : b.passes)===(t.passes??1),422)
   if(n.verified) n.receipt=receipt(b)
   n.seen=now
+  if(t.backup) {
+    // The conditional write commits a single winner. Both attempts refer
+    // to the same partition, so accumulation and coverage still run once.
+    const replacement=assignment===t.backup
+    const loser=replacement ? t : t.backup
+    const other=s.nodes.find(node=>node.id===loser.worker)
+    if(other) {
+      other.cache=null
+      if(replacement && now-loser.lastPulse>=PULSE_SECONDS*2000) other.left=true
+    }
+    if(replacement) Object.assign(t,t.backup)
+    else t.originalWon=true
+    delete t.backup
+    record(s,now,"Acepté el lote de "+n.name,"Cerré las dos reservas. El lote cuenta una sola vez.")
+  }
   t.lease=null
   if (s.status==="evaluating") {
     requireThat(!Object.hasOwn(b,"adapter"))
@@ -267,7 +309,9 @@ function accept(s,now,b) {
         used.every(index=>integer(index,0,EXAMPLES-1)),503)
       const attempts=s.tasks.reduce((total,part)=>total+(part.attempts??1),0)
       s.roundStats={
-        samples:used.length,parts:s.tasks.length,attempts,reassigned:attempts-s.tasks.length,
+        samples:used.length,parts:s.tasks.length,attempts,
+        reassigned:attempts-s.tasks.length-s.tasks.filter(p=>p.originalWon || p.failedBackup).length,
+        earlyRescue:s.tasks.some(p=>p.assisted),
         recoverySeconds:Math.max(...s.tasks.map(p=>p.recoverySeconds??0)),
         trainSeconds:s.plannedAt==null ? null : Math.max(0,(now-s.plannedAt)/1000),
         measurements:s.tasks.flatMap(p=>p.measurement ? [p.measurement] : [])
@@ -302,6 +346,31 @@ function sharePending(s,available,now,id) {
   return task
 }
 
+// Only an idle, compatible participant that has already contributed may
+// start one extra attempt in a round. A slow but responsive node keeps its
+// job. In a race the original remains valid until a result is committed.
+function rescue(s,now,node) {
+  const f=s.forecasts?.at(-1)
+  if(s.status!=="training" || !node.samples || !node.verified ||
+     !f || f.round!==s.round || f.interrupted || f.actual!=null ||
+     now-s.plannedAt < (f.expected+1)*1000) return null
+  const silent=PULSE_SECONDS*2000+1000
+  const t=s.tasks.find(t=>t.lease && t.pulse && !t.update && !t.backup &&
+    !t.assisted && now-t.lastPulse>=silent && (t.passes??1)<=node.maxPasses &&
+    s.nodes.some(n=>n.id===t.worker && n.verified))
+  if(!t) return null
+  t.backup={lease:token(),worker:node.id,sent:now,pulse:true,lastPulse:now,
+    until:now+GRACE_MS,reassigned:true,recoverySeconds:(now-t.lastPulse)/1000,
+    peers:s.nodes.filter(n=>n.id!==t.worker && online(s,n,now)).length}
+  t.attempts=(t.attempts??1)+1
+  t.assisted=true
+  s.released=(s.released||0)+1
+  interrupted(s)
+  record(s,now,"Adelanté el relevo con "+node.name,
+    "La ronda superó la previsión y faltan dos señales. Aceptaré el primer resultado válido de este lote.")
+  return t
+}
+
 function offer(s,now,id,verified,maxPasses,heartbeats) {
   let node=s.nodes.find(n=>n.id===id)
   const joining=!node || !online(s,node,now)
@@ -320,7 +389,7 @@ function offer(s,now,id,verified,maxPasses,heartbeats) {
   node.verified=verified
   node.maxPasses=maxPasses
   if(active(s)) node.participating=s.run
-  let t=s.tasks.find(t=>t.lease && t.worker===id)
+  let t=s.tasks.find(t=>assigned(t,id))
   if(t) requireThat((t.passes??1)<=maxPasses,422)
   if(!t) {
     const available=s.tasks.filter(t=>!t.lease && !t.update)
@@ -357,13 +426,15 @@ function offer(s,now,id,verified,maxPasses,heartbeats) {
         s.round ? "Voy a comparar la nueva versión con la anterior." : "Primero necesito medir el modelo base.")
     }
   }
+  if(!t && heartbeats) t=rescue(s,now,node)
+  const job=t && assigned(t,id)
   // A new Mac joining after an earlier run can wait for the next goal.
   const status = !active(s) && node.participating!==s.run ? "idle" : s.status
   return {status,run:s.run,wait:active(s)?1.5:7,job:t ? {
     ...(verified ? {revision:REVISION,corpus:CORPUS} : {}),
     ...(t.passes>1 ? {passes:t.passes} : {}),
-    lease:t.lease,kind:s.status==="training"?"train":"evaluate",round:s.round,
-    ...(t.indices ? {indices:t.indices} : {}),...(t.pulse ? {pulse:PULSE_SECONDS} : {}),adapter:s.current,
+    lease:job.lease,kind:s.status==="training"?"train":"evaluate",round:s.round,
+    ...(t.indices ? {indices:t.indices} : {}),...(job.pulse ? {pulse:PULSE_SECONDS} : {}),adapter:s.current,
   }:null}
 }
 
@@ -427,6 +498,9 @@ export class Coordinator {
         requireThat(!active(s),409)
         requireThat(integer(b.rounds,1,8) && integer(b.target ?? 0,0,40))
         requireThat(b.optimize===undefined || typeof b.optimize==="boolean")
+        // Unversioned v1 records used the same pinned model and corpus.
+        if(s.recipe && s.recipe!==RECIPE) s.memory=[]
+        s.recipe=RECIPE
         Object.assign(s,{optimize:!!b.optimize,passes:1,mixed:false,partial:null,released:0,run:token(),status:"evaluating",round:0,rounds:b.rounds,target:b.target??0,
           history:[],tasks:[{}],current:null,best:null,reason:null,decisions:[],forecasts:[],splits:[],memoryKey:null,roundStats:null})
         s.nodes=s.nodes.filter(n=>online(s,n,now))

@@ -1,6 +1,7 @@
 """Opt-in offline integration check for one real Qwen and six logical workers.
 
 Run from the checkout with .venv/bin/python -B tests/product/cloud-mlx.py
+Add --quality to test learning from MLX evaluations under controlled timings.
 Add --scale for paired 20-worker, four-round runs instead of the dropout check.
 Requires cached model weights, Apple Silicon/MLX and Node. No HTTP, deployment,
 concurrent GPUs or real worker credentials. Only the final JSON goes to stdout.
@@ -194,6 +195,51 @@ def scale_trial(request, model, train, evaluation, optimize):
                 weighted_numpy_exact=True, elapsed_s=time.monotonic()-started)
 
 
+def quality_trial(request):
+    """Five two-round runs. Only the probe timing is simulated, never a score."""
+    model, train, evaluation = worker._prepare()
+    poll, submit = protocol(request)
+    results = []
+    for trial in range(5):
+        # New identities discard device timing, while the evaluated split
+        # histories remain available for the same model, corpus and prefix.
+        nodes = [f"{2*trial+i:032x}" for i in (1, 2)]
+        for node in nodes:
+            poll(node)
+        request("start", rounds=2, target=0)
+        for step in range(3):
+            val = poll(nodes[0], "evaluate", step)
+            if step:
+                verify_aggregate(model, len(train), updates, val)
+            submit(nodes[0], worker.compute(model, train, evaluation, val))
+            if step == 2:
+                break
+            jobs = [poll(node, "train", step+1) for node in nodes]
+            updates = []
+            for i, (node, job) in enumerate(zip(nodes, jobs)):
+                result = worker.compute(model, train, evaluation, job)
+                if step == 0:
+                    # 2.5 s of fixed cost plus a 2.5 or 4 s compute time.
+                    # The last three trials have the exact same probe.
+                    fast = trial >= 2 and i == 0
+                    result["seconds"] = 2.5 if fast else 4
+                    result["advanceMs"] = (4960 if fast else 6460) if i == 0 else (1500 if trial >= 2 else 0)
+                submit(node, result)
+                values = np.frombuffer(base64.b64decode(result["adapter"]), dtype="<f4")
+                updates.append((len(job["indices"]), values))
+        state = request("state")
+        check(state["status"] == "completed", "Incomplete trial")
+        f = state["forecasts"][-1]
+        results.append(dict(sizes=f["sizes"], choice=f["choice"], correct=state["history"][-1]["correct"]))
+        for node in nodes:
+            request("leave", id=node)
+    check([r["sizes"] for r in results[:4]] == [[80, 80], [80, 80], [96, 64], [96, 64]], "Probe drift")
+    check(results[4]["choice"]["reason"] == "quality" and results[4]["correct"] > results[3]["correct"],
+          "The measured quality advantage was not reproduced")
+    return dict(scope="One MLX model, controlled timing, five trials, same 40 validation examples",
+                trials=results)
+
+
 def scale():
     prepared = worker._prepare()
     with coordinator() as send:
@@ -208,7 +254,9 @@ def scale():
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--scale", action="store_true", help="Compare 1 vs 5 local passes on 20 logical IDs")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--quality", action="store_true", help="Learn from measured validation scores")
+    mode.add_argument("--scale", action="store_true", help="Compare 1 vs 5 local passes on 20 logical IDs")
     args = parser.parse_args()
     os.environ.update(HF_HUB_OFFLINE="1", HF_HUB_DISABLE_TELEMETRY="1", DO_NOT_TRACK="1")
     with redirect_stdout(sys.stderr):
@@ -216,5 +264,5 @@ if __name__ == "__main__":
             report = scale()
         else:
             with coordinator() as send:
-                report = run(send)
+                report = quality_trial(send) if args.quality else run(send)
     print(json.dumps(report, indent=2, allow_nan=False))
