@@ -16,8 +16,15 @@ def _reject(status, detail):
 def local_app() -> FastAPI:
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 
+    guard_panel(app)
+    return app
+
+
+def guard_panel(app: FastAPI, *, admin_only=False):
     @app.middleware("http")
     async def protect(request: Request, call_next):
+        if admin_only and not request.url.path.startswith("/api/"):
+            return await call_next(request)
         host = request.headers.get("host", "").lower()
         if (not request.client or request.client.host not in {"127.0.0.1", "::1"}
                 or not LOCAL.fullmatch(host)):
@@ -43,5 +50,3 @@ def local_app() -> FastAPI:
     async def invalid(request, exc):
         # Validation errors can include the original text or a token.
         return _reject(422, "Revisá los campos y el formato del pedido.")
-
-    return app
