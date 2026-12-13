@@ -38,7 +38,7 @@ def test_mounted_panel_lock_and_artifacts(tmp_path):
             assert c.get("/empresas/", follow_redirects=False).headers["location"] == "/#comunidad"
             assert c.get("/red/api/state").json() == c.get("/empresas/api/state").json()
             assert c.get("/empresas/api/state").json()["repo"]["name"] == "Tienda Sur"
-            payload = {"mode":"community","rounds":1,"budget":3}
+            payload = {"mode":"community","rounds":1}
             headers = {"X-Nexo":"1"}
             r = c.post("/red/api/start", json=payload, headers=headers)
             uid = r.json()["active"]["id"]
@@ -48,7 +48,9 @@ def test_mounted_panel_lock_and_artifacts(tmp_path):
                 if state["active"] is None:
                     break
                 time.sleep(.01)
-            assert state["balance"] == 117 and not app.state.training_lock.locked()
+            assert state["runs"][0]["status"] == "completed"
+            assert "balance" not in state and "accounts" not in state
+            assert not app.state.training_lock.locked()
             patch = c.get(f"/empresas/api/runs/{uid}/patch").text
             assert "/red/api/predict" in patch and uid in patch
         with TestClient(worker_app(app)) as vpn:

@@ -11,7 +11,7 @@ import httpx
 
 _JSON = "application/json"
 _GET = {"/api/state", "/api/adapter", "/api/pipeline/state",
-        "/api/product/evaluation", "/red/api/state"}
+        "/api/product/evaluation", "/api/product/distribution", "/red/api/state"}
 _POST = {
     "/api/start", "/api/stop", "/api/resume", "/api/predict",
     "/api/pipeline/start", "/api/pipeline/stop", "/api/pipeline/resume",
@@ -78,6 +78,9 @@ class Gateway:
                 result[field] = None
             elif field == "workers" and isinstance(item, list):
                 result[field] = [self._worker(row) for row in item]
+            elif field == "node" and item in ("A", "B", "C") and value.keys() == {"node", "from", "to"}:
+                # Fixed Lab role labels must match the two endpoints of each link.
+                result[field] = item
             elif field in {"node", "worker"} and isinstance(item, str):
                 # Pipeline stages and FedAvg contribution logs refer to worker IDs.
                 result[field] = self._alias(item)

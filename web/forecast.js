@@ -1,19 +1,5 @@
 import {active, num} from "./report.js"
 
-// Recorded on one M1 Pro, three local processes. Two earlier runs trained
-// the predictor. The values below are aggregate results of the third run.
-// Round, previous hits, forecast hits, actual hits, forecast seconds, actual seconds.
-const demo = [
-  [2,18,29,29,3.896,3.221],
-  [3,29,35,35,3.115,2.632],
-  [4,35,35,35,2.903,2.720],
-  [5,35,36,36,2.725,2.724],
-  [6,36,35,35,2.697,2.671],
-  [7,35,32,32,2.703,2.768],
-  [8,32,37,37,2.774,2.954]
-].map(([round,before,correct,actual,seconds,actual_seconds])=>
-  ({round,before,correct,actual,seconds,actual_seconds,total:40,seen:2}))
-
 const root = document.createElement("section")
 root.id = "world-model"
 root.className = "panel"
@@ -33,16 +19,17 @@ root.innerHTML = `
   <div class="wm-note"><span id="wm-note"></span><a href="#producto">Train in Repository ↗</a></div>`
 function position() {
   const repository = location.hash === "#producto"
-  const target = document.querySelector(repository ? "#flow" : "#overview")
+  const target = document.querySelector(repository ? "#flow" : "#entrenamiento .dual")
   target.after(root)
   const link = root.querySelector(".wm-note a")
-  link.href = repository ? "#entrenamiento" : "#producto"
-  link.textContent = repository ? "See cluster ↗" : "Train in Repository ↗"
+  link.hidden = !repository
+  link.href = "#entrenamiento"
+  link.textContent = "Ver entrenamiento ↗"
 }
 position()
 window.addEventListener("hashchange",position)
 const byId = id=>root.querySelector("#"+id)
-let frames = demo, selected = 5, clock, currentRun, revision, lastPoll = 0, pending = false
+let frames = [], selected = 0, clock, currentRun, revision, lastPoll = 0, pending = false
 let report, members
 export const forecastFor = state=>state?.run === currentRun ? report : null
 const play = byId("wm-replay")
@@ -102,8 +89,7 @@ function draw() {
     num(d.round,0)+'</span></button>').join("")
   plot.innerHTML = grid+line("seconds")+line("actual_seconds")+
     '<div class="wm-select" role="group" aria-label="Select a round">'+buttons+'</div>'
-  byId("wm-source").textContent = frames===demo ? "Recorded demo · One Mac, three nodes" :
-    frames.at(-1).actual == null ? "Live forecast · Same group" : "Your run · Data parallel"
+  byId("wm-source").textContent = frames.at(-1).actual == null ? "Live forecast · Same group" : "Your run · Data parallel"
   play.hidden = n < 2
   choose(selected)
 }
@@ -141,8 +127,10 @@ function setFrames(steps) {
   if(key===revision) return
   revision = key
   stop()
-  frames = key ? steps : demo
-  selected = key ? frames.length-1 : 5
+  frames = key ? steps : []
+  root.hidden = !frames.length
+  if (!frames.length) return
+  selected = frames.length-1
   draw()
 }
 setFrames(null)
@@ -157,8 +145,7 @@ export async function updateForecast(state, api) {
     report = null
     setFrames(null)
   }
-  // A recording must never stand in for a forecast of an active job.
-  root.hidden = !state || (active(state) && frames===demo)
+  root.hidden = !state || !frames.length
   if(!state || !state.run || !state.task_id || !state.checkpoint || state.mode!=="local" ||
      !state.capabilities?.product || document.hidden || !["#entrenamiento","#producto"].includes(location.hash) ||
      pending || performance.now()<lastPoll) return
@@ -170,12 +157,12 @@ export async function updateForecast(state, api) {
     report = data.run===currentRun ? data.dynamics : null
     const steps = report?.steps
     setFrames(Array.isArray(steps) ? steps : null)
-    root.hidden = active(state) && frames===demo
+    root.hidden = !frames.length
   } catch {
     if(state.run===currentRun) {
       report = null
       setFrames(null)
-      root.hidden = active(state)
+      root.hidden = true
     }
   } finally { pending = false }
 }

@@ -17,7 +17,7 @@ from playwright.sync_api import Page, Route, expect, sync_playwright
 TASK = "a" * 32
 RUN = "b" * 32
 CONFLICT = "El checkpoint cambió. Actualizá la corrida."
-STATIC = {"/community.js", "/community.css", "/", "/index.html", "/app.js", "/product.js", "/report.js", "/review.js",
+STATIC = {"/contribute.js", "/community.js", "/community.css", "/", "/index.html", "/app.js", "/product.js", "/report.js", "/review.js",
           "/style.css", "/product.css", "/dm-sans.woff2", "/icons.svg",
           "/geist.woff2", "/geist-mono.woff2", "/board.css", "/board.js",
           "/globe.js", "/earth-dots.json", "/places.css", "/places.js", "/topology.css", "/forecast.css", "/forecast.js", "/strategy.css", "/strategy.js",
@@ -57,6 +57,7 @@ class Coordinator:
         self.report = None
         self.preview = None
         self.forecast = None
+        self.measurement = None
         self.candidate = "mock-call"
         self.main = state()
         self.pipeline = dict(state(), task_id=None, checkpoint=None,
@@ -80,6 +81,8 @@ class Coordinator:
             return route.continue_()
         if request.method == "GET" and path in ("/api/state", "/api/pipeline/state"):
             return route.fulfill(json=self.main if path == "/api/state" else self.pipeline)
+        if request.method == "GET" and path == "/api/product/distribution":
+            return route.fulfill(json={"measurement": self.measurement})
         if request.method == "GET" and path == "/api/product/evaluation":
             return route.fulfill(body=json.dumps(self.report), content_type="application/json")
         if (request.method != "POST" or request.headers.get("x-nexo") != "1"
@@ -146,10 +149,10 @@ def landing(page: Page, api: Coordinator):
     expect(page.locator("#inicio")).to_be_visible()
     expect(page.locator("#board-feed")).to_contain_text("Mock A")
     expect(page.locator("#log-nodes")).to_have_text("1")
-    expect(page.locator("#home-start")).to_have_attribute("href", "#producto")
-    expect(page.locator("#community-link")).to_be_hidden()
+    expect(page.locator("#home-start")).to_have_attribute("href", "#entrenamiento")
+    expect(page.locator("nav :is(a,button)")).to_have_text(["Entrenar", "Aportar"])
     page.locator("#board-connect").click()
-    expect(page.locator("#modalTitle")).to_have_text("Connect a node")
+    expect(page.locator("#modalTitle")).to_have_text("Sumar otra Mac")
     page.keyboard.press("Escape")
     page.wait_for_function("""() => {
       const c = document.getElementById('globe')
@@ -160,36 +163,53 @@ def landing(page: Page, api: Coordinator):
         assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
         assert page.locator("nav").evaluate("el => el.scrollWidth <= el.clientWidth")
     page.locator('[data-log="rounds"]').click()
-    expect(page.locator("#board-feed")).to_contain_text("when training starts")
+    expect(page.locator("#board-feed")).to_contain_text("al empezar a entrenar")
     page.locator('[data-log="version"]').click()
     expect(page.locator("#board-feed")).to_contain_text("Qwen")
-    page.locator("#home-engines").click()
-    expect(page.locator("#entrenamiento")).to_be_visible()
-    page.locator(".brand").click()
+    page.locator("#home-contribute").click()
+    expect(page.locator("#contribute")).to_be_visible()
+    page.keyboard.press("Escape")
     page.locator("#home-start").click()
+    expect(page.locator("#entrenamiento")).to_be_visible()
+    expect(page.locator("#distribution")).to_be_hidden()
+    page.locator("#configure").click()
+    page.locator("#product-link").click()
     expect(page.locator("#producto")).to_be_visible()
+    assert not api.posts
+
+
+def distribution(page: Page, api: Coordinator):
+    api.measurement = dict(local=True, steps=2, trained=True, parity=True, measured_at=1797183043,
+                           candidates=24, links=[{"from": "A", "to": "B", "rtt_ms": 1.238}],
+                           stages=[{"node": "A", "from": 0, "to": 5}, {"node": "B", "from": 6, "to": 23}])
+    api.main.update(status="training", run=RUN, round=1)
+    api.main["workers"][0].update(status="training")
+    api.main["workers"].append(dict(id="2", name="Mock B", chip="CPU", status="done", samples=72))
+    page.goto(api.origin + "/#entrenamiento")
+    card = page.locator("#distribution")
+    expect(card).to_contain_text("Una Mac · 2 procesos")
+    expect(card).to_contain_text("1,238 ms")
+    expect(card.locator(".layer-key span")).to_have_text(["A 0–5", "B 6–23"])
+    expect(page.locator("#map .net-flow")).to_have_count(1)
+    expect(page.locator("#map .net-done")).to_contain_text("72")
+    expect(page.locator("#mapfoot progress")).to_have_attribute("value", "72")
+    card.locator("summary").click()
+    expect(card).to_contain_text("coincidió exactamente")
+    for width in (320, 390, 840, 1280):
+        page.set_viewport_size({"width": width, "height": 920})
+        assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+        assert card.evaluate("e => e.scrollWidth <= e.clientWidth")
+    api.main.update(status="completed")
+    expect(page.locator("#map .net-flow")).to_have_count(0)
+    expect(page.locator("#mapfoot progress")).to_have_count(0)
     assert not api.posts
 
 
 def world_model(page: Page, api: Coordinator):
     page.goto(api.origin + "/#entrenamiento")
     chart = page.locator("#world-model")
-    expect(chart).to_be_visible()
-    expect(chart.locator("#wm-source")).to_contain_text("Recorded demo")
-    for width in (320, 390, 840, 1280):
-        page.set_viewport_size({"width": width, "height": 920})
-        assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
-        assert chart.evaluate("e => e.scrollWidth <= e.clientWidth")
-    chart.get_by_role("button", name="Round 7", exact=True).click()
-    expect(chart.locator(".observed strong")).to_contain_text("32")
-    page.keyboard.press("ArrowRight")
-    expect(chart.locator(".observed strong")).to_contain_text("37")
-    chart.locator("#wm-replay").click()
-    expect(chart.locator(".wm-round")).to_contain_text("Round 2")
-    chart.locator("#wm-replay").click()
-    expect(chart.locator("#wm-replay")).to_contain_text("Replay")
-    chart.locator(".wm-note a").click()
-    expect(page.locator("#producto #world-model")).to_be_visible()
+    expect(page.locator("#configure")).to_be_enabled()
+    expect(chart).to_be_hidden()
     assert not api.posts
     step = dict(round=2, before=10, correct=15, total=25, seconds=3.25, seen=3,
                 actual=None, actual_seconds=None)
@@ -200,6 +220,19 @@ def world_model(page: Page, api: Coordinator):
     expect(chart.locator(".observed")).to_contain_text("Waiting")
     step.update(actual=14, actual_seconds=4.1)
     expect(chart.locator(".observed strong")).to_contain_text("14")
+    steps = api.forecast["dynamics"]["steps"]
+    steps.append(dict(step, round=3, actual=17))
+    expect(chart.locator(".observed strong")).to_contain_text("17")
+    chart.get_by_role("button", name="Round 2", exact=True).click()
+    expect(chart.locator(".observed strong")).to_contain_text("14")
+    page.keyboard.press("ArrowRight")
+    expect(chart.locator(".observed strong")).to_contain_text("17")
+    chart.locator("#wm-replay").click()
+    expect(chart.locator(".wm-round")).to_contain_text("Round 2")
+    chart.locator("#wm-replay").click()
+    expect(chart.locator("#wm-replay")).to_contain_text("Replay")
+    page.goto(api.origin + "/#producto")
+    expect(page.locator("#producto #world-model")).to_be_visible()
     api.forecast["run"] = "stale"
     expect(chart).to_be_hidden()
     assert all(route == "/api/product/forecast" for route, body in api.posts)
@@ -209,17 +242,15 @@ def comparison(page: Page, api: Coordinator):
     page.set_viewport_size({"width": 340, "height": 770})
     api.main["capabilities"]["business"] = True
     page.goto(api.origin + "/#probar")
-    expect(page.locator("#community-link")).to_have_attribute("href", "#comunidad")
-    assert not page.locator("#community-link").get_attribute("target")
-    expect(page.locator("#examples [aria-pressed=true]")).to_have_text("Payments")
+    expect(page.locator("#examples [aria-pressed=true]")).to_have_text("Pagos")
     page.locator("#test").click()
     expect(page.locator(".compare-row")).to_have_count(4)
     expect(page.locator("#predictions")).to_contain_text("95%")
-    expect(page.locator("#predictions")).to_contain_text("Train a model")
+    expect(page.locator("#predictions")).to_contain_text("Entrená un modelo")
     assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
     page.locator("#examples button").last.click()
     expect(page.locator("#predictions")).not_to_contain_text("95%")
-    page.locator('nav a[href="#costos"]').click()
+    page.goto(api.origin + "/#costos")
     expect(page.locator("#simulation")).to_contain_text("$0.02")
     page.locator("#volume").fill("50000")
     expect(page.locator("#simulation")).to_contain_text("$0.40")
@@ -235,7 +266,7 @@ def locations(page: Page, api: Coordinator):
     board = page.locator("#board-feed")
     caption = page.locator("#map-caption")
     expect(board.locator("[data-place=set]")).to_have_count(2)
-    expect(caption).to_contain_text("illustration")
+    expect(caption).to_contain_text("Ilustración")
     board.locator("[data-place=set]").first.click()
     page.locator("#places-search").fill("Buenos Aires")
     page.locator("#places-search").press("Enter")
@@ -245,7 +276,7 @@ def locations(page: Page, api: Coordinator):
     api.main["mode"] = "vpn"
     page.reload()
     expect(board.locator("[data-place=set]")).to_have_count(2)
-    expect(caption).to_contain_text("illustration")
+    expect(caption).to_contain_text("Ilustración")
     for i, city in enumerate(["Córdoba", "Tokyo"]):
         board.locator("[data-place=set]").nth(i).click()
         page.locator("#places-search").fill("cordoba" if i == 0 else city)
@@ -266,16 +297,15 @@ def locations(page: Page, api: Coordinator):
 def legacy(page: Page, api: Coordinator):
     page.goto(api.origin + "/")
     expect(page.locator("#board-feed")).to_contain_text("Mock A")
-    expect(page.locator("#home-engines")).to_be_hidden()
+    expect(page.locator("#home-contribute")).to_be_visible()
     page.locator("#home-start").click()
     expect(page.locator("#entrenamiento")).to_be_visible()
     expect(page.locator("#configure")).to_be_enabled()
-    expect(page.locator("#product-link")).to_have_count(1)
-    expect(page.locator("#product-link")).to_be_hidden()
     page.locator("#configure").click()
+    expect(page.locator("#product-link")).to_have_count(0)
     expect(page.locator("#rounds")).to_have_value("8")
     page.locator("#confirm").click()
-    expect(page.locator("#status")).to_have_text("Training")
+    expect(page.locator("#status")).to_have_text("Entrenando")
     assert api.posts == [("/api/start", {"rounds": 8})], api.posts
 
 
@@ -297,7 +327,7 @@ def shared_group(page: Page, api: Coordinator):
 
 def pipeline(page: Page, api: Coordinator):
     page.goto(api.origin + "/#producto")
-    expect(page.locator("#product-link")).to_be_visible()
+    expect(page.locator("#flow")).to_be_visible()
     expect(page.locator("#flow")).to_be_visible()
     page.locator("#scan-submit").click()
     page.locator("[data-candidate]").click()
@@ -423,7 +453,7 @@ def main():
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch(headless=True, executable_path=chromium_path())
         try:
-            for scenario in (landing, locations, world_model, comparison, legacy, pipeline, shared_group, review):
+            for scenario in (landing, locations, distribution, world_model, comparison, legacy, pipeline, shared_group, review):
                 api = Coordinator(origin, product=scenario is not legacy)
                 page = browser.new_page(service_workers="block")
                 page.set_default_timeout(6000)

@@ -39,7 +39,7 @@ if ! panel_ready || ! connector_ready; then
 fi
 for attempt in {1..90}; do
   if panel_ready && connector_ready; then
-    echo "Nexo está listo. Elegí Conectar esta Mac y permití el acceso a la red local."
+    echo "Nexo está listo. Elegí Entrenar mi modelo y permití el acceso a la red local."
     open 'https://nexo-rondas.vercel.app/'
     if [[ -n "$panel_pid$bridge_pid" ]]; then
       echo "Dejá esta ventana abierta. Para cerrar Nexo, presioná Ctrl+C."

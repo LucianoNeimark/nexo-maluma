@@ -77,14 +77,14 @@ def test_three_local_files_round_trip(tmp_path):
                     cwd=ROOT, env={**env, "NEXO_NODE_TOKEN":token}, stdin=subprocess.DEVNULL,
                     stdout=subprocess.DEVNULL))
             wait_for_state(api, lambda s:all(s["online"]), processes)
-            job = {"mode":"federated","rounds":2,"budget":0}
+            job = {"mode":"federated","rounds":2}
             uid = api.post("/api/start", json=job).raise_for_status().json()["active"]["id"]
             state = wait_for_state(api, lambda s:s["active"] is None, [coordinator], 300)
             assert "CASO_FICTICIO_" not in json.dumps(state)
             report = api.get(f"/api/runs/{uid}/report").raise_for_status()
             assert b"CASO_FICTICIO_" not in report.content
             run = report.json()
-            assert run["status"] == "completed" and run["credits"] == 0
+            assert run["status"] == "completed" and "credits" not in run
             assert run["data_source"] == "local_files"
             assert [n["samples"] for n in run["nodes"]] == [2,3,4]
             assert all(n["round"] == 2 for n in run["nodes"])

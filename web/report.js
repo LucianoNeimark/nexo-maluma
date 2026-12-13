@@ -11,27 +11,47 @@ function clock(time) {
   return units.map(v=>String(v).padStart(2,"0")).join(":")
 }
 
+// Keep number formatting in the other views independent of the Spanish cluster.
+export const numero = (v, decimals=1) => Number.isFinite(v) ? v.toLocaleString("es-AR", {maximumFractionDigits:decimals}) : "—"
+export const porcentaje = v => Number.isFinite(v) ? numero(v*100)+"%" : "—"
+
 export function overview(s) {
-  const first = s.history[0], last = s.history.at(-1)
-  const diff = last ? (last.accuracy-first.accuracy)*100 : 0
+  const last = s.history.at(-1)
   const items = [
-    ["Laptop", "Active nodes", online(s).length, `<span class="live"><span class="dot"></span>${s.mode==="vpn" ? "Private network" : "1 machine"}</span>`],
-    ["Layers3", "Rounds", `${s.round} <small>/ ${s.rounds}</small>`,
+    ["Laptop", "Nodos en línea", online(s).length, `<span class="live"><span class="dot"></span>${s.mode==="vpn" ? "Red privada" : "Una Mac"}</span>`],
+    ["Layers3", "Rondas", `${s.round} <small>/ ${s.rounds}</small>`,
      `<span class="steps">${Array.from({length:s.rounds}, (_,i)=>`<b class="${i < s.history.length-1 ? 'filled' : ''}"></b>`).join("")}</span>`],
-    ["Target","Accuracy",last ? pct(last.accuracy) : "—", !last ? "" :
-      `<span class="delta ${diff<0?'negative':''}">${diff>0?'+':''}${num(diff)} pp</span>`],
-    ["Timer","Elapsed time",clock(s.elapsed), ""]
+    ["Target","Aciertos",porcentaje(last?.accuracy), !Number.isInteger(last?.correct) ? "" :
+      `<span class="live">${numero(last.correct,0)} de ${numero(last.total,0)}</span>`],
+    ["Timer","Tiempo transcurrido",clock(s.elapsed), ""]
   ]
   return items.map(([symbol,label,value,extra])=>`<div class="metric"><div class="caption">${icon(symbol)}${label}</div><div class="reading">${value} ${extra}</div></div>`).join("")
 }
 
+// The coordinator counts accepted examples, not the size of a pending lease.
+// During baseline evaluation a previous run's worker counters can still be present.
+function nodeInfo(s, node) {
+  const live = s.status === "training" && node.status === "training"
+  const started = s.round > 0 && s.status !== "idle"
+  const last = s.history?.at(-1)
+  const recorded = started && node.id && last?.round === s.round && Array.isArray(last.contributions)
+    ? last.contributions.filter(c=>c.worker === node.id).reduce((sum,c)=>sum+c.samples,0) : 0
+  const samples = started && Number.isInteger(node.samples) && node.samples>0 ? node.samples : recorded
+  const offline = node.status === "offline"
+  const done = !offline && !live && (samples>0 || started && node.status === "done")
+  const status = offline ? "Sin conexión" : live ? "Entrenando" : done ? "Recibido" : "Listo"
+  return {live, done, status, samples}
+}
+
+export const nodeName = w => w.name.replace(/^Node (\d+)$/, "Nodo $1")
 export function network(s) {
   const nodes = online(s)
   const count = nodes.length
   const hub = count === 1 ? 27 : 50
   const rows = Math.ceil(count / 2)
   const links = [], cards = []
-  const states = {ready:"Ready",training:"Training",done:"Done"}
+  const phase = {training:"Ronda "+numero(s.round), evaluating:s.round ? "Evaluando" : "Modelo base",
+    completed:"Finalizado", stopped:"Detenido", failed:"Interrumpido"}[s.status]
   for (const [i,node] of nodes.entries()) {
     const right = count === 1 || i % 2 === 1
     const sideCount = right && count > 1 ? Math.floor(count/2) : rows
@@ -41,54 +61,56 @@ export function network(s) {
     const start = x - direction * 14
     const port = hub + direction * 5
     const path = `M${x},${y} H${start} C${hub+direction*10},${y} ${hub+direction*13},50 ${port},50 H${hub}`
-    const live = s.status === "training" && node.status === "training"
-    links.push(`<path d="${path}"/>`)
-    if (live) links.push(`<path d="${path}" class="net-flow"/>`)
-    const status = states[node.status] || "Connected"
+    const {live, done, status, samples} = nodeInfo(s,node)
+    links.push(`<path d="${path}" class="${done?"net-sent":live?"net-working":"net-ready"}"/>`)
+    if (live) links.push(`<path d="${path}" class="net-flow" pathLength="100"/>`)
     const chip = String(node.chip || "").replace(/^Apple /,"")
-    const detail = node.samples > 0 ? num(node.samples,0)+(node.samples===1?" sample":" samples") : chip
-    const title = [node.name,node.chip,status,node.samples > 0 ? detail : ""].filter(Boolean).join(" · ")
-    cards.push(`<div role="listitem" class="net-node ${right?"net-right":"net-left"}${live?" net-live":""}"
-      style="left:${x}%;top:${y}%" title="${esc(title)}">
-      ${icon("Cpu")}<div><strong>${esc(node.name)}</strong>
-      <span><i></i>${status}${detail?`<small> · ${esc(detail)}</small>`:""}</span></div></div>`)
+    const detail = samples > 0 ? numero(samples,0)+(samples===1?" ejemplo":" ejemplos") : chip
+    const title = [nodeName(node),node.chip,status,samples > 0 ? detail+" en la ronda" : ""].filter(Boolean).join(" · ")
+    cards.push(`<div role="listitem" class="net-node ${right?"net-right":"net-left"}${live?" net-live":done?" net-done":""}"
+      style="left:${x}%;top:${y}%" title="${esc(title)}" aria-label="${esc(title)}">
+      ${icon(live?"Activity":done?"CheckCircle2":"Cpu")}<div><strong>${esc(nodeName(node))}</strong>
+      <span><i></i>${status}</span>${detail?`<small>${esc(detail)}</small>`:""}</div></div>`)
   }
-  return `<div class="net-diagram${count===1?" net-pair":""}" style="--net-rows:${rows}">
+  return `<div class="net-diagram${count===1?" net-pair":""}" data-phase="${esc(s.status)}" style="--net-rows:${rows}">
     <svg class="net-routes" aria-hidden="true" viewBox="0 0 100 100" preserveAspectRatio="none">${links.join("")}</svg>
     <div class="net-hub" style="left:${hub}%">
       <svg viewBox="0 0 36 36" aria-hidden="true">
         <path fill="white" d="M2 32V5l7 9v18zM34 4v27l-7-9V4zM5 4h9l17 28h-9z"/>
         <path fill="#4ba2ff" d="M17 4h7v10z"/>
       </svg>
-      <span>Coordinator</span>
+      <span>Coordinador${phase && count?`<b>${esc(phase)}</b>`:""}</span>
     </div>
-    ${count?`<div role="list" aria-label="Connected training nodes">${cards.join("")}</div>`:'<p class="net-empty">Waiting for nodes…</p>'}
+    ${count?`<div role="list" aria-label="Nodos de entrenamiento en línea">${cards.join("")}</div>`:'<p class="net-empty">Esperando nodos…</p>'}
     </div>`
 }
 
 export function roster(s) {
-  const states = {ready:"Ready",training:"Training",done:"Completed",offline:"Offline"}
-  const total = s.samples
-  return s.workers.map(w=>`<tr>
-    <td><div class="machine">${icon("Laptop")}<strong>${esc(w.name)}</strong></div></td><td>${esc(w.chip)}</td>
-    <td><span class="pill ${w.status}"><b class="dot"></b>${states[w.status]}</span></td>
-    <td>${w.samples ? `<div class="load">${num(w.samples,0)} <span><i style="width:${100*w.samples/total}%"></i></span></div>` : "—"}</td>
-    <td>${w.seconds ? num(w.seconds,2)+" s" : "—"}</td><td>${w.loss!=null?num(w.loss,4):"—"}</td>
-    </tr>`).join("") || '<tr><td colspan="6">No nodes connected yet.</td></tr>'
+  return s.workers.map(w=>{
+    const {status, samples, live, done} = nodeInfo(s,w)
+    const kind = live ? "training" : done ? "done" : w.status === "offline" ? "offline" : "ready"
+    const bar = s.samples>0 ? `<span><i style="width:${Math.min(100,100*samples/s.samples)}%"></i></span>` : ""
+    return `<tr>
+    <td><div class="machine">${icon("Laptop")}<strong>${esc(nodeName(w))}</strong></div></td><td>${esc(w.chip || "—")}</td>
+    <td><span class="pill ${kind}"><b class="dot"></b>${status}</span></td>
+    <td>${samples>0 ? `<div class="load">${numero(samples,0)} ${bar}</div>` : "—"}</td>
+    <td>${s.round>0 && w.seconds>0 ? numero(w.seconds,2)+" s" : "—"}</td><td>${s.round>0?numero(w.loss,4):"—"}</td>
+    </tr>`
+  }).join("") || '<tr><td colspan="6">Todavía no se conectó ningún nodo.</td></tr>'
 }
 
 export function plot(s,series) {
   const rows = s.history
-  if (!rows.length) return `<div class="empty">${icon("Activity")}<strong>${active(s)?"Evaluating the base model…":"No results yet"}</strong>The first round compares the fine-tuned model with the base model.</div>`
+  if (!rows.length) return `<div class="empty">${icon("Activity")}<strong>${active(s)?"Evaluando el modelo base…":"Todavía no hay resultados"}</strong>Después de cada ronda vas a ver cómo cambia el modelo respecto de la base.</div>`
   const accuracy = series === "accuracy"
   const ceiling = accuracy ? 1 : Math.max(.4,Math.ceil(Math.max(...rows.map(d=>d.loss))*2)/2)
   const coords = rows.map(d=>[d.round/s.rounds*100,100-100*d[series]/ceiling])
   const path = "M"+coords.map(([x,y])=>x+","+y).join(" L")
-  const format = value => accuracy?pct(value):num(value,3)
+  const format = value => accuracy?porcentaje(value):numero(value,3)
   const ticks = Array.from({length:5},(_,i)=>`<div class="gridline" style="top:${25*i}%"><span>${format(ceiling*(4-i)/4)}</span></div>`)
   const labels = Array.from({length:s.rounds+1},(_,i)=>`<span class="xaxis" style="left:${100*i/s.rounds}%">${i||"Base"}</span>`)
   const dots = coords.map(([x,y],i)=>{
-    const title = `${i?"Round "+i:"Base"} · ${format(rows[i][series])}`
+    const title = `${rows[i].round?"Ronda "+rows[i].round:"Base"} · ${format(rows[i][series])}`
     return `<div class="point ${i===coords.length-1?'final':''}" style="left:${x}%;top:${y}%" tabindex="0" role="img" aria-label="${title}"><span>${title}</span></div>`
   })
   return `<div class="plot">

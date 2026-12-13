@@ -3,15 +3,12 @@ import {active, esc, icon, num, pct} from "./report.js"
 const base = "/red/api/"
 const el = id => document.getElementById("community-" + id)
 const modes = {
-  community: ["Community", "HandCoins", "Three contributors use verified synthetic data and earn demo credits."],
+  community: ["Community", "Cpu", "Split verified training examples across three participants and combine their updates."],
   private: ["Private team", "ShieldCheck", "Your team receives the examples and keeps the trained model."],
   federated: ["Federated", "Network", "Each partner keeps its text and sends model updates to the coordinator."],
 }
 const labels = {envios:"Shipping", pagos:"Payments", devoluciones:"Returns", cuenta:"Account"}
 const statuses = {running:"Training", completed:"Complete", failed:"Failed", stopped:"Stopped"}
-const name = id => state?.accounts.find(a => a.id === id)?.name || "Project"
-const sponsorOf = run => run?.sponsor || "project"
-const credits = n => n + (n === 1 ? " credit" : " credits")
 const slot = n => n === 1 ? "1 round" : n + " rounds"
 const visible = () => enabled && location.hash === "#comunidad"
 const radios = () => document.querySelectorAll("#comunidad [name=community-mode]")
@@ -30,19 +27,16 @@ const replace = (id, html) => {
 }
 
 let state, enabled, timer, requestId = 0
-let fromExample = false, latestRequested = false
-let mode = "community", sponsor = "project", selection = null
+let fromExample = false
+let mode = "community", selection = null
 let online = false, pending = false, testing = false, clusterBusy = false
 let actionError = ""
 
 function markup() {
   return `
     <div class="intro">
-      <div><h1>Community</h1><p id="community-intro"></p></div>
-      <div class="switch" role="group" aria-label="Community view">
-        <button id="community-train" data-community-view="train">${icon("Layers3")}Train a model</button>
-        <button id="community-contribute" data-community-view="contribute">${icon("Cpu")}Contribute compute</button>
-      </div>
+      <div><h1>Team training</h1><p>Train a support classifier and compare it with the base model.</p></div>
+      <button class="btn" id="community-contribute" data-contribute>${icon("Cpu")}Aportar mi computadora</button>
     </div>
     <p id="community-loading" role="status">Connecting to the coordinator…</p>
     <div id="community-workspace" hidden>
@@ -56,11 +50,9 @@ function markup() {
                 <label class="cm-option">${icon(symbol)}<span><b>${title}</b><small>${info}</small></span>
                 <input type="radio" name="community-mode" value="${id}" aria-label="${title}"></label>`).join("")}
               <div class="cm-controls">
-                <label id="community-account">Pay with<select id="community-sponsor"></select></label>
                 <label>Rounds<input id="community-rounds" type="number" min="1" max="12" step="1" value="8" required></label>
               </div>
             </fieldset>
-            <div class="split cm-cost"><span id="community-quote"></span><b id="community-cost"></b></div>
             <p id="community-error" role="alert" hidden></p>
             <button type="submit" class="primary" id="community-start">${icon("Play")}Start training</button>
             <button type="button" class="primary danger" id="community-stop" hidden>${icon("Square")}Stop training</button>
@@ -119,40 +111,7 @@ function markup() {
           </div>
         </section>
       </div>
-      <div id="community-contributions" hidden>
-        <section class="panel cm-book">
-          <div class="phead"><h2>Demo balances</h2><span class="pill">Local simulation</span></div>
-          <p>Three nodes each earn one credit per round when a community run finishes. Use a node’s credits to fund a new run with the other three accounts.</p>
-          <div id="community-balances"></div>
-          <div class="cm-note">The project starts with 120 demo credits. Credits have no cash value. Stopped or failed runs cost nothing.</div>
-        </section>
-        <div class="cm-details">
-          <section class="panel">
-            <h2>Contributions</h2>
-            <div id="community-transfers"></div>
-          </section>
-          <section class="panel">
-            <h2>Join with your Mac</h2>
-            <p>For a real contribution, join an invited group on its encrypted VPN. Ask the coordinator for a private IP, a slot from 1 to 3 and a session key.</p>
-            <p>In the prepared repo, double-click <b>empresas/Aportar a Nexo.command</b>. Follow the prompts to contribute to one job.</p>
-            <details><summary>Join from Terminal instead</summary>
-            <p>Replace the example IP and slot. Enter the key only at the terminal prompt.</p>
-            <pre>.venv/bin/python -B empresas/nodo.py --url http://100.90.0.1:8791 --slot 1 --mode community --once</pre></details>
-            <p>The coordinator must be running in community mode. Your Mac uses the verified sample and shares its model updates. Press Ctrl+C to disconnect.</p>
-          </section>
-        </div>
-      </div>
     </div>`
-}
-
-function view(contribute) {
-  el("training").hidden = contribute
-  el("contributions").hidden = !contribute
-  el("train").setAttribute("aria-pressed", String(!contribute))
-  el("contribute").setAttribute("aria-pressed", String(contribute))
-  el("intro").textContent = contribute
-    ? "See what each node earned and use those credits for training."
-    : "Train a support classifier with three local nodes and compare it with the base model."
 }
 
 function select(run) {
@@ -160,7 +119,6 @@ function select(run) {
   selection = run?.id || null
   if (run) {
     mode = run.mode
-    sponsor = sponsorOf(run)
     el("rounds").value = run.rounds
   }
 }
@@ -174,14 +132,12 @@ function apply(next) {
   el("workspace").hidden = false
   if (running()) select(running())
   else if (previous) select(state.runs.find(r => r.id === previous.id))
-  else if (latestRequested) select(state.runs[0])
   else if (fromExample) {
     mode = "community"
-    sponsor = "project"
     select(null)
     el("rounds").value = 8
   } else if (first) select(state.runs.find(r => r.mode === mode))
-  fromExample = latestRequested = false
+  fromExample = false
   el("source").textContent = next.repo.name + " · " + next.repo.file + ":" + next.repo.line
   render()
 }
@@ -192,19 +148,15 @@ function drawNetwork(run, rounds) {
   const baseScore = run?.history[0]
   const last = run?.history.length > 1 ? run.history.at(-1) : null
   const done = last?.round || 0
-  const nodes = run?.nodes ?? (mode === "community"
-    ? ["node1","node2","node3"].map(id => ({id:id === sponsor ? "project" : id}))
-    : (mode === "private" ? ["Team 1","Team 2","Team 3"] : ["Tienda Sur","Casa Río","Punto Norte"]).map(name => ({name})))
+  const nodes = run?.nodes ?? ["Tienda Sur","Casa Río","Punto Norte"].map(name => ({name}))
   replace("nodes", nodes.map((node,i) => {
-    const title = mode === "community" ? name(node.account || node.id || "node"+(i+1))
+    const title = mode === "community" ? "Node " + (i+1)
       : mode === "private" ? "Team " + (i+1) : node.name
     const updated = status === "running" && run.round && node.round === run.round
     let detail = (node.samples ?? [54,53,53][i]) + " examples"
     if (status === "running") detail = updated ? "Update received" : node.round ? "Round "+node.round+" done" : "Preparing"
-    const reward = mode === "community" && (status === "completed" ? "+"+node.credits : !run ? "+"+rounds : "")
     return `<div class="cm-node${updated ? ' cm-updated' : ''}">${icon(updated ? "CheckCircle2" : "Laptop")}
-      <div><b>${esc(title)}</b><small>${esc(detail)}</small></div>
-      ${reward ? `<span>${esc(reward)}<small>${run ? "earned" : "planned"}</small></span>` : ""}</div>`
+      <div><b>${esc(title)}</b><small>${esc(detail)}</small></div></div>`
   }).join(""))
   el("nodes").parentElement.classList.toggle("cm-running", status === "running")
   el("status").textContent = statuses[status] || "Ready"
@@ -234,31 +186,13 @@ function drawResults(run) {
   if (!run) return notice("outcome", "")
   if (run.status !== "completed") {
     return notice("outcome", run.status === "running" ? "Results and downloads appear when training finishes."
-      : run.status === "stopped" ? "Stopped. No credits changed hands." : "Run failed. Check the coordinator and try again.")
+      : run.status === "stopped" ? "Training stopped." : "Run failed. Check the coordinator and try again.")
   }
   const last = run.history.at(-1)
-  const cost = run.mode === "community" ? name(sponsorOf(run)) + " paid " + credits(run.credits) + ". " : ""
-  notice("outcome", cost + (Number.isInteger(last?.over_threshold)
+  notice("outcome", (Number.isInteger(last?.over_threshold)
     ? `At a 90% threshold, ${last.over_threshold} of ${last.total} messages would stay local, including ${last.wrong_over_threshold} incorrect predictions.` : ""))
   el("compare").disabled = pending || testing || !online
   for (const file of ["patch","adapter","report"]) el(file).href = base + "runs/" + encodeURIComponent(run.id) + "/" + file
-}
-
-function drawAccounts(locked) {
-  replace("balances", state.accounts.map(a => `
-    <div class="cm-balance">
-      <b>${icon(a.id === "project" ? "Boxes" : "Laptop")}${esc(a.name)}</b>
-      <span>Earned<strong>${a.earned}</strong></span>
-      <span>Spent<strong>${a.spent}</strong></span>
-      <span>Balance<strong>${a.balance}</strong></span>
-      <button class="btn" data-use="${esc(a.id)}" aria-label="Use credits from ${esc(a.name)}"
-        ${locked || a.balance < 3 ? "disabled" : ""}>Use credits ${icon("ArrowRight")}</button>
-    </div>`).join(""))
-  const jobs = state.runs.filter(r => r.mode === "community" && r.status === "completed")
-  replace("transfers", jobs.length ? jobs.map(r => `<div class="cm-receipt">
-    <b>${esc(name(sponsorOf(r)))} paid ${credits(r.credits)}</b><small>${esc(r.id.slice(0,6))} · ${slot(r.rounds)}</small>
-    <p>${r.nodes.map((n,i) => esc(name(n.account || "node"+(i+1))) + " +" + n.credits).join(" · ")}</p>
-    </div>`).join("") : '<p>Complete a community run to see which account paid and what each node earned.</p><button class="btn" data-community-view="train">Train a model</button>')
 }
 
 function render() {
@@ -266,17 +200,9 @@ function render() {
   const locked = !!running() || pending || !online || clusterBusy
   const rounds = el("rounds").valueAsNumber
   const valid = Number.isInteger(rounds) && rounds >= 1 && rounds <= 12
-  const cost = mode === "community" ? 3 * rounds : 0
-  const balance = state.accounts.find(a => a.id === sponsor)?.balance ?? 0
-  replace("sponsor", state.accounts.map(a => `<option value="${esc(a.id)}">${esc(a.name)} · ${credits(a.balance)}</option>`).join(""))
-  el("sponsor").value = sponsor
-  el("account").hidden = mode !== "community"
   for (const radio of radios()) radio.checked = radio.value === mode
   el("controls").disabled = locked
-  el("quote").textContent = mode === "community" ? "Demo cost · 3 per round" : "Demo cost"
-  el("cost").textContent = valid ? credits(cost) : "—"
-  const reason = !valid ? "Choose 1 to 12 rounds." : cost > balance
-    ? "Reduce the rounds or choose a different account. You need at least 3 credits for one round." : ""
+  const reason = valid ? "" : "Choose 1 to 12 rounds."
   notice("error", actionError || (clusterBusy ? "Another training run is in progress in Nexo." : !running() && reason))
   el("start").hidden = !!running()
   el("start").disabled = locked || !!reason
@@ -284,7 +210,6 @@ function render() {
   el("stop").disabled = pending || !online
   drawNetwork(findRun(), valid ? rounds : 0)
   drawResults(findRun())
-  drawAccounts(locked)
 }
 
 async function request(path, payload) {
@@ -339,43 +264,22 @@ function activate() {
   }
 }
 
-function configure(sponsorId) {
-  actionError = ""
-  sponsor = sponsorId
-  if (sponsor !== "project") {
-    const available = state.accounts.find(a => a.id === sponsor).balance
-    if (available >= 3) el("rounds").value = Math.min(12, Math.floor(available / 3), el("rounds").valueAsNumber || 8)
-  }
-  select(null)
-  render()
-}
-
 export function setupCommunity() {
   const root = document.getElementById("comunidad")
   root.innerHTML = markup()
-  view(false)
   document.addEventListener("click", event => {
     const target = event.target.closest("[data-community-view]")
     if (target && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
       fromExample = target.hasAttribute("data-community-example")
-      latestRequested = target.id === "home-community-status"
-      view(target.dataset.communityView === "contribute")
     }
   })
   window.addEventListener("hashchange", activate)
-  el("balances").onclick = event => {
-    const button = event.target.closest("[data-use]")
-    if (!button || button.disabled) return
-    mode = "community"
-    configure(button.dataset.use)
-    view(false)
-    el("sponsor").focus()
-  }
   for (const radio of radios()) radio.onchange = () => {
     mode = radio.value
-    configure("project")
+    actionError = ""
+    select(null)
+    render()
   }
-  el("sponsor").onchange = () => configure(el("sponsor").value)
   el("rounds").oninput = () => {
     select(null)
     actionError = ""
@@ -385,7 +289,7 @@ export function setupCommunity() {
     event.preventDefault()
     if (el("start").disabled) return
     const rounds = el("rounds").valueAsNumber
-    sync("start", {mode, rounds, sponsor, budget:mode === "community" ? rounds * 3 : 0})
+    sync("start", {mode, rounds})
   }
   el("stop").onclick = () => sync("stop", {})
   el("history").onchange = () => {

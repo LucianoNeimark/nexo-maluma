@@ -170,3 +170,14 @@ def test_fixed_loopback_only(base):
             with pytest.raises(ValueError):
                 Gateway(client)
     asyncio.run(scenario())
+
+
+def test_lab_get_keeps_fixed_stage_roles_aligned_with_link_endpoints():
+    measured = {"measurement": {
+        "links": [{"from": "A", "to": "B", "rtt_ms": 1.25}],
+        "stages": [{"node": "A", "from": 0, "to": 9}, {"node": "B", "from": 10, "to": 23}],
+    }}
+    route = "/api/product/distribution"
+    status, _, raw = call(lambda request: httpx.Response(200, json=measured), path=route)
+    assert status == 200 and json.loads(raw) == measured
+    assert call(unexpected, path=route + "/report.json")[0] == 403

@@ -21,7 +21,7 @@ NEXO_RUNS="$PWD/runs/product-demo" HF_HUB_OFFLINE=1 .venv/bin/python -m examples
 
 ## Locate nodes
 
-The **Overview → Nodes** globe groups processes at their reported location. Local workers use the system time zone automatically. The point represents the reference city for that time zone and can be far from the actual machine. Three local processes represent one host.
+On the local dashboard, click the Nexo logo and select **Nodos** under **Actividad**. The globe groups processes by their reported location. The default city is an estimate from the system time zone. Three local processes can share one Mac. The hosted connector replaces node names with aliases and omits device locations.
 
 - **Local browser**. Enable **Use device location** in the city picker on localhost. The browser asks for permission if needed. Granted access allows an automatic estimate. The rounded result stays in memory in this tab.
 - **Remote worker**. In Nexo Nodo 1.1, enable **Compartir mi zona en esta conexión**. The app shares a time zone when joining. Once connected it can request one location from macOS. Only an area rounded to 0.1° crosses the pipe and reaches the coordinator. Denying access leaves the time zone estimate available. A command-line worker can add `--share-location` to share only its time zone. Older clients and workers that opt out keep working with no automatic location.
@@ -33,10 +33,23 @@ Run `.venv/bin/python -B tests/product/map.py` for offline simulated permission 
 
 For a three-node FedAvg run with 160 training examples, each worker holds the base model and receives a partition of 53 or 54 examples. It optimizes the LoRA B matrices on the attention query and value projections of the last eight layers. The coordinator averages the returned matrices by the number of examples and evaluates on a separate validation set. Each update contains 65,536 float32 parameters, or 256 KiB before Base64 and HTTP overhead. Eight rounds with three workers move 12 MiB of adapters counting both directions, plus example text, encoding, metadata and any retries. Pipeline splits layers instead and exchanges activations and gradients.
 
+## Train or contribute
+
+- **Entrenar** opens the training view. Choose **Entrenar** or **Volver a entrenar**, select 1–12 rounds and click **Empezar a entrenar**. When training finishes, choose **Probar modelo** to compare predictions or **Descargar** to save the adapter.
+- **Aportar** opens the worker instructions. **Copiar pedido de invitación** copies a request you can send privately to your team. Join the group VPN, enter the private address and session key in **Nexo Nodo**, then select **Conectar nodo**. Keep the app open while contributing. No dashboard pairing is required.
+
+The [team pilot](http://127.0.0.1:8876/#comunidad) remains at `/#comunidad` on the integrated coordinator. If your invitation assigns you slot 1, 2 or 3, open **Aportar a Nexo.command** and enter the address, slot and key. This worker disconnects after one run.
+
+### Read the layer test
+
+**Trabajo por nodo** and **Por ronda** track the current FedAvg job. **Última prueba por capas** shows a separate [Nexo Lab](../examples/product/LAB.md) result. Check the timestamp and machine count before interpreting the measured round-trip times and inclusive layer ranges. **Cómo se midió** shows how many layouts were considered, whether the lab trained or only planned, and whether the result matched a full-model reference when available.
+
+The panel checks `runs/wan-lab/` and `$NEXO_RUNS/wan-lab/` for the latest valid `report.json`. It excludes runs with injected latency and hides the card when no measurement is available. Opening the panel does not start a test.
+
 ## Run the demo and roll back
 
-1. Open [Overview](http://127.0.0.1:8876/#inicio) → [Repository](http://127.0.0.1:8876/#producto). Select **Customer support example** → **Scan code** → **Set up fine-tuning**.
-2. Keep **Synthetic data** and **Auto · Choose by performance**. Wait for three nodes, then click **Play · 8 rounds**. Follow progress in [Cluster](http://127.0.0.1:8876/#entrenamiento) and return to **Repository** in the same tab.
+1. From **Entrenar**, open the training dialog and select **Usar mis propios datos** to reach [the optional setup](http://127.0.0.1:8876/#producto). Choose **Customer support example** → **Scan code** → **Use my cluster**. Some coordinators label the last button **Set up fine-tuning**.
+2. Keep **Synthetic data** and **Auto · Choose by performance**. Wait for three nodes, then click **Play · 8 rounds**. Follow the run in the same tab.
 3. Choose **Evaluate on held-out data** → **Review changes** → **Shadow mode**. Click **Send test message**. The original provider responds while the dashboard shows what Nexo would predict.
 4. If the checks pass, select a traffic share and click **Activate in example**. Use 100% to try one message. Low confidence, a version mismatch, an invalid response, a failure or a 1.5-second timeout sends the request to the original provider.
 5. Click **Roll back** and repeat the message. Verify **Original provider** and the **Original** route. The copy reverts to its original contents. The patch and draft PR remain under `$NEXO_RUNS/product-*/`. No repository edit, model promotion or PR publication occurs. Press Ctrl+C to stop the server.
@@ -45,7 +58,7 @@ For a three-node FedAvg run with 160 training examples, each worker holds the ba
 
 ## Use your own code and data
 
-- **GitHub** reads an authorized `owner/repo` and revision through your authenticated GitHub CLI session. Check `gh auth status` first. **Local Git repository** reads the selected commit from a clone, skipping uncommitted changes. Both scans parse Python and TypeScript without executing code. A private GitHub scan and local scan at `bc4c73a` each read 35 eligible files and identified the same call at [support.py, line 16](../examples/product/sample/support.py#L16).
+- On the local dashboard, **GitHub** reads an authorized `owner/repo` and revision through your authenticated GitHub CLI session. Check `gh auth status` first. **Local Git repository** reads the selected commit from a clone, skipping uncommitted changes. Both scans parse Python and TypeScript without executing code. A private GitHub scan and local scan at `bc4c73a` each read 35 eligible files and identified the same call at [support.py, line 16](../examples/product/sample/support.py#L16).
 - **My JSONL files** requires three independent splits, a data source and permission to share training examples with the nodes. Remove personal data and secrets first. Use one object per line, e.g. `{"text":"¿Dónde está mi pedido?","label":"envios"}`. The supported labels are `envios`, `pagos`, `devoluciones` and `cuenta`.
 - The demo trains on 160 messages, calibrates confidence on 40 and tests on 40 new messages. Calibration maximizes coverage at ≥85% local accuracy. Activation requires ≥80% overall accuracy, ≥60% per class, ≥85% local accuracy, ≥50% coverage, a drop of at most five percentage points versus the original, p95 ≤1,500 ms and zero technical errors.
 
@@ -67,14 +80,14 @@ The [agent task drafts](../examples/product/board-nexo.json) can be used on the 
 
 ## Use the hosted Nexo dashboard
 
-Open [Nexo on Vercel](https://nexo-rondas.vercel.app/) on the Mac running the coordinator. For a fresh start, double-click [Abrir Nexo Web.command](../examples/product/cloud/Abrir%20Nexo%20Web.command) in the checkout. Leave its Terminal window open. The launcher starts a local coordinator with three processes on one GPU and the browser connector, or reuses them if already running. Results live in `runs/online` for a new launch.
+On the coordinator Mac, double-click [Abrir Nexo Web.command](../examples/product/cloud/Abrir%20Nexo%20Web.command) and keep Terminal open. The launcher starts or reuses the local coordinator and browser connector. A fresh launch runs three processes on one GPU and saves results in `runs/online`.
 
-Choose **Conectar esta Mac**. If the browser asks for local network access, allow it for this origin to connect. **Cluster → Start training** runs Qwen on the connected workers. **Test** compares the original model and the trained adapter. **Repository** supports the packaged sample and authorized datasets. Use the loopback dashboard to inspect a private repository. Remote browser sessions have no GitHub or arbitrary file access.
+Open [Nexo on Vercel](https://nexo-rondas.vercel.app/) and choose **Entrenar mi modelo**. Allow local network access for this site if prompted. The browser can start and stop real jobs, compare predictions and download results. **Aportar mi computadora** opens the invitation instructions even before pairing.
 
-The site serves HTML, JavaScript and assets. Training, prediction, checkpoints and adapters stay on the coordinator and its workers unless downloaded by an authorized browser. The site needs a running coordinator and connector. Vercel has no copy of the API or its session keys. The hosted panel trusts the code served from the production origin. Give deployment access only to people trusted to operate this coordinator.
+Vercel serves the interface. The Mac runs the API, coordinates training and stores checkpoints. The hosted interface supports the packaged sample and authorized datasets. Use the local panel for GitHub or local repository scans. Restrict deployment access to people you trust to operate the coordinator.
 
 - **Same Mac.** The connector accepts browser pairing from the production origin on loopback port 18967. The app keeps a session key in tab storage for up to eight hours. The connector permits a fixed set of dashboard requests. It encrypts each request and response with AES-GCM and rejects duplicate requests.
-- **Another device.** An optional feature requires `cloudflared` installed on the Mac. In **Dispositivos**, choose **Generar código privado** to open a temporary Cloudflare tunnel to a separate encrypted listener. Only then does the connector start the tunnel. On the trusted device, open the same Vercel site and use **Tengo un código de otro equipo** within three minutes. The code is single-use. Treat the recipient as an operator who can train, stop jobs, supply data, and download artifacts for an hour. Use **Cerrar accesos remotos** to revoke access. Closing a tab alone does not revoke a guest. Never use a worker key as a pairing code.
+- **Another device.** An optional feature requires `cloudflared` installed on the Mac. In **Dispositivos**, choose **Generar código privado** to open a temporary Cloudflare tunnel to a separate encrypted listener. Only then does the connector start the tunnel. On the trusted device, open the same Vercel site and choose **Vincular otro dispositivo**, enter the code and press **Vincular dispositivo** within three minutes. The code is single-use. Treat the recipient as an operator who can train, stop jobs, supply data, and download artifacts for an hour. Use **Cerrar accesos remotos** to revoke access. Closing a tab alone does not revoke a guest. Never use a worker key as a pairing code.
 - **Manual setup.** With a running Nexo Mac coordinator, use `.venv/bin/python -m nexo.product.bridge --panel 18965` and replace the port if needed. Both connector listeners bind only to loopback. Stopping the connector invalidates its sessions. The original coordinator retains its own local access checks.
 
 To build the hosted site, run `python3 examples/product/cloud/build.py /absolute/path/to/new-directory`. Deploy only the generated directory to the existing Vercel project. Keep the production origin in `nexo/product/bridge.py` aligned with the site. The build fails on unexpected changes to the UI hooks. A deployment does not restart a local coordinator.
@@ -85,9 +98,9 @@ One production browser check ran eight rounds on three processes on one M1 Pro i
 
 [Open the recorded Spanish replay](https://nexo-rondas.vercel.app/rondas/) without a coordinator. Select a trial and a round, then use **Copiar enlace**. [Trial B, round 8](https://nexo-rondas.vercel.app/rondas/#b8-real) opens with the result visible. This separate page contains only aggregate numbers from recorded synthetic trials.
 
-On the local dashboard, open **Cluster → World model** or scroll below **Repository**. Pick a round with the pointer or arrow keys, or choose **Replay rounds**. Blue dashes show the time forecast. The solid line shows elapsed time between saved rounds. The grids compare the previous, predicted and measured numbers of correct validation answers. They show proportions and never identify individual examples.
+Both dashboards show **World model** only when a real forecast is available. Use **Usar mis propios datos** → **Scan code** → **Use my cluster** and repeat comparable local FedAvg jobs with **Auto** and **Play**. After two matching runs, the next run can show a forecast at each saved round. The outcome remains pending until the next checkpoint.
 
-The hosted app shows this graph only for real observed forecasts. On the loopback dashboard, **Recorded demo** replays seven predictions for a local synthetic task. The recording disappears during training. Start matching local data-parallel jobs with **Repository → Auto → Play** to collect new observations. From the third comparable job onward the live panel can show a prediction after each saved round. The outcome stays pending until the next checkpoint. The panel switches back to the recording when no forecast is available outside an active job.
+Open **Entrenar** or scroll below the setup form at `/#producto`. Select a round with the pointer or arrow keys, or choose **Replay rounds** to review multiple predictions. Blue dashes show the forecast and the solid line shows measured time between checkpoints. The grids compare the previous, predicted and observed validation counts.
 
 The question is “What happens if this group trains one more round?” The predictor fits a conditional median over at most 12 earlier runs with matching hardware profile, recipe, data splits, partition layout, round budget, current round and validation score. It needs at least two distinct earlier runs. For validation it learns the change in correct answers. For duration it learns the ratio between next-round time and recent pace, then scales that ratio by the current pace. Pace uses the latest three available intervals after warm-up. At the first checkpoint it uses the elapsed time including baseline evaluation. Ranges in the training form show past scaled estimates, without a statistical coverage guarantee.
 

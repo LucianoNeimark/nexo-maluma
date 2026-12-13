@@ -24,19 +24,18 @@ h3{font-size:18px;letter-spacing:-.025em;margin-bottom:7px}
 .wrap{width:min(1184px,92%);margin:auto}
 .icon{width:18px;height:18px;stroke:currentColor;stroke-width:1.8;fill:none;stroke-linecap:round;stroke-linejoin:round;flex:none}
 header{border-bottom:1px solid var(--rule);background:#fff}
-.top,.brand,.wallet,.help,.intro,.project,.repo,.head,.status,.map-caption,.map-caption span,.round-row,.row,.stepper,.primary,.secondary,.files a,.history,dialog form,dialog button{
+.top,.brand,.contribute,.help,.intro,.project,.repo,.head,.status,.map-caption,.map-caption span,.round-row,.row,.stepper,.primary,.secondary,.files a,.history,dialog form,dialog button{
   display:flex;align-items:center
 }
 .top{height:68px;gap:18px}
 .brand{font-weight:800;font-size:27px;letter-spacing:-1.6px;gap:9px}
 .division{border-left:1px solid var(--rule);padding-left:18px;font-weight:570;color:#52556e}
-.wallet,.help{font-size:14px;color:#4b4c63;font-weight:520;gap:8px;min-height:40px}
-.wallet{margin-left:auto}
-.wallet b{font-weight:740;color:var(--ink)}
-.wallet .icon{color:var(--violet)}
+.contribute,.help{font-size:14px;color:#4b4c63;font-weight:520;gap:8px;min-height:40px}
+.contribute{margin-left:auto;padding:0 12px;border:1px solid var(--rule);border-radius:9px;color:var(--violet);font-weight:640}
+.contribute:hover{background:var(--tint)}
 .help{justify-content:center;width:36px}
 .help .icon{width:21px;height:21px}
-.help:hover,.wallet:hover{color:var(--violet)}
+.help:hover{color:var(--violet)}
 .intro,.head,.row,.round-row,.map-caption,dialog form{justify-content:space-between;gap:12px}
 .intro{padding:29px 0 24px}
 .project{font-size:13px;font-weight:600;gap:8px;color:var(--muted)}
@@ -112,9 +111,7 @@ header{border-bottom:1px solid var(--rule);background:#fff}
 .modes span{font-size:13px;color:var(--muted);line-height:1.4}
 .modes b{font-size:15px;margin-bottom:3px;color:var(--ink)}
 .modes :checked~.icon,.modes :checked~span b{color:var(--violet)}
-.row{font-size:14px;font-weight:600;min-height:40px}
-.row.price{font-size:13px;color:var(--muted);font-weight:500;margin-bottom:12px}
-.price b{color:var(--ink);font-size:14px}
+.row{font-size:14px;font-weight:600;min-height:40px;margin-bottom:12px}
 .stepper{border:1px solid var(--rule);border-radius:9px;overflow:hidden}
 .stepper button,.stepper input{width:36px;height:34px;text-align:center}
 .stepper button{font-weight:440;font-size:19px}
@@ -149,6 +146,8 @@ footer{font-size:12px;text-align:center;padding:22px 0 28px}
 dialog{border:1px solid var(--rule);border-radius:18px;width:min(92%,480px);padding:24px;box-shadow:0 10px 50px #2714502e;color:inherit}
 dialog::backdrop{background:#15132e55}
 dialog p{margin-top:13px}
+dialog ol{padding-left:20px;font-size:14px}
+dialog li+li{margin-top:9px}
 dialog button{width:32px;height:32px;justify-content:center}
 dialog dl{display:grid;grid-template-columns:max-content 1fr;gap:10px 20px;font-size:14px}
 dialog dd{overflow-wrap:anywhere}
@@ -176,7 +175,6 @@ dialog dd{overflow-wrap:anywhere}
   .modes{gap:8px;margin-bottom:10px}
   .modes label{padding:11px 14px}
   .modes b{margin-bottom:0}
-  .row.price{min-height:30px}
   .map{--x:23%;--end:56%;min-height:235px}
   .readings{padding-block:14px}
   .progress{margin-bottom:14px}
@@ -190,9 +188,8 @@ dialog dd{overflow-wrap:anywhere}
   .brand{font-size:23px;gap:6px}
   .brand img{width:26px;height:26px}
   .division{font-size:13px;padding-left:10px}
-  .wallet{font-size:13px;gap:5px}
+  .contribute{font-size:13px;gap:5px;padding:0 8px}
   .help{width:26px}
-  .suffix{display:none}
   .intro p{font-size:14px}
   .intro{gap:9px;padding-block:18px}
   .head{padding:14px;min-height:54px;gap:9px}
@@ -234,5 +231,3 @@ dialog dd{overflow-wrap:anywhere}
   .modes label{padding:10px}
 }
 @media(prefers-reduced-motion:reduce){.map[data-state=running] path{animation:none}}
-
-#sponsor {max-width:57%;border:1px solid var(--rule);border-radius:7px;padding:7px;background:white}

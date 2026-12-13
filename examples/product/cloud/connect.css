@@ -1,4 +1,4 @@
-body:not(.linked)>:not(#pair-mac) {display:none!important}
+body:not(.linked)>:not(#pair-mac):not(#contribute) {display:none!important}
 #pair-mac {margin:auto;width:min(1110px,90%);color:#131417}
 .pair-top,.pair-foot,.pair-shell,.pair-top .brand {display:flex;align-items:center;justify-content:space-between;gap:16px}
 .pair-top {height:75px;border-bottom:1px solid var(--line);font-size:13px;color:#555}
@@ -45,4 +45,9 @@ body:not(.linked)>:not(#pair-mac) {display:none!important}
   #pair-mac .primary {width:100%}
   .pair-foot {font-size:12px}
   body.linked .topright #mode {display:none}
+}
+.pair-actions {display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+#pair-mac .pair-actions button {height:46px;justify-content:center;font-size:15px;border-radius:25px;padding-inline:18px}
+@media(max-width:1050px) {
+  .pair-actions {align-items:stretch;flex-direction:column}
 }

@@ -1,4 +1,4 @@
-"""Contrato de las rondas y créditos locales de prueba de Nexo."""
+"""Rondas y aportes de los tres nodos de Nexo."""
 import base64
 import hashlib
 import json
@@ -19,8 +19,6 @@ DIGESTS = (
 )
 EVAL = "2e1cbdea08b517fac9e8e0293207efb4b9432fd579a2a4e083ee03bf8ee2a5d1"
 DATA = Path(__file__).resolve().parent / "datos"
-STARTING_BALANCE = 120
-ACCOUNTS = {"project": "Project", "node1": "Node 1", "node2": "Node 2", "node3": "Node 3"}
 SIZE = 65536
 
 
@@ -38,31 +36,10 @@ def shard(slot):
     return read_data(DATA / f"nodo-{slot+1}.jsonl", DIGESTS[slot], SHARDS[slot])
 
 
-def quote(mode, rounds, budget, balance):
-    if mode not in NAMES or type(rounds) is not int or not 1 <= rounds <= 12:
-        raise ValueError("Revisá la modalidad y la cantidad de rondas.")
-    if type(budget) is not int or budget < 0:
-        raise ValueError("El presupuesto debe ser un entero positivo o cero.")
-    cost = len(SHARDS) * rounds if mode == "community" else 0
-    if cost > budget or cost > balance:
-        raise ValueError(f"Se necesitan {cost} créditos de prueba. Revisá el saldo y el presupuesto.")
-    return cost
-
-
-def providers(sponsor):
-    """Swap the paying participant with the project, preserving other slots."""
-    if not isinstance(sponsor, str) or sponsor not in ACCOUNTS:
-        raise ValueError("Perfil de prueba desconocido.")
-    return tuple("project" if key == sponsor else key for key in ACCOUNTS if key != "project")
-
-
-def accounts(runs):
-    """Replay completed transfers once, in the order in which funds became available."""
-    book = {key: dict(id=key, name=name, balance=0, earned=0, spent=0, rounds=0)
-            for key, name in ACCOUNTS.items()}
-    book["project"]["balance"] = STARTING_BALANCE
+def validate_history(runs):
+    """Check run identity and the three contributions without replaying old transfers."""
     seen = {}
-    for run in sorted(runs, key=lambda r: r.get("started", 0)):
+    for run in runs:
         uid = run.get("id")
         if not isinstance(uid, str) or not uid:
             raise ValueError("Falta identificar un trabajo del historial.")
@@ -73,38 +50,15 @@ def accounts(runs):
         seen[uid] = run
         if run.get("status") != "completed" or run.get("mode") != "community":
             continue
-
-        # Older reports have neither a sponsor nor per-slot account identifiers.
-        sponsor = run.get("sponsor", "project")
-        recipients = providers(sponsor)
-        rounds, credits, nodes = run.get("rounds"), run.get("credits"), run.get("nodes")
-        if (type(rounds) is not int or not 1 <= rounds <= 12 or type(credits) is not int
-                or credits != len(recipients) * rounds or not isinstance(nodes, list)
-                or len(nodes) != len(recipients)
-                or (run.get("transport") == "vpn" and sponsor != "project")):
-            raise ValueError("Hay un asiento inconsistente.")
-        for node, recipient in zip(nodes, recipients):
-            if (not isinstance(node, dict) or type(node.get("credits")) is not int
-                    or node["credits"] != rounds or node.get("round", rounds) != rounds
-                    or ("sponsor" in run) != ("account" in node)
-                    or node.get("account", recipient) != recipient):
+        rounds, nodes = run.get("rounds"), run.get("nodes")
+        if (type(rounds) is not int or not 1 <= rounds <= 12
+                or not isinstance(nodes, list) or len(nodes) != len(SHARDS)):
+            raise ValueError("Revisá las rondas y los nodos del informe.")
+        # Early reports did not record the final round on each node.
+        for node in nodes:
+            if (not isinstance(node, dict) or type(node.get("round", rounds)) is not int
+                    or node.get("round", rounds) != rounds):
                 raise ValueError("Los aportes no coinciden con la ronda final.")
-        payer = book[sponsor]
-        if payer["balance"] < credits:
-            raise ValueError("El historial no cubre el costo del entrenamiento.")
-        payer["balance"] -= credits
-        payer["spent"] += credits
-        for recipient in recipients:
-            profile = book[recipient]
-            profile["balance"] += rounds
-            profile["earned"] += rounds
-            profile["rounds"] += rounds
-    return book
-
-
-def ledger(runs):
-    """The old panel shows only the project's balance."""
-    return accounts(runs)["project"]["balance"]
 
 
 def encode(array):

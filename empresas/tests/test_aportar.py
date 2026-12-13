@@ -43,7 +43,8 @@ def test_confirm_before_key(monkeypatch, capsys):
     aportar.main()
     shown = capsys.readouterr().out
     assert "100.91.0.1:8791" in shown and "Puesto 1" in shown and "Cancelado" in shown
-    assert "54 consultas ficticias" in shown and "sin valor monetario" in shown
+    assert "54 consultas ficticias" in shown and "El texto queda acá" in shown
+    assert "crédito" not in shown.lower()
     assert "Ctrl+C" in shown and "VPN" in shown
     aportar.getpass.getpass.assert_not_called()
     aportar.httpx.Client.assert_not_called()

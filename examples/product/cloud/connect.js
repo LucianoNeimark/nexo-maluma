@@ -1,3 +1,4 @@
+import "./contribute.js"
 // The production origin contains no credentials or training results.
 import {setupGlobe} from "./globe.js"
 
@@ -60,11 +61,14 @@ gate.innerHTML = `
     <span>Entrenamiento distribuido</span></div>
   <div class="pair-shell">
     <div class="pair-copy">
-      <h1>Conectá tu Mac</h1>
-      <p>Entrená un modelo y probalo desde el navegador. El cálculo y los archivos quedan en el equipo que coordina el entrenamiento.</p>
-      <button id="pair-local" class="primary">Conectar esta Mac <span aria-hidden="true">→</span></button>
+      <h1>Un modelo.<br>Varias Macs.</h1>
+      <p>Entrená con las computadoras de tu equipo o sumá la tuya a un entrenamiento.</p>
+      <div class="pair-actions">
+        <button id="pair-local" class="primary">Entrenar mi modelo <span aria-hidden="true">→</span></button>
+        <button type="button" id="pair-contribute" class="btn" data-contribute>Aportar mi computadora</button>
+      </div>
       <p id="pair-status" role="status"></p>
-      <details id="pair-other"><summary>Tengo un código de otro equipo</summary>
+      <details id="pair-other"><summary>Vincular otro dispositivo</summary>
         <form>
           <label for="pair-code">Código de un solo uso</label>
           <input type="password" id="pair-code" autocomplete="off" spellcheck="false" required>
@@ -78,7 +82,7 @@ gate.innerHTML = `
     </div>
     <div class="pair-map"><canvas width="500" height="500" aria-hidden="true"></canvas></div>
   </div>
-  <div class="pair-foot"><span>La Mac debe estar encendida.</span><a href="/rondas/">Ver ensayo grabado ↗</a></div>`
+  <div class="pair-foot"><span>El entrenamiento se ejecuta en las Macs conectadas.</span></div>`
 document.body.append(gate)
 const stopGlobe = setupGlobe(gate.querySelector("canvas"))
 let connecting = false
@@ -214,6 +218,7 @@ async function connect(mode) {
     const state = await rpc("/api/state",{signal:signal(10000)})
     if(!state.ok || !Array.isArray((await state.json()).workers)) throw Error()
     sessionStorage.setItem(STORAGE,JSON.stringify([slug,code]))
+    if(mode!=="restore") history.replaceState(null,"","#entrenamiento")
     window.nexoFetch=rpc
     stopGlobe()
     document.body.classList.add("linked")
@@ -223,7 +228,7 @@ async function connect(mode) {
   } catch {
     sessionStorage.removeItem(STORAGE)
     notice.textContent=mode==="other" ? "Revisá el código. Si venció, generá otro en la Mac." :
-      "No se pudo conectar. Comprobá que el coordinador y el conector estén abiertos y permití el acceso a la red local."
+      "Abrí Nexo Web en esta Mac y permití el acceso a la red local para entrenar."
     if(mode!=="other") $("#pair-help").open=true
   } finally {
     connecting=false

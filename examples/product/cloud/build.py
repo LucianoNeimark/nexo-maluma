@@ -14,7 +14,7 @@ REPLAY = ROOT / "examples" / "product" / "rondas"
 SHARED = ("logo.svg", "geist.woff2", "geist-mono.woff2", "Geist-LICENSE.txt")
 ASSETS = SHARED + (
     "index.html", "icons.svg", "Lucide-LICENSE.txt", "earth-dots.json", "earth-LICENSE.txt",
-    "app.js", "board.js", "community.js", "forecast.js", "globe.js", "places.js",
+    "app.js", "board.js", "community.js", "contribute.js", "forecast.js", "globe.js", "places.js",
     "product.js", "report.js", "review.js", "strategy.js",
     "board.css", "community.css", "forecast.css", "places.css", "product.css",
     "strategy.css", "style.css", "topology.css",
@@ -50,14 +50,6 @@ def transform(name, source):
         source = once(source, "Nexo reads Python and TypeScript files without running them. "
                       "Your code stays on the coordinator.",
                       "Use the local panel to scan private repositories.")
-        source = once(source, "Find an AI call in your code and train a model on connected Macs.",
-                      "Train a support classifier on connected Macs using synthetic examples.")
-        source = once(source, 'id="home-start"><span>View cluster',
-                      'id="home-start"><span>Train a model')
-        source = once(source, 'id="home-engines" href="#entrenamiento" hidden>'
-                      '<i data-icon="Network"></i>View cluster',
-                      'id="home-engines" href="#producto" hidden>'
-                      '<i data-icon="Workflow"></i>Explore sample code')
     elif name == "product.js":
         source = between(source, "function sourceFields() {", "const product =")
         source = once(source, '  $("#source-kind").onchange = sourceFields\n', '')
@@ -66,28 +58,6 @@ def transform(name, source):
                          'const result = await product("scan",{kind:"sample"})\n')
     elif name == "community.js":
         source = once(source, "Scan a repository", "Explore sample code")
-    elif name == "board.js":
-        # The community handler reads data-community-view even after visiting Contribute.
-        source = between(source, '  byId("home-start").href', '  byId("home-engines").hidden',
-                         '''  const train = byId("home-start")
-  train.href = s.capabilities?.business ? "#comunidad" : "#entrenamiento"
-  if (s.capabilities?.business) train.dataset.communityView = "train"
-  else delete train.dataset.communityView
-''')
-    elif name == "forecast.js":
-        # Keep replay controls for real observations. Only /rondas/ has a demo.
-        source = between(source, "// Recorded on", "const root =")
-        source = once(source, "let frames = demo, selected = 5,", "let frames = [], selected = 0,")
-        source = between(source, 'frames===demo ? "Recorded demo', 'frames.at(-1).actual')
-        source = between(source, "  frames = key ? steps : demo", "\n}\nsetFrames(null)",
-                         """  frames = key ? steps : []
-  root.hidden = !frames.length
-  if (!frames.length) return
-  selected = frames.length-1
-  draw()""")
-        source = once(source, "!state || (active(state) && frames===demo)", "!state || !frames.length")
-        source = once(source, "root.hidden = active(state) && frames===demo", "root.hidden = !frames.length")
-        source = once(source, "root.hidden = active(state)", "root.hidden = true")
     if name.endswith(".js") and name != "globe.js" and re.search(r"\bfetch\s*\(", source):
         raise ValueError(f"Unrouted network call in {name}")
     return source
