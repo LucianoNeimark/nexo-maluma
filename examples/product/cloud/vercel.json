@@ -1,6 +1,7 @@
 {
   "framework": null,
   "buildCommand": null,
+  "redirects": [{"source": "/rondas/:path*", "destination": "/", "permanent": false}],
   "headers": [
     {
       "source": "/(.*)",

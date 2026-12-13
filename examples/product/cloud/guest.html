@@ -1,19 +1,23 @@
 <li>
-  <h2>Conectate a la red privada</h2>
-  <p>Iniciá sesión en Tailscale y abrí la invitación que te mandó quien coordina.</p>
-  <a class="action" href="https://tailscale.com/download/mac" target="_blank" rel="noopener noreferrer">Descargar Tailscale <span aria-hidden="true">↗</span></a>
+  <h2>Pedí el kit privado</h2>
+  <p>Pedile <code>Nexo-Swarm.zip</code> a quien coordina y descomprimilo en tu Mac. Incluye Python y el modelo.</p>
+  <button type="button" data-copy="request" class="copy">Copiar pedido</button>
 </li>
 <li>
-  <h2>Abrí el paquete de Nexo</h2>
-  <p>Descomprimí <code>Nexo-A.zip</code> en tu Mac y abrí <code>Conectar.command</code>. Ya incluye Python y el modelo.</p>
+  <h2>Conectate a Tailscale</h2>
+  <p>Iniciá sesión y aceptá la invitación de Tailscale que te da acceso a la Mac de quien coordina.</p>
+  <a class="action" href="https://tailscale.com/download/mac" target="_blank" rel="noopener noreferrer">Descargar Tailscale <span aria-hidden="true">↗</span></a>
   <details>
-    <summary>¿Te falta el ZIP o la invitación?</summary>
-    <p>Pedile ambos a quien coordina. El ZIP se prepara para su red y se comparte por privado. Si macOS lo bloquea, avisale antes de continuar.</p>
-    <button class="text copy" data-copy="request" type="button">Copiar pedido</button>
+    <summary>¿Para qué sirve Tailscale?</summary>
+    <p>Crea una conexión privada y cifrada entre equipos que están en redes distintas. Nexo la usa para medir la latencia y enviar los cálculos. Si los participantes solo tienen acceso al coordinador, él les envía las piezas que falten al terminar.</p>
   </details>
 </li>
 <li>
-  <h2>Pegá la clave en Terminal</h2>
-  <p>Cuando veas <code>Shared session key</code>, pegá la clave que te envió quien coordina y presioná Enter. No se ve al escribir.</p>
-  <p>Buscá <strong>A conectado</strong> y dejá la Mac despierta hasta que termine. Para salir, usá <kbd>Control</kbd> + <kbd>C</kbd>.</p>
+  <h2>Sumate al entrenamiento</h2>
+  <p>Abrí <code>Aportar.command</code>. Pegá el código privado <strong>solo en la Terminal que se abre</strong> y presioná Enter. El código queda oculto.</p>
+  <p>Dejá la Mac despierta hasta que termine. Para salir, usá <kbd>Control</kbd> + <kbd>C</kbd>.</p>
+  <details>
+    <summary>¿Recibiste el kit anterior?</summary>
+    <p>Si recibiste <code>Nexo-A.zip</code>, usá la invitación de Tailscale del coordinador, descomprimí ese ZIP y abrí <code>Conectar.command</code>. Cuando Terminal pida la clave del kit anterior, pegala ahí. Los códigos de Swarm son distintos.</p>
+  </details>
 </li>

@@ -3,9 +3,9 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#fff">
-  <meta name="description" content="Entrená un modelo de IA entre dos Macs. El coordinador decide qué capas asignar a cada equipo según su rendimiento y la conexión.">
-  <title>@@TITLE@@ · Nexo</title>
+  <meta name="theme-color" content="#ffffff">
+  <meta name="description" content="Guía de Nexo Swarm para coordinar el entrenamiento de un modelo o aportar tu Mac desde una red privada.">
+  <title>@@TITLE@@ · Nexo Swarm</title>
   <link rel="icon" href="/logo.svg">
   <link rel="preload" as="font" href="/geist.woff2" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/guide.css">
@@ -13,46 +13,72 @@
 </head>
 <body class="@@ROLE@@">
   <header>
-    <a class="brand" href="/" aria-label="Inicio de Nexo"><img src="/logo.svg" alt="" width="31" height="31">Nexo</a>
-    <nav aria-label="Tu rol">
+    <a class="brand" href="/" aria-label="Inicio de Nexo">
+      <img src="/logo.svg" alt="" width="25" height="25">Nexo
+    </a>
+    <nav aria-label="Elegí tu rol">
       <a href="/unirse/" @@GUEST@@>Aportar</a>
       <a href="/coordinar/" @@HOST@@>Coordinar</a>
     </nav>
-    <button class="share copy" type="button" data-copy="link" aria-label="Copiar enlace para aportar">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><path d="M10 13.5a5 5 0 0 0 7.3.2l3-3a5 5 0 0 0-7.1-7.1L11.5 5.3M14 10.5a5 5 0 0 0-7.3-.2l-3 3a5 5 0 0 0 7.1 7.1l1.7-1.7"/></svg>
-      <span>Copiar guía para aportar</span>
-    </button>
+    <a class="back" href="/">
+      <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M16 10H4m5-5-5 5 5 5"/></svg>Volver al inicio
+    </a>
   </header>
   <main>
     <section class="intro">
+      <div class="eyebrow">Nexo Swarm</div>
       <h1>@@HEADING@@</h1>
       <p>@@IDEA@@</p>
-      <figure aria-label="El coordinador asigna las capas al conectar las dos Macs">
-        <div class="network" aria-hidden="true">
-          <div class="computer a"><div class="screen"><svg viewBox="0 0 40 40" aria-hidden="true"><rect x="9" y="9" width="22" height="22" rx="4"/><rect x="15" y="15" width="10" height="10" rx="1.5"/><path d="M15 5v4m5-4v4m5-4v4M15 31v4m5-4v4m5-4v4M5 15h4m-4 5h4m-4 5h4M31 15h4m-4 5h4m-4 5h4"/></svg></div><div class="base"></div></div>
-          <div class="wire"><i></i><i></i></div>
-          <div class="computer b"><div class="screen"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M20 6 35 14 20 22 5 14Z M5 20l15 8 15-8M5 26l15 8 15-8"/></svg></div><div class="base"></div></div>
-        </div>
-        <figcaption><span>@@A@@</span><span>@@B@@</span></figcaption>
+      <figure>
+        <svg class="diagram" viewBox="0 0 420 139" role="img" aria-label="Las Macs intercambian datos con la coordinadora. Tu Mac aparece en azul.">
+          <defs>
+            <g id="mac" stroke="currentColor" stroke-linejoin="round">
+              <rect x="-37" y="-28" width="74" height="51" rx="4" fill="white" stroke-width="1.6"/>
+              <rect x="-33" y="-24" width="66" height="43" rx="1.4" fill="currentColor" fill-opacity=".035" stroke-opacity=".48"/>
+              <path d="M-44 23H44L41 27Q40 28 36 28H-36Q-40 28-41 27Z" fill="white" stroke-width="1.5"/>
+              <path d="M-9 23l1 2H8l1-2" fill="none"/>
+            </g>
+            <g id="chip" stroke="currentColor" fill="none" stroke-width="1.4" stroke-linecap="round">
+              <rect x="-9" y="-11" width="18" height="18" rx="2"/><rect x="-4.5" y="-6.5" width="9" height="9" rx="1"/>
+              <path d="M-5-14v3m5-3v3m5-3v3M-5 7v3m5-3v3m5-3v3M-12-7h3m-3 5h3m-3 5h3M9-7h3m-3 5h3m-3 5h3"/>
+            </g>
+          </defs>
+          <g class="wires">
+            <path d="M94 69H133Q141 69 141 61V53Q141 45 149 45H170"/>
+            <path d="M326 69H287Q279 69 279 61V53Q279 45 271 45H250"/>
+            <path d="M90 80H148Q157 80 157 71V66H170M330 80H272Q263 80 263 71V66H250"/>
+          </g>
+          <g fill="#0055ff"><rect x="115" y="66.5" width="5" height="5" rx="1"/><rect x="294" y="77.5" width="5" height="5" rx="1"/></g>
+          <g class="machine left" transform="translate(54 72)">
+            <use href="#mac"/><use href="#chip"/>
+            <text class="guest-only" y="51">Tu Mac</text><text class="host-only" y="51">Participante</text>
+          </g>
+          <g class="machine center" transform="translate(210 50) scale(1.12)">
+            <use href="#mac"/>
+            <path d="M0-14 13-7 0 0-13-7ZM-13-2 0 5 13-2M-13 3 0 10 13 3" stroke="currentColor" stroke-width="1.5" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
+            <text class="guest-only" y="49">Coordinadora</text><text class="host-only" y="49">Tu Mac</text>
+          </g>
+          <g class="machine" transform="translate(366 72)">
+            <use href="#mac"/><use href="#chip"/><text y="51">Participante</text>
+          </g>
+        </svg>
+        <figcaption>Al terminar, las Macs comparten y verifican el adaptador con lo que aprendió el modelo. Participá solo con personas de confianza.</figcaption>
       </figure>
-      <details class="learn">
-        <summary>¿Cómo funciona?</summary>
-        <p>El coordinador evalúa los cortes posibles de las 24 capas de Qwen antes de cada entrenamiento. Las dos Macs ajustan el mismo modelo. Una envía los resultados de sus capas. La otra calcula el error y devuelve la información para corregirlo.</p>
-        <p>Nexo mide la conexión y agrupa mensajes cuando conviene. En una prueba local con 120 ms de demora simulada, dos pasos bajaron de 6,37 a 3,35 segundos. En tu red puede variar.</p>
-        <p>Los cálculos y los archivos de entrenamiento quedan en las Macs. La web sirve de guía. La prueba usa ejemplos ficticios.</p>
-      </details>
     </section>
     <section class="steps" aria-label="Instrucciones">
-      <p class="requirements"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="12" rx="2"/><path d="M2 19h20"/></svg>Mac con chip M1 o posterior · macOS 14+</p>
+      <p class="requirements"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="3.5" width="14" height="10.5" rx="1.5"/><path d="M1.5 16.5h17"/></svg>Mac con Apple Silicon · macOS 14 o posterior</p>
       <ol>@@STEPS@@</ol>
     </section>
   </main>
-  <footer><a href="/">← Volver a Nexo</a><span>Prueba de dos Macs</span></footer>
+  <footer>
+    <span>La clave de sesión se ingresa solo en tu Mac.</span>
+    <button type="button" data-copy="link" class="copy">Copiar guía para aportar</button>
+  </footer>
   <div id="notice" role="status" hidden></div>
   <dialog aria-labelledby="fallback-title">
-    <form method="dialog"><button aria-label="Cerrar">×</button></form>
+    <button class="close" type="button" aria-label="Cerrar">×</button>
     <h2 id="fallback-title">Copiá este texto</h2>
-    <textarea readonly aria-label="Texto para copiar" rows="5"></textarea>
+    <pre tabindex="0"></pre>
   </dialog>
 </body>
 </html>
