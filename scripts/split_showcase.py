@@ -78,6 +78,16 @@ PHYSICAL = """<section hidden><div><div class="meta">Ensayo de capacidad · Qwen
 <div class="rule"><strong>C ajustó el adaptador LoRA</strong><p>El ajuste con datos ficticios llevó 7 min 31,7 s. Cambiaron 16 tensores LoRA. El coordinador verificó el adaptador antes de pasar a inferencia.</p></div>
 </article></section>"""
 
+HANDOFF = """<section hidden><div><div class="meta">Qwen2.5 14B · Resultado del ajuste</div>
+<h1>La empresa <em>conserva el ajuste.</em></h1>
+<p>El adaptador guarda lo aprendido en las cuatro últimas capas. El equipo puede elegir dónde ejecutarlo y conservar una copia privada.</p>
+<div class="stat"><div><strong>16 / 16</strong>tensores verificados</div><div><strong>2</strong>formatos de entrega</div></div></div>
+<article><div class="row"><div class="meta">Entrega privada</div><span class="tag">LoRA · 44–47</span></div>
+<blockquote>Un adaptador para la misma base de Qwen.</blockquote>
+<div class="panel"><div class="meta">MLX &nbsp; + &nbsp; PEFT</div><p>Se verificaron ambas copias del ajuste. El equipo guardó el ZIP de MLX y las huellas de los archivos.</p></div>
+<div class="rule"><strong>Para ejecutarlo</strong><p>Se necesitan la revisión exacta del modelo base y su tokenizer. El modelo base se obtiene por separado. Falta probar la inferencia en PEFT.</p></div>
+<div class="rule"><small>Adaptador · 3e91957cdf35 &nbsp; / &nbsp; Base · cf98f3b3bbb4</small></div></article></section>"""
+
 PAGE = Template("""<!doctype html>
 <html lang="es-AR"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -119,7 +129,8 @@ footer{border-top:1px solid #3d474c;border-bottom:0}#next{background:#a7f1cc;col
 .track{display:grid;grid-template-columns:27fr 4fr 17fr;gap:3px;margin:1.35em 0 .5em;color:#efffef;text-align:center}
 .track b{background:#215949;font-size:.82em;padding:.8em 0}.track b:first-child{border-radius:10px 0 0 10px}
 .track b:nth-child(2){background:#e7c66b;color:#292010}.track b:last-child{background:#315969;border-radius:0 10px 10px 0}
-@media(max-width:620px){nav{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:1080px){nav button{padding:.6em .45em}header{flex-wrap:wrap}}
+@media(max-width:700px){nav{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:850px),(max-aspect-ratio:6/5){
 main{padding:0 5vw}header{flex-wrap:wrap;gap:.65em}nav{width:100%;justify-content:space-between}
 nav button{padding:.6em .42em;font-size:.84em}section{grid-template-columns:1fr;gap:1.6em}
@@ -188,7 +199,7 @@ def render(data, *, three_macs=False):
                   source=e["guide"]["content"], title=e["guide"]["title"], draft=e["draft"],
                   inference=seconds(e["inference_ms"]), cold=seconds(e["cold_ms"]),
                   handoff=controls["handoff"], quiet=controls["no_reply"])
-    extras = [("04 · Tres Mac", PHYSICAL)] if three_macs else []
+    extras = [("04 · Tres Mac", PHYSICAL), ("05 · Entrega", HANDOFF)] if three_macs else []
     return PAGE.substitute(script=JS, page_count=3 + len(extras),
                            extra_tabs="".join(f"<button>{label}</button>" for label, _ in extras),
                            extra_pages="".join(page for _, page in extras),

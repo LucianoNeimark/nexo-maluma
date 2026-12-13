@@ -423,3 +423,5 @@ MLX multiplica la actualización por ocho. La conversión transpone A y B, conse
 ```sh
 HF_HUB_OFFLINE=1 ./nexo.sh test tests/test_pipeline_export14.py
 ```
+
+El coordinador confirmó la exportación privada del checkpoint real de 24 pasos con el comando de `98eae15`. Se verificaron los 16 tensores de las capas 44–47 en MLX y PEFT. La Mac de Max conserva el archivo MLX con huellas independientes y la revisión del tokenizer. La inferencia en PEFT quedó pendiente. En la presentación con `--three-macs`, la tecla 4 muestra el reparto y la 5 muestra la entrega. El HTML no contiene matrices, conversaciones reales ni credenciales.

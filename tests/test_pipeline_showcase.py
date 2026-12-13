@@ -46,7 +46,7 @@ def test_physical_14b_is_a_separate_capacity_trial(tmp_path):
     assert show.main(["--recorded", "--three-macs", "--output", str(out)]) == 0
     extended = out.read_text(encoding="utf-8")
     assert "Qwen2.5 14B BF16" not in show.render(show.RECORDED)
-    assert extended.count("<section hidden") == 3
+    assert extended.count("<section hidden") == 4
     assert extended.count("<section") == extended.split("<nav")[1].split("</nav>")[0].count("<button>")
     assert "Qwen3-4B" in extended and "Qwen2.5 14B BF16" in extended
     assert "24 / 24" in extended and "27,51 GiB" in extended and "4 min 34 s" in extended
@@ -54,4 +54,6 @@ def test_physical_14b_is_a_separate_capacity_trial(tmp_path):
     assert "Checkpoint verificado" in show.PHYSICAL and "A · 0–26" in show.PHYSICAL
     assert "7 min 31,7 s" in show.PHYSICAL and "16 tensores LoRA" in show.PHYSICAL
     assert "generación con 14B quedó incompleta" in show.PHYSICAL
+    assert "16 / 16" in extended and "Falta probar la inferencia en PEFT" in extended
+    assert "01 / 05" in extended and "01 / 03" in show.render(show.RECORDED)
     assert "pages.length" in show.JS
