@@ -529,15 +529,21 @@ def optional_api(name):
         return None
 
 
-def create_app(engine, train: list[dict], token: str, runs: Path, *, timeout=60, vpn_url=None, leader=None, lease_seconds=None):
+def create_app(engine, train: list[dict], token: str, runs: Path, *, timeout=60, vpn_url=None, leader=None, lease_seconds=None, business_port=None):
     if not token.strip():
         raise ValueError("Se requiere un token para los nodos.")
     cluster = Coordinator(engine, train, runs, timeout, vpn_url, leader=leader, lease_seconds=lease_seconds)
     credentials = NodeCredentials(runs, token)
 
+    business = None
+
     @asynccontextmanager
     async def lifespan(app):
         yield
+        if business is not None:
+            business.cancel()
+            if business.task:
+                await business.task
         cluster.stop()
         if cluster.task:
             with suppress(asyncio.CancelledError):
@@ -717,6 +723,11 @@ def create_app(engine, train: list[dict], token: str, runs: Path, *, timeout=60,
             raise TypeError("El motor por capas debe devolver una aplicación ASGI.")
         admin.state.pipeline_vpn = app
         capabilities["pipeline"] = True
+
+    if business_port is not None:
+        from empresas.integracion import install
+        business = install(admin, engine, runs, business_port)
+        capabilities["business"] = True
 
     admin.mount("/worker", workers)
     admin.mount("/", StaticFiles(directory=ROOT / "web", html=True))

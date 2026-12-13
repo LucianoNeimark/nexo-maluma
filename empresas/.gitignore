@@ -1,0 +1,4 @@
+runs/
+*.safetensors
+*.patch
+*.log

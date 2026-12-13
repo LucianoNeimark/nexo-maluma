@@ -59,6 +59,7 @@ function render(s) {
   connected = true
   updateBoard(s)
   updateProduct(s)
+  $("#business-link").hidden = !s.capabilities?.business
   s.workers ??= []
   s.history ??= []
   state=s

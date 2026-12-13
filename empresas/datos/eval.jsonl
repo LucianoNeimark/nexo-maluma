@@ -1,0 +1,40 @@
+{"text": "¿Cómo identifico a qué compra corresponde este consumo de mi tarjeta?", "label": "pagos"}
+{"text": "¿Cómo retiro el permiso para que la app acceda a mis contactos?", "label": "cuenta"}
+{"text": "El vendedor me ofrece un cupón y yo pedí la devolución del dinero.", "label": "devoluciones"}
+{"text": "¿Tengo que dejar una seña para reservar el producto en preventa?", "label": "pagos"}
+{"text": "¿Se puede coordinar la entrega para después de las seis de la tarde?", "label": "envios"}
+{"text": "La cámara se queda negra cuando intento hacer la prueba de identidad.", "label": "cuenta"}
+{"text": "Necesito unir dos cuentas que creé con distintos correos.", "label": "cuenta"}
+{"text": "¿Puedo iniciar sesión en dos celulares al mismo tiempo?", "label": "cuenta"}
+{"text": "¿El servicio de mensajería reparte durante los feriados?", "label": "envios"}
+{"text": "Quiero pasar fondos de mi billetera a mi banco y me da error.", "label": "pagos"}
+{"text": "¿Qué documento tengo que llevar para retirar mi pedido en persona?", "label": "envios"}
+{"text": "¿Me reembolsan el envío original si devuelvo todo el pedido?", "label": "devoluciones"}
+{"text": "Quiero devolver una lámpara, pero en el formulario aparece otro artículo.", "label": "devoluciones"}
+{"text": "El enlace para rastrear la encomienda abre una página que no existe.", "label": "envios"}
+{"text": "La compra figuraba en pesos y me la facturaron en dólares.", "label": "pagos"}
+{"text": "¿Puedo cambiar un producto comprado por internet en un local físico?", "label": "devoluciones"}
+{"text": "Me quedó una cuota vencida, ¿cómo calculo los intereses por mora?", "label": "pagos"}
+{"text": "El código de barras del recibo de pago sale cortado al imprimirlo.", "label": "pagos"}
+{"text": "El plazo de garantía figura desde la fabricación, ¿cómo reclamo la reparación?", "label": "devoluciones"}
+{"text": "El vendedor ya despachó mi compra pero la guía dice que no existe.", "label": "envios"}
+{"text": "El portero recibió un bulto y el transportista se llevó el otro.", "label": "envios"}
+{"text": "Quiero agregar a otra persona como administradora de la cuenta del negocio.", "label": "cuenta"}
+{"text": "Alguien en casa ya compró lo mismo y necesito anular mi orden.", "label": "devoluciones"}
+{"text": "Pagué el pedido con un billete grande y no me dieron el vuelto.", "label": "pagos"}
+{"text": "¿Cómo denuncio un perfil que se hace pasar por mí?", "label": "cuenta"}
+{"text": "Extravié mis códigos de respaldo, ¿dónde genero otros nuevos?", "label": "cuenta"}
+{"text": "El paquete se fue de regreso al remitente sin pasar por mi casa.", "label": "envios"}
+{"text": "Me arrepentí de devolver la compra, ¿cómo dejo sin efecto el trámite?", "label": "devoluciones"}
+{"text": "El sistema no acepta mi nueva clave aunque tiene letras y números.", "label": "cuenta"}
+{"text": "¿Se puede usar una tarjeta de regalo para abonar el carrito?", "label": "pagos"}
+{"text": "El carrito me suma un envío por cada vendedor, ¿por qué?", "label": "envios"}
+{"text": "El reemplazo también vino defectuoso y necesito que me reintegren el importe.", "label": "devoluciones"}
+{"text": "Mandé un regalo, ¿puede la persona que lo recibe seguir el recorrido?", "label": "envios"}
+{"text": "El total financiado no coincide con la suma de las mensualidades.", "label": "pagos"}
+{"text": "Hice una compra en cuotas y quiero saber cómo me van a reintegrar cada una.", "label": "devoluciones"}
+{"text": "Me llegó una solicitud de cambio de contraseña que nunca hice.", "label": "cuenta"}
+{"text": "¿Puedo juntar dos devoluciones diferentes en un mismo paquete?", "label": "devoluciones"}
+{"text": "El banco me pide aprobar el pago desde su app y no aparece la solicitud.", "label": "pagos"}
+{"text": "Escribí mal mi correo al registrarme y el perfil quedó sin confirmar.", "label": "cuenta"}
+{"text": "Se inundó mi calle, necesito postergar la visita del repartidor.", "label": "envios"}

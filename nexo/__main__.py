@@ -45,7 +45,8 @@ async def serve(args):
     try:
         with leadership(runs, engine) as leader:
             panel = create_app(engine, read_rows("train"), token, runs, vpn_url=vpn_url,
-                               leader=leader, lease_seconds=args.lease_seconds)
+                               leader=leader, lease_seconds=args.lease_seconds,
+                               business_port=args.port)
             await listen(args, panel, engine, token, generated, vpn_url, local_url)
     finally:
         engine.pool.shutdown()
