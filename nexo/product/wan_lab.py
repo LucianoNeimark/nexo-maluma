@@ -9,6 +9,7 @@ from nexo.pipeline.profile import MVP, profile
 from nexo.pipeline.runtime import Handler
 from nexo.pipeline.transport import Hub
 from .wan import Link, Node, plans
+from .wan_bundle import execute_bundle
 from .wan_fit import fit
 from .wan_probe import ProbeHandler, measure
 
@@ -21,6 +22,16 @@ class LabHub(Hub):
         self.workers = tuple(workers)
         self.delay_s = delay_ms / 2000
         self.pinned = {}
+        self.training_calls = {}
+
+    async def call(self, node, meta, arrays, timeout=60):
+        result = await super().call(node, meta, arrays, timeout=timeout)
+        op = meta["op"]
+        if op in {"bundle_head", "bundle_tail", "bundle_grad", "backward",
+                  "update", "snapshot", "replica"} or (op == "forward" and meta["train"]):
+            counts = self.training_calls.setdefault(meta["run"], {}).setdefault(node, {})
+            counts[op] = counts.get(op, 0) + 1
+        return result
 
     async def _route(self, meta, arrays):
         name = meta.get("name")
@@ -53,7 +64,7 @@ class Participant:
     def __init__(self, info, replicas):
         self.limit = info["capacity"]
         self.stage = Handler(replicas)
-        self.handler = ProbeHandler(self.stage, info)
+        self.handler = ProbeHandler(self.stage, dict(info, protocol="nexo-wan-v2"))
         self.finished = False
 
     def execute(self, meta, arrays):
@@ -65,6 +76,8 @@ class Participant:
                 raise ValueError("Invalid finish")
             self.finished = True
             return {"finished": True}, {}
+        if op in ("bundle_head", "bundle_tail", "bundle_grad"):
+            return execute_bundle(self.stage, meta, arrays)
         if op == "init":
             cuts, index = meta["cuts"], meta["stage"]
             if (not isinstance(cuts, list) or not cuts or cuts[-1] != 24 or profile(cuts) != MVP
@@ -75,7 +88,7 @@ class Participant:
 
 
 def _node(name, data):
-    if (data.get("protocol") != "nexo-wan-v1" or data.get("name") != name
+    if (data.get("protocol") not in ("nexo-wan-v1", "nexo-wan-v2") or data.get("name") != name
             or data.get("coordinator") is not (name == "B")
             or any(type(data.get(k)) not in (int, float) or not 0 < data[k] <= 1e12
                    for k in ("peak_mib", "ram_mib", "forward_ms", "backward_ms"))
@@ -84,26 +97,45 @@ def _node(name, data):
     return Node(**{k: data.get(k) for k in Node.__dataclass_fields__})
 
 
-def rank(profiles, measurements, steps, use_all):
+def rank(profiles, measurements, steps, use_all, transport="auto"):
     """Compare the unconstrained winner and the layout requested for this trial."""
     if "B" not in profiles or set(profiles) - {"B"} != set(measurements):
         raise ValueError("Missing link measurement")
     nodes = [_node(name, data) for name, data in profiles.items()]
     links = [Link(name, "B", m["rtt_ms"], m["up_mbps"], m["down_mbps"])
              for name, m in measurements.items()]
-    options = plans(nodes, links, steps)
+    if transport not in ("standard", "bundled", "auto"):
+        raise ValueError("Unknown transport")
+    standard = plans(nodes, links, steps)
+    modes = {"standard": standard}
+    capable = all(profiles[n]["protocol"] == "nexo-wan-v2" for n in measurements)
+    if capable and transport != "standard":
+        modes["bundled"] = plans(nodes, links, steps, bundled=True)
+    if transport == "bundled" and not capable:
+        raise ValueError("Bundled transport requires updated workers")
+
+    # Retain standard on ties. Both schedules compare exactly the same cuts.
     best = {}
-    for p in options:
-        best.setdefault(len(p.stages), p)
-    if not options or (use_all and len(nodes) not in best):
+    for protocol, options in modes.items():
+        for p in options:
+            size = len(p.stages)
+            if size == 1 and protocol == "bundled":
+                continue
+            if size > 1 and protocol == "standard" and transport == "bundled":
+                continue
+            if size not in best or p.ms < best[size][0].ms:
+                best[size] = p, protocol
+    if not best or (use_all and len(nodes) not in best):
         raise RuntimeError("No layout fits. Check the tested layer limits and eligible roles.")
-    chosen = best[len(nodes)] if use_all else options[0]
-    return chosen, dict(candidates=len(options), best_by_size=[asdict(p) for p in best.values()],
-                        policy="all" if use_all else "auto", selected=asdict(chosen))
+    ordered = sorted(best.values())
+    chosen, protocol = best[len(nodes)] if use_all else ordered[0]
+    return chosen, dict(candidates=len(standard), transport=protocol, policy="all" if use_all else "auto",
+                        best_by_size=[dict(asdict(p), transport=t) for p, t in ordered],
+                        selected=asdict(chosen))
 
 
 async def coordinate(hub, local, directory, *, demo, steps, use_all, compare, samples,
-                     profile_only, progress):
+                     profile_only, progress, transport="auto", benchmark=False):
     if compare and not profile_only and local["first_capacity"] < 24:
         raise ValueError("The reference requires 24 layers on B")
     connected = hub.pin(demo)
@@ -117,18 +149,24 @@ async def coordinate(hub, local, directory, *, demo, steps, use_all, compare, sa
         profiles[name], links[name] = info, m
         progress(f"{name} ↔ B · RTT ~{m['rtt_ms']:.1f} ms · p95 ~{m['p95_ms']:.1f} ms · "
                  f"up {m['up_mbps']:.1f} / down {m['down_mbps']:.1f} Mb/s from {name}")
-    chosen, ranking = rank(profiles, links, steps, use_all)
+    if benchmark and (not use_all or profile_only or
+                      any(profiles[n]["protocol"] != "nexo-wan-v2" for n in links)):
+        raise ValueError("A benchmark needs all participants on the current version")
+    chosen, ranking = rank(profiles, links, steps, use_all, transport)
     progress(f"{ranking['candidates']} eligible layouts · fastest estimate "
              f"{'/'.join(ranking['best_by_size'][0]['stages'])}")
-    progress(f"Selected {','.join(chosen.stages)} · cuts {','.join(map(str, chosen.cuts))} · "
+    progress(f"Transport {ranking['transport']} · selected {','.join(chosen.stages)} · cuts {','.join(map(str, chosen.cuts))} · "
              f"estimated {chosen.ms / 1000:.2f} s for {steps} steps, excluding setup and eval")
     report = dict(connected=connected, steps=steps, profiles=profiles, links=links,
                   synthetic_rtt_c_ms=hub.delay_s * 2000, ranking=ranking, training=None)
     (directory / "plan.json").write_text(
         json.dumps(report, indent=2, allow_nan=False) + "\n", encoding="utf-8")
     if not profile_only:
-        report["training"] = await fit(chosen, hub, directory, steps,
-                                       baseline=compare and len(chosen.stages) > 1, progress=progress)
+        options = {}
+        if ranking["transport"] == "bundled" or benchmark:
+            options = dict(bundled=ranking["transport"] == "bundled", benchmark=benchmark)
+        report["training"] = await fit(chosen, hub, directory, steps, progress=progress,
+                                       baseline=compare and len(chosen.stages) > 1, **options)
     return report
 
 

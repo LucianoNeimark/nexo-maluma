@@ -110,6 +110,12 @@ def describe(report, path):
             f"{train['tokens_s']:.1f} tokens/s · {train['remote_bytes']/1e6:.2f} MB HTTP")
         if train["eval"]:
             log(f"Validation {train['eval']['correct']}/{train['eval']['total']}")
+        if bench := train.get("benchmark"):
+            log(f"Same nodes and cuts · {bench['standard_calls']} → {bench['bundled_calls']} remote calls")
+            log(f"Training + checkpoints · standard {bench['standard_s']:.3f} s · "
+                f"bundled {bench['bundled_s']:.3f} s · ratio {bench['speedup']:.2f}×")
+            log(f"Protocol parity {'EXACT' if bench['parity']['exact'] else 'DIFFERENT'} · "
+                f"max absolute errors {bench['parity']['max_abs']}")
         parity = train["parity"]
         if parity is not None:
             log(f"Reference parity {'EXACT' if parity['exact'] else 'DIFFERENT'} · "
@@ -152,6 +158,7 @@ async def host_session(args, directory, local, address, token):
             await wait_for_workers(hub, children, serving, args.wait)
             report = await coordinate(hub, local, directory, demo=demo, steps=args.steps,
                                       use_all=not args.auto, compare=args.compare,
+                                      transport=args.transport, benchmark=args.benchmark,
                                       samples=args.samples, profile_only=args.profile_only, progress=log)
             report["unconfirmed_finish"] = await finish(hub)
             path = directory / "report.json"
@@ -189,6 +196,10 @@ def arguments(argv=None):
             continue
         cmd.add_argument("--steps", type=int, default=2, choices=range(1, 21), metavar="1..20")
         cmd.add_argument("--samples", type=int, default=5, choices=range(1, 21), metavar="1..20")
+        cmd.add_argument("--transport", choices=["auto", "standard", "bundled"], default="auto",
+                         help="Choose per-run RPC scheduling from measured time estimates")
+        cmd.add_argument("--benchmark", action="store_true",
+                         help="Train twice on identical nodes and cuts to compare RPC schedules")
         cmd.add_argument("--auto", action="store_true", help="Allow unused nodes, including B alone")
         cmd.add_argument("--profile-only", action="store_true", help="Calibrate and plan without fitting")
         cmd.add_argument("--compare", action=argparse.BooleanOptionalAction, default=mode == "demo")
@@ -203,6 +214,8 @@ def arguments(argv=None):
     args = parser.parse_args(argv)
     if not 1 <= getattr(args, "port", DEFAULT_PORT) <= 65535 or not 1 <= getattr(args, "wait", 1) <= 3600:
         parser.error("Invalid port or wait interval")
+    if args.command != "join" and args.benchmark and (args.auto or args.profile_only):
+        parser.error("A benchmark requires training on every participant")
     if args.command != "join" and args.compare and args.max_layers < 24 and not args.profile_only:
         parser.error("Use --no-compare for a capped coordinator")
     return args
@@ -227,8 +240,10 @@ def main():
         worker(tailnet_host(args.address), args.port, token, local, folder)
     else:
         result = asyncio.run(host_session(args, folder, local, address, token))
-        if result["training"] and (result["training"]["parity"] or {}).get("exact") is False:
-            sys.exit(2)
+        if train := result["training"]:
+            paired = (train.get("benchmark") or {}).get("parity")
+            if any(check and not check["exact"] for check in (train["parity"], paired)):
+                sys.exit(2)
 
 
 if __name__ == "__main__":
