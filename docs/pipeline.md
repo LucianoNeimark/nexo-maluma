@@ -397,3 +397,29 @@ El cliente B registró 10 resultados aceptados entre las 16:14:53 y las 16:19:27
 **Inferencia tras el ajuste.** La primera conexión se interrumpió antes de que C recibiera la salida de B. Los clientes volvieron a conectarse al mismo coordinador y usaron el adaptador verificado. El borrador largo se interrumpió por presión de memoria en C y el breve alcanzó el límite de tiempo. Ninguno produjo un texto completo en esta prueba. El ejemplo de la pantalla 2 sigue siendo el registro independiente de 4B.
 
 Entre las 16:26:12 y las 16:38:56, A calculó 15 pasadas. La mediana fue 29,66 s, el p95 por rango más próximo fue 30,93 s y el pico MLX fue 4.910.542.896 bytes (4,57 GiB). Se midió cada llamada local al controlador con reloj monotónico, desde que recibió el tensor hasta que devolvió el resultado. Estos tiempos excluyen la red y las demás Mac. Una respuesta puede requerir varias pasadas. Para reproducir, medí el tiempo alrededor de `Handler.execute` del cliente A en `7f9719c` y conservá solo la duración y `peak_bytes` sin registrar tokens, activaciones ni cabeceras.
+
+### Entregar los pesos del ajuste sin imponer dónde ejecutar la inferencia
+
+El ajuste se conserva como adaptador. Quien lo recibe necesita el modelo base `Qwen/Qwen2.5-14B-Instruct`, la revisión `cf98f3b3bbb457ad9e2bb7baf9a0125b6b88caa8`, el tokenizer y la misma plantilla de conversación del ajuste. El directorio exportado contiene las matrices entrenadas y la referencia a la base. No incluye los 29.540.067.328 bytes del modelo base. Para funcionar sin conexión hay que preparar esa revisión en el destino y verificar los ocho hashes indicados en `bundle.json`. La referencia del tokenizer designa el publicado por el modelo base. El responsable del ajuste debe contrastarla con el tokenizer que usó.
+
+En la Mac propietaria del checkpoint, `CHECKPOINT` es el directorio publicado por el ajuste y `MANIFEST_SHA256` es el digest **completo** devuelto por `train14.tune` en `metrics["manifest_sha256"]`. Conservá ese digest por separado. El prefijo mostrado en la presentación es insuficiente.
+
+```sh
+export HF_HUB_OFFLINE=1
+.venv/bin/python -m scripts.split_export14 export "$CHECKPOINT" \
+  --manifest-sha256 "$MANIFEST_SHA256" --output runs/entrega-14b
+.venv/bin/python -m scripts.split_export14 verify runs/entrega-14b \
+  --bundle-sha256 "$BUNDLE_SHA256"
+```
+
+Usá en la segunda orden el `bundle_sha256` que imprimió la primera. Conservá ese valor en un canal independiente de la carpeta entregada. El comando escribe solo en un destino nuevo con permisos privados. Trabaja con los 16 tensores LoRA y descarta los metadatos arbitrarios. No agrega pesos, claves, mensajes ni activaciones al repositorio. Conservá el checkpoint original para la recuperación del ensayo. La copia exportada es para inferencia.
+
+- `mlx/` contiene `adapters.safetensors` y `adapter_config.json`. Para MLX-LM usá la ruta de este directorio como `adapter_path` con la base local correspondiente.
+- `peft/` contiene `adapter_model.safetensors` y su configuración según el [formato de checkpoints de PEFT](https://huggingface.co/docs/peft/developer_guides/checkpoint). Aplicá `PeftModel.from_pretrained(base, ruta_peft, is_trainable=False)` sobre la base correspondiente en el entorno elegido.
+- `bundle.json` fija la revisión, las capas, los hashes de la base, las cuatro piezas exportadas y la huella del manifiesto de entrenamiento. La verificación compara todas las matrices de ambas variantes.
+
+MLX multiplica la actualización por ocho. La conversión transpone A y B, conserva FP32 y usa rango 8 y alfa 64 para conservar el factor [alfa/rango](https://huggingface.co/docs/peft/package_reference/lora). Afecta únicamente a las proyecciones Q y V de las capas 44–47. Las pruebas de CPU usan matrices sintéticas de las dimensiones reales. Se cotejan las ocho actualizaciones de proyección con tolerancia absoluta y relativa de 2 × 10⁻⁵ para admitir redondeo FP32 por orden de producto. Las matrices serializadas se comparan exactamente. Para aceptar un despliegue hay que cargar el adaptador real en el motor de destino y cotejar logits y respuestas de control con el mismo tokenizer y plantilla. Esta prueba de formato no certifica la equivalencia de un motor de inferencia.
+
+```sh
+HF_HUB_OFFLINE=1 ./nexo.sh test tests/test_pipeline_export14.py
+```
