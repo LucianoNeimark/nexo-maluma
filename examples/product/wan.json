@@ -1,0 +1,12 @@
+{
+  "description": "Synthetic example. Only B can coordinate. The A-B link is regional and C-B is long distance.",
+  "nodes": [
+    {"name":"A", "first_capacity":18, "capacity":20, "forward_ms":1, "backward_ms":2.5, "coordinator":false},
+    {"name":"B", "first_capacity":24, "capacity":24, "forward_ms":2, "backward_ms":4, "coordinator":true},
+    {"name":"C", "first_capacity":15, "capacity":18, "forward_ms":1, "backward_ms":2, "coordinator":false}
+  ],
+  "links": [
+    {"worker":"A", "coordinator":"B", "rtt_ms":4, "up_mbps":800, "down_mbps":600},
+    {"worker":"C", "coordinator":"B", "rtt_ms":120, "up_mbps":30, "down_mbps":80}
+  ]
+}
