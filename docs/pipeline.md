@@ -1,0 +1,247 @@
+# Nexo por capas
+
+El ensayo local entrenó Qwen2.5 0.5B a 4 bits en una Mac M4 de 24 GiB. Tras detener el servidor en el paso 8 y reanudarlo, completó 100 actualizaciones y acertó 35 de 40 consultas sintéticas. La comparación independiente de dos y tres etapas contra la referencia monolítica dio igualdad exacta en 100 pasos. Quedan por validar el rendimiento en varias Mac, la réplica en otro equipo y el entrenamiento con los pesos de 14B.
+
+Base común `fb2bd6b119ba572d07414dcdee8606788f39afcd`, rama `codex/luciano-split`. El servidor de ensayo permite probar la integración antes del montaje de Max. El cliente de terminal es independiente del ZIP y de los endpoints v1.
+
+## Ensayo rápido con Luciano, Max y Martín
+
+Propuesta para el primer ensayo con el 0.5B. Luciano coordina en B, Max ejecuta A y Martín ejecuta C. Los nombres identifican etapas, por lo que pueden cambiar los equipos. Usen el mismo ZIP de código fuente extraído en una carpeta nueva o el mismo SHA de la rama. No sobrescriban sus checkouts de desarrollo. El ZIP de código no contiene Python ni pesos. En un checkout ya preparado alcanza con activar el modo offline. En la carpeta nueva ejecuten primero `./nexo.sh setup` con Python 3.12 nativo.
+
+Con la VPN ya conectada, sustituyan `100.90.0.1` por la IPv4 privada de B y acuerden una clave temporal aleatoria por un canal seguro. Confirmen que el puerto 8766 está libre. Cada uno ejecuta sólo su línea desde la raíz, primero B. La clave se pide sin eco.
+
+```sh
+# Luciano, Mac B
+HF_HUB_OFFLINE=1 NEXO_RUNS=runs/ensayo-vpn NEXO_SPLIT_NODES=A,local,C .venv/bin/python -m scripts.split_server --port 8875 --vpn-ip 100.90.0.1
+# Max, Mac A
+HF_HUB_OFFLINE=1 .venv/bin/python -m scripts.split_worker --name A --url http://100.90.0.1:8766 --replica-dir runs/replica-A
+# Martín, Mac C
+HF_HUB_OFFLINE=1 .venv/bin/python -m scripts.split_worker --name C --url http://100.90.0.1:8766 --replica-dir runs/replica-C
+```
+
+En otra terminal de B usen este control. Antes de iniciar deben verse A, local-1 y C disponibles, con `metrics.mode` igual a `physical_macs`. Al terminar la primera época deben aparecer `completed`, paso 20 y un checkpoint. Prueben entonces la consulta. Para el corte y relevo háganlo de nuevo con cinco épocas, según las secciones posteriores.
+
+```sh
+base=http://127.0.0.1:8875/api/pipeline
+curl --noproxy '*' -fsS "$base/state"
+curl --noproxy '*' -fsS "$base/start" -H 'X-Nexo: 1' -H 'Content-Type: application/json' -d '{"rounds":1}'
+curl --noproxy '*' -fsS "$base/state"
+# Esperar completed
+curl --noproxy '*' -fsS "$base/classify" -H 'X-Nexo: 1' -H 'Content-Type: application/json' -d '{"text":"Me cobraron dos veces","threshold":0.9}'
+```
+
+Un puntaje inferior al umbral deriva la consulta. En una época la calidad todavía es baja. Para cerrar, detengan primero la corrida en B y después los clientes con Ctrl+C.
+
+## Reproducir en una Mac
+
+Desde la raíz del checkout, en macOS con Apple Silicon y Python 3.12 nativo. La primera preparación requiere los archivos fijados del modelo y las dependencias. En la Mac del ensayo se reutilizaron el runtime 3.12.16 y la caché de Nexo Nodo, verificados por `./nexo.sh setup`. Se usaron MLX 0.32.5 y MLX-LM 0.32.2. Las pruebas de Metal y TCP necesitan acceso a la GPU y a loopback.
+
+```sh
+git status --short --branch
+git log -1 --diff-filter=A --format=%H origin/main -- docs/hackathon/README.md
+./nexo.sh setup
+export HF_HUB_OFFLINE=1
+unset NEXO_SPLIT_NODES NEXO_SPLIT_CUTS NEXO_SPLIT_14B NEXO_SPLIT_BUDGET_MIB
+./nexo.sh test tests/test_pipeline*.py
+.venv/bin/python -m scripts.split_parity --steps 100
+.venv/bin/python -m scripts.split_benchmark --local --stages 1 2 3
+.venv/bin/python -m scripts.split_benchmark --local --stages 2 3 --rebalance
+./nexo.sh test
+NEXO_E2E=1 ./nexo.sh test
+git diff --check
+git diff --check fb2bd6b...HEAD
+```
+
+La suite previa al cambio pasó 61 pruebas y omitió la E2E optativa. Al cerrar, las pruebas del pipeline dieron 51 aprobadas y 5 omitidas. La suite completa dio 112 aprobadas y 6 omitidas. Con `NEXO_E2E=1` pasaron las 118 en 57,23 s. Ambos controles de Git terminaron limpios.
+
+### Qué se midió el 13 de diciembre de 2026
+
+Cada fila del benchmark usó una época, 20 pasos de 8 ejemplos, cuatro microbatches de 2, las mismas 160 filas barajadas con semilla 2026 y 11.605 tokens útiles. Después se clasificaron las mismas 40 consultas de evaluación, una por pedido, con los procesos ya cargados. Las tres configuraciones acertaron 14/40 en esta única época. La tabla corresponde a una pasada. En la repetición final se midieron 874, 896 y 853 tokens/s respectivamente, con los mismos aciertos. Pérdida media de entrenamiento 1,55257 y de evaluación 1,39324. Es un ensayo de rendimiento sin checkpoint por paso. Todos los procesos compartieron la misma GPU.
+
+| Capas | Carga / entrenamiento (s) | Tokens/s | Cruces / tráfico total (bytes) | p50 / p95 (ms) |
+|---|---:|---:|---:|---:|
+| 24 | 1,17 / 13,32 | 871,1 | 0 / 105.337 | 32,08 / 32,62 |
+| 12/12 | 1,20 / 13,20 | 879,0 | 84.768.768 / 169.700.674 | 33,63 / 35,06 |
+| 8/8/8 | 1,34 / 13,09 | 886,7 | 169.537.536 / 339.296.577 | 35,90 / 37,35 |
+
+| Capas | Pico RSS por etapa (MiB) | Pico MLX por etapa (MiB) | Espera por etapa (s) | RSS controlador (MiB) |
+|---|---:|---:|---:|---:|
+| 24 | 710,2 | 586,8 | 0,056 | 148,3 |
+| 12/12 | 515,3 / 302,1 | 403,5 / 328,5 | 0,141 / 0,132 | 148,3 |
+| 8/8/8 | 449,9 / 237,1 / 237,2 | 345,3 / 271,2 / 266,4 | 0,189 / 0,284 / 0,177 | 148,3 |
+
+Los picos por proceso son RSS de macOS y máximo asignado por MLX, en orden de etapa. Las dos mediciones pueden superponerse. El controlador informó RSS aparte. La espera es el tiempo transcurrido de las operaciones de etapa menos su tiempo de cómputo, sin incluir la cola entre microbatches. `idle_s` incluye además inactividad por dependencias. `transfer_bytes` suma las tramas de los pipes y los cuerpos HTTP si hay VPN, con activaciones y gradientes contados al entrar y salir del controlador. `boundary_bytes` cuenta una vez cada cruce lógico entre etapas. Las cabeceras de HTTP, TCP y VPN quedan fuera.
+
+El rebalanceo evalúa todos los cortes contiguos. Usa tiempo por bloque y RSS o pico MLX, conserva en cada equipo el costo fijo observado y minimiza la mayor desviación respecto de las medias de memoria y tiempo. En otra ejecución con `--rebalance`, 12/12 pasó de 749 a 595 tokens/s con 10/14 y el mayor RSS de 515 a 482 MiB. Con tres procesos, 8/8/8 pasó de 553 a 631 tokens/s con 5/9/10 y el mayor RSS de 450 a 402 MiB. Todos acertaron 14/40. La variación entre ejecuciones impide afirmar aceleración. Para repetir esos cortes en el servidor usá `NEXO_SPLIT_CUTS=0,5,14,24` o `0,10,24` con la cantidad de nodos correspondiente. Los checkpoints exigen los cortes originales.
+
+### Paridad numérica
+
+El manifiesto `nexo.split.v1` contiene revisión, hashes de configuración y tokenizer, 628 tensores con forma, tipo, offsets, hash y etapa, configuración LoRA, Adam y cortes. Cada proceso verifica el archivo fijado en bloques de hasta 1 MiB, materializa únicamente sus tensores y crea solo sus bloques. La primera etapa mantiene los embeddings. La última lee las filas 32 a 35 de la tabla cuantizada compartida, sus escalas y sesgos, y aplica la normalización final. La salida son las cuatro clases A–D. No es un generador de texto. La referencia de una etapa se ejecuta en un proceso aparte. El controlador del pipeline no carga la red completa.
+
+```sh
+.venv/bin/python -c 'import json; from nexo.pipeline.manifest import build; print(json.dumps(build([0,8,16,24]), indent=2))'
+```
+
+Se fija A por capa con semilla 2026 y se entrena B de Q y V en cada bloque. Rango 8, escala 12 y Adam con corrección de sesgo y tasa constante 0,00015. Cada etapa recomputa su pasada en la vuelta. El último bloque calcula entropía cruzada y las etapas propagan el producto vector–jacobiano con `mx.vjp`. La referencia deriva la pérdida completa con `mx.value_and_grad`. El planificador solapa microbatches, vacía la ida y la vuelta, promedia los gradientes y espera todas las confirmaciones de Adam antes del siguiente paso. Un lote impar usa microbatches de uno para no sesgar la media.
+
+El comparador usa cuatro filas por paso, dos microbatches de dos y el corpus original en orden cíclico. Digest de la tarea `af967d165acbce488fe97155847d1a75f0da2a8080370440c53cb62b2efc7e47`. Duración 104,83 s con las tres configuraciones consecutivas.
+
+| Comparación contra 24 capas | Paso 1, máximo abs. / rel. | Pasos 1–100, máximo abs. / rel. | Primera etapa |
+|---|---:|---:|---|
+| 12/12 | 0 / 0 | 0 / 0 | Gradiente y B distintos de cero |
+| 8/8/8 | 0 / 0 | 0 / 0 | Gradiente y B distintos de cero |
+
+Cada máximo fue cero por separado en logits, pérdida, gradientes de B y adaptadores después de actualizar. Los valores FP16 viajan sin pérdida en FP32. Se usa ε = 2⁻²³ de FP32, tolerancia relativa 8ε y tolerancia absoluta 8ε en logits y pérdida, ε en gradientes y ε/128 en B por su menor escala. Se exige por elemento `|a-b| ≤ atol + rtol × |a|` y se registra `|a-b| / max(|a|, ε)`. Se rechazan formas o tipos distintos, no finitos y divergencias. Estas tolerancias evalúan el transporte y la acumulación con la misma precisión en la misma arquitectura.
+
+## Servidor y contrato
+
+Para una prueba sin VPN, en una terminal de la coordinadora, con un directorio de ensayo propio.
+
+```sh
+export HF_HUB_OFFLINE=1 NEXO_RUNS=runs/ensayo-integral
+export NEXO_SPLIT_NODES=local,local,local
+.venv/bin/python -m scripts.split_server --port 8875
+```
+
+En otra terminal de la misma Mac, definí las funciones y lanzá la corrida. `/start` admite de 1 a 12 épocas. Sin `task_id` usa el MVP.
+
+```sh
+base=http://127.0.0.1:8875/api/pipeline
+pipeline_post() {
+  curl --noproxy '*' -fsS "$base/$1" -H 'X-Nexo: 1' -H 'Content-Type: application/json' -d "$2"
+}
+pipeline_state() { curl --noproxy '*' -fsS "$base/state"; }
+pipeline_post start '{"rounds":5}'
+pipeline_state
+```
+
+`round` es el número de épocas terminadas. `metrics.step` es el número de pasos globales confirmados. Para 160 filas hay 20 pasos por época. `loss` es la pérdida del último lote. `parity_passed` se mantiene en `null` si esa corrida no tuvo referencia. `stages` usa intervalos inclusivos y `peak_mib` es RSS. `mode` sólo indica `physical_macs` con identificadores de arranque distintos comprobados entre los participantes. Son huellas declaradas por clientes de confianza, sin atestación de hardware.
+
+Para reproducir la pausa, esperá a que exista el primer checkpoint y detené la corrida dentro de la primera época, guardá el ID y cerrá el servidor de ensayo con Ctrl+C. Volvé a iniciarlo con la misma carpeta, misma configuración y el mismo SHA. En la terminal de control usá `resume` con el ID guardado. Esperá `completed` antes de las consultas.
+
+```sh
+pipeline_post stop '{}'
+checkpoint_id=$(pipeline_state | .venv/bin/python -c 'import json,sys; print(json.load(sys.stdin)["checkpoint"]["id"])')
+# Después del reinicio
+pipeline_post resume "$(printf '{"checkpoint_id":"%s"}' "$checkpoint_id")"
+pipeline_state
+# Una vez terminado
+pipeline_post classify '{"text":"Me cobraron dos veces el pedido","threshold":0.9}'
+pipeline_post classify '{"text":"Me cobraron dos veces el pedido","threshold":1.0}'
+```
+
+La corrida real con 8/8/8 se detuvo con el paso 8 confirmado. Reinició el servidor y terminó el paso 100 en 87,99 s en total. Aciertos por época 14, 22, 33, 33 y 35 de 40. Pérdida final de evaluación 0,65847. En diez pedidos independientes al servidor el puntaje fue 0,975858 para `pagos`. Nueve pedidos con umbral 0,25 se resolvieron en local y el último con umbral 1 devolvió `fallback` y etiqueta nula. Con carga de los procesos y verificación en cada consulta, p50 1.963 ms y p95 2.241 ms. Esta latencia en frío importa para el consumidor. La API evita servir una versión en actualización y deriva si faltan etapas, el motor está ocupado, la validación falla o el puntaje queda bajo el umbral.
+
+Para integrar, Max crea `admin.state.training_lock = asyncio.Lock()` una sola vez. Antes del montaje raíz llama `vpn.mount("/pipeline", install(admin, runs=runs, token=token))` con `install` de `nexo.pipeline.api`. Ambos listeners deben compartir el bucle de eventos. El módulo mantiene el bloqueo desde la validación de inicio o reanudación hasta que termina el cierre de las etapas, incluso en caso de error. Un segundo inicio devuelve 409. El servidor v1 de la base tiene su propio motor completo. Usá el servidor de ensayo para medir el pipeline de forma aislada hasta integrar los dos motores.
+
+Los POST administrativos requieren JSON de hasta 8192 bytes, `X-Nexo: 1` y mismo origen. Las tareas externas usan `runs/tasks/<task_id>` bajo el `NEXO_RUNS` efectivo. Se exigen 32 hexadecimales minúsculos, esquema `nexo.task.v1`, las cuatro etiquetas en orden, rutas sin enlaces simbólicos y SHA-256 sobre los bytes exactos de train, eval y test. Se confirma el digest de datos al reanudar. El conjunto test se evalúa solamente al completar la última época.
+
+## Prueba física por VPN, pendiente
+
+Usá el mismo SHA y `./nexo.sh setup` en cada Mac. En las tres terminales exportá `HF_HUB_OFFLINE=1`. Reemplazá 100.90.0.1 por la dirección privada de B. Para el ensayo usá una VPN cifrada y restringí el acceso al puerto 8766 a los participantes autorizados. Coordiná con Max antes de ocupar ese puerto. La CLI pide una misma clave aleatoria efímera de 24 a 256 caracteres ASCII, sin eco, o admite `NEXO_TOKEN` inyectado de forma segura. Mantenela fuera de la línea de comandos, los reportes y los canales de coordinación.
+
+| Mac | Etapa | Comando desde la raíz |
+|---|---|---|
+| B, coordinadora | 8–15 | `NEXO_RUNS=runs/ensayo-vpn NEXO_SPLIT_NODES=A,local,C .venv/bin/python -m scripts.split_server --port 8875 --vpn-ip 100.90.0.1` |
+| A | 0–7 y réplica | `.venv/bin/python -m scripts.split_worker --name A --url http://100.90.0.1:8766 --replica-dir runs/replica-A` |
+| C | 16–23 y salida | `.venv/bin/python -m scripts.split_worker --name C --url http://100.90.0.1:8766 --replica-dir runs/replica-C` |
+
+En B consultá `pipeline_state` y comprobá las tres etapas y `physical_macs`. Ejecutá las solicitudes de control anteriores. Para dos equipos usá `NEXO_SPLIT_NODES=A,local` en B y conectá A. Las etapas por defecto son 0–11 y 12–23. Para la referencia de un equipo usá `NEXO_SPLIT_NODES=local` y omití la VPN. Separá `NEXO_RUNS` entre modelos y topologías distintas.
+
+Para medir con carga idéntica, cerrá solo el servidor de ensayo y los clientes. Iniciá el siguiente comando en B y conectá A y C como antes dentro de los 180 segundos. La prueba de una etapa ocurre en B y las demás requieren huellas distintas. Repetí la referencia local en A y C para identificar la Mac más rápida. Conservá los resultados de cada pasada, con la memoria de la etapa central y el controlador por separado.
+
+```sh
+.venv/bin/python -m scripts.split_benchmark --vpn-ip 100.90.0.1 --stages 1 2 3 --rebalance
+# Referencia individual en A y C
+.venv/bin/python -m scripts.split_benchmark --local --stages 1
+```
+
+Para contrastar la referencia de B con los gradientes de los equipos reales, cerrá el benchmark y ejecutá en B lo siguiente. Volvé a conectar A y C con el mismo procedimiento. Verificá que ambas comparaciones informen `physical_macs` y `parity_passed`. Se ejecutaron localmente dos pasos de este recorrido con dos clientes HTTP reales por loopback. Una discrepancia numérica en otra GPU requiere investigación antes de declarar paridad.
+
+```sh
+.venv/bin/python -m scripts.split_parity --vpn-ip 100.90.0.1 --steps 100
+```
+
+Cada cliente inicia los sondeos y entrega resultados por `POST /pipeline/v1`. La app interna autentica Bearer en `/v1`. El cuerpo binario NXP1 tiene tope de 32 MiB, cabecera JSON de hasta 1 MiB, descriptores y tensores contiguos en orden C. Se validan la sesión, corrida, etapa, versión, intento, ID de operación, formas, tipos y finitud. Un resultado repetido o vencido recibe 409. Los pesos quedan en disco en cada participante. La réplica incluye estados LoRA y Adam de todas las etapas, por lo que los nodos y sus soportes deben estar autorizados para conservarlos. Los identificadores de tokens y las activaciones también pueden revelar información de los ejemplos.
+
+## Reproducir fallos y recuperar
+
+```sh
+export HF_HUB_OFFLINE=1
+./nexo.sh test tests/test_pipeline_checkpoint.py tests/test_pipeline_transport.py
+NEXO_E2E=1 ./nexo.sh test tests/test_pipeline_network.py tests/test_pipeline_handoff.py tests/test_pipeline_recovery.py tests/test_pipeline_api.py
+```
+
+- Se probó truncar y alterar partes, mezclar intentos e interrumpir el reemplazo atómico. El lector omite pendientes y recupera el último archivo íntegro.
+- Se mató el proceso A por TCP local después de confirmar el paso 1, con un plazo de un segundo para el proceso muerto en la prueba. Se obtuvo `fallback`. D asumió la etapa y el paso 2 reprodujo historial, RNG, cursor, B, momentos, tasa, semilla y contador de la corrida ininterrumpida. En producción el plazo habitual por operación es 60 s.
+- Con 11 ejemplos y dos épocas se interrumpió el acuse de la réplica al terminar el segundo lote. Se transfirió sólo la réplica del paso 1, cursor 8, a otra carpeta. Cambiar el digest impidió reanudar. Con los datos originales los cuatro pasos dieron los mismos arrays que la referencia.
+
+Cada paso contiene la planificación de tasa constante, semilla por capa, estado PCG64 previo a la permutación vigente, cursor, digest de datos, modelo, versión de los adaptadores y estado de Adam. El motor confirma una época al terminar de evaluarla. Tras un reinicio selecciona el último checkpoint íntegro de los cortes configurados. Cada parte incluye el mismo plan. El controlador valida hashes, dimensiones y paso, y pide al primer cliente remoto que escriba, sincronice, relea y confirme el archivo completo. Después publica por reemplazo atómico `$NEXO_RUNS/pipeline/checkpoints/<sha256>.nexo`. Conserva las versiones anteriores. La réplica local, bajo `$NEXO_RUNS/pipeline-replica`, comparte disco con el original. Los 100 pasos locales ocuparon unos 238 MiB por copia. Una réplica recibida antes de fallar la publicación local puede estar adelantada. Conservá el ID confirmado por el panel fuera de la coordinadora.
+
+**Relevo manual de etapa.** Durante la cuarta época cerrá A. Esperá `failed` y conservá el ID y los cortes. Sin otra Mac disponible, podés volver a habilitar la original. Para cambiarla por D, cerrá el servidor de ensayo, levantalo en B con la misma carpeta y `NEXO_SPLIT_NODES=D,local,C`, reconectá C y usá el comando de A en D con `--name D --replica-dir runs/replica-D`. Si cambió la sesión, renová la clave para todas. Usá `resume` con el ID confirmado. Cada reanudación genera un intento distinto. Se repite como máximo el paso inconcluso.
+
+**Relevo manual de coordinación.** Detené o aislá la coordinadora anterior antes de habilitar la nueva. El sistema no elige líder automáticamente. Retirá el permiso VPN anterior, autorizá la dirección de la nueva coordinadora y rotá la clave. En una carpeta de ensayo vacía de la nueva B, prepará la misma base y los datos autorizados de la tarea original. Transferí por un canal autorizado el archivo con el ID confirmado, comprobá su SHA-256 y cargalo así, usando la ubicación de la réplica recibida.
+
+```sh
+export NEXO_RUNS=runs/relevo
+.venv/bin/python - "$checkpoint_id" "runs/replica-A/$checkpoint_id.nexo" <<'PY'
+import os, sys
+from pathlib import Path
+from nexo.pipeline import checkpoint
+key, source = sys.argv[1:]
+dest = Path(os.environ["NEXO_RUNS"]) / "pipeline/checkpoints"
+checkpoint.save(dest, Path(source).read_bytes(), key)
+print(checkpoint.load(dest, key).summary())
+PY
+```
+
+Reasigná las funciones A, B y C a equipos con capacidad suficiente, iniciá los comandos por Mac con la nueva IP, la carpeta de relevo y los cortes originales. Reanudá sólo si `resumable` es verdadero. Un checkpoint final se puede consultar directamente. No se replican el corpus, las claves ni los pesos base.
+
+## Capacidad de 14B
+
+En esta Mac se verificó la [configuración](https://huggingface.co/Qwen/Qwen2.5-14B-Instruct/blob/cf98f3b3bbb457ad9e2bb7baf9a0125b6b88caa8/config.json) y el [índice de Qwen2.5-14B-Instruct](https://huggingface.co/Qwen/Qwen2.5-14B-Instruct/blob/cf98f3b3bbb457ad9e2bb7baf9a0125b6b88caa8/model.safetensors.index.json) por SHA-256. Los 579 tensores de los ocho archivos BF16 suman 29.540.067.328 bytes. Aun cargando sólo cuatro filas de la cabeza independiente, la configuración residente requiere al menos 27.982.972.928 bytes (26,06 GiB) de pesos. La M4 informó 25.769.803.776 bytes físicos y 19.069.665.280 recomendados por MLX. El plan individual devolvió `cuts=null`. Estos números son para BF16 y embeddings residentes. Otra cuantización o descargar tensores a disco cambia la comparación.
+
+La prueba estática y las pruebas con tensores BF16 pequeños validan el formato, la memoria presupuestada, la ruta diferencial de 48 bloques reducidos y la restauración. La ejecución completa de 14B, el pico real y la calidad en tres Mac siguen pendientes. No se descargaron los pesos grandes para el ensayo local.
+
+### Prevalidar sin descargar pesos
+
+Ejecutá esto en cada Mac con acceso a Internet sólo para los dos JSON públicos. Los cálculos posteriores son locales.
+
+```sh
+export NEXO_SPLIT_14B="$PWD/.cache/qwen14-bf16"
+mkdir -p "$NEXO_SPLIT_14B"
+revision=cf98f3b3bbb457ad9e2bb7baf9a0125b6b88caa8
+source_url="https://huggingface.co/Qwen/Qwen2.5-14B-Instruct/resolve/$revision"
+for file in config.json model.safetensors.index.json; do
+  curl -fLsS --max-filesize 1048576 "$source_url/$file" -o "$NEXO_SPLIT_14B/$file"
+done
+.venv/bin/python -m scripts.split_capacity --qwen14 "$NEXO_SPLIT_14B/config.json" "$NEXO_SPLIT_14B/model.safetensors.index.json" --reserve-mib 3072
+```
+
+Compará las tres medidas reales. En B, para el cálculo conjunto agregá `--budgets-mib 18186 18186 18186` al comando anterior, sustituyendo los ejemplos por los presupuestos seguros de A, B y C. Un presupuesto es lo disponible para esta carga después de descontar el sistema y los demás procesos, con tope en el recomendado por MLX. No uses la RAM total como medida de RAM libre. Para acreditar capacidad adicional los pesos mínimos deben superar el mayor presupuesto individual medido.
+
+### Ejecutar sólo con tres Mac compatibles
+
+El perfil de 14B conserva el tokenizador y el prompt del MVP. Sus tres etapas abarcan 0–13, 14–30 y 31–47. Para esos cortes el mínimo estático con LoRA, Adam y 3 GiB adicionales es 11.923, 12.016 y 12.016 MiB, respectivamente. La reserva cubre temporales estimados y no garantiza que la carga entre. Si falta margen, no inicies el ensayo. El lector exige `NEXO_SPLIT_BUDGET_MIB` por equipo, además del límite de MLX. El control rechaza tres procesos en la misma Mac. Con 14B usá microbatch 1, hasta 128 tokens por ejemplo y una carpeta de resultados separada. El corpus sintético entra en ese límite.
+
+Si se autoriza la descarga, con suficiente espacio libre y la misma revisión en las tres Mac, usá la variable `source_url` del paso previo. Los archivos compartidos por dos etapas se verifican en ambas, con materialización selectiva.
+
+```sh
+# Definí el conjunto que corresponde en cada equipo
+shards="1 2 3"      # A
+# shards="3 4 5"    # B
+# shards="5 6 7 8"  # C
+for number in ${=shards}; do
+  file=$(printf 'model-%05d-of-00008.safetensors' "$number")
+  curl -fLsS -C - "$source_url/$file" -o "$NEXO_SPLIT_14B/$file"
+done
+# El operador fija el presupuesto medido en esta Mac, en MiB
+read -r 'NEXO_SPLIT_BUDGET_MIB?Presupuesto seguro medido en MiB: '
+export NEXO_SPLIT_BUDGET_MIB
+export HF_HUB_OFFLINE=1
+unset NEXO_SPLIT_CUTS
+```
+
+El bucle anterior usa zsh. Asigná el valor numérico medido a `NEXO_SPLIT_BUDGET_MIB` antes de arrancar. Usá las tres terminales de la tabla VPN, conservando `NEXO_SPLIT_14B` y el presupuesto en cada Mac, con `NEXO_RUNS=runs/ensayo-14b` en B y directorios de réplica exclusivos. Cada nodo comprueba las huellas LFS de sus archivos antes de cargar. No se admite la referencia monolítica de 14B en este modo.
+
+Ejecutá cinco épocas con `start`, interrumpí durante la cuarta, reanudá y verificá el paso 100. Guardá los estados antes y después del relevo, los picos de cada etapa, bytes, espera, tokens/s, aciertos y consultas con varios umbrales. Controlá la presión de memoria durante todo el ensayo y detenelo si crece fuera del presupuesto. El benchmark comparativo de una a tres etapas usa exclusivamente el 0.5B. Para volver a él, quitá `NEXO_SPLIT_14B` y `NEXO_SPLIT_BUDGET_MIB` de todas las terminales.
