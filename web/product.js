@@ -4,7 +4,8 @@ import {showReview, setupReview, setupTelemetry} from "./review.js"
 const $ = selector => document.querySelector(selector)
 const all = selector => [...document.querySelectorAll(selector)]
 const base = "/api/product/"
-const engine = () => $("#engine").value
+let strategy
+const engine = () => strategy?.engine() ?? $("#engine").value
 const engineURL = () => engine() === "pipeline" ? "/api/pipeline/" : "/api/"
 const labels = {idle:"En espera", training:"Entrenando", evaluating:"Evaluando", completed:"Completado", failed:"Interrumpido", stopped:"Detenido"}
 const bytes = x => new TextEncoder().encode(JSON.stringify(x)).length
@@ -70,7 +71,7 @@ function buttons() {
   const multi = engine() === "pipeline"
   const count = (current?.workers || []).filter(w=>w.status!=="offline").length
   const canResume = current?.checkpoint?.resumable && caps.resume && !busy
-  $("#flow-play").disabled = !ready || busy || !selected || (multi ? !caps.pipeline : !count)
+  $("#flow-play").disabled = !ready || busy || !selected || (strategy?.auto() ? !count && !caps.pipeline : multi ? !caps.pipeline : !count)
   $("#flow-play").hidden = active(current || {})
   $("#flow-stop").hidden = !active(current || {})
   $("#flow-stop").disabled = !ready
@@ -95,6 +96,7 @@ function buttons() {
 function display(s) {
   current = s
   if(!s) { buttons(); return }
+  strategy?.update(s)
   const pipeline = engine() === "pipeline"
   const workers = s.workers || [], m = s.metrics || {}, checkpoint = s.checkpoint
   const nodes = workers.map(w=>metric(w.name, w.status === "offline" ? "Sin conexión" :
@@ -159,7 +161,7 @@ export function updateProduct(s) {
   $("#product-legacy").hidden = !!caps.product
   $("#flow").hidden = !caps.product
   if(!caps.product || pending) return
-  if(!caps.pipeline) $("#engine").value = "fedavg"
+  if(!caps.pipeline && engine() === "pipeline") $("#engine").value = "fedavg"
   if(engine() === "fedavg") display(s)
   else pipelineState()
 }
@@ -192,6 +194,7 @@ function candidates(result) {
     $("#estimate-results").replaceChildren()
     $("#metrics-consent").checked = false
     show("train")
+    strategy?.select(current)
     buttons()
   }
 }
@@ -254,12 +257,20 @@ export function setupProduct() {
     run("Analizando la revisión…",async()=>{
       const result = await product("scan",{kind:$("#source-kind").value,repo:$("#repo-input").value.trim(),
         ref:$("#ref-input").value.trim() || "HEAD"})
+      if(result.planner && !strategy) {
+        const {mount} = await import("./strategy.js")
+        strategy = mount(product)
+      }
       candidates(result)
     })
   }
-  $("#data-kind").onchange = ()=>{ $("#upload-fields").hidden = $("#data-kind").value !== "upload" }
+  $("#data-kind").onchange = ()=>{
+    $("#upload-fields").hidden = $("#data-kind").value !== "upload"
+    strategy?.update(current,true)
+  }
   $("#engine").onchange = ()=>{
     revision++
+    strategy?.update(current,true)
     display(engine() === "fedavg" ? main : null)
     if(engine() === "pipeline") {
       $("#run-view").textContent = "Consultando las etapas…"
@@ -269,7 +280,8 @@ export function setupProduct() {
   }
   $("#flow-play").onclick = ()=>run("Validando datos e iniciando…",async()=>{
     const task = await dataset()
-    const s = await request(engineURL()+"start",{rounds:8,task_id:task.task_id})
+    const body = {rounds:8,task_id:task.task_id}
+    const s = strategy?.auto() ? await strategy.launch(body) : await request(engineURL()+"start",body)
     display(s)
   })
   $("#flow-stop").onclick = ()=>run("Deteniendo…", async()=>display(await request(engineURL()+"stop",{})))

@@ -32,7 +32,12 @@ def check(page, origin, captures):
     expect(page.locator("#estimate-results")).to_contain_text("49,89")  # 77.65 × .9 minus 20, rounded for display
     page.locator("#estimate summary").click()
     expect(page.locator("#flow-play")).to_be_enabled(timeout=25000)
-    with page.expect_response(lambda r: r.url.endswith("/api/start")) as response:
+    expect(page.locator("#engine")).to_have_value("auto")
+    expect(page.locator("#strategy-title")).to_contain_text("Por datos")
+    page.locator("#strategy summary").click()
+    expect(page.locator("#strategy-sim")).to_contain_text("Si sale un nodo")
+    capture("plan")
+    with page.expect_response(lambda r: r.url.endswith("/api/product/play")) as response:
         page.locator("#flow-play").click()
     assert response.value.ok, response.value.text()
     body = response.value.request.post_data_json
