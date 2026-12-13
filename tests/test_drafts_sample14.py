@@ -15,7 +15,7 @@ def test_one_fixed_sample_after_adapter(monkeypatch, tmp_path, mode):
     info = dict(adapter_sha256="a" * 64, manifest_sha256="b" * 64)
     status = SimpleNamespace(output=tmp_path, data=dict(metrics=info, model="fake", run="0" * 32))
     peers = ("a" * 32, "b" * 32)
-    monkeypatch.setattr(sample14, "prompt", lambda: (SimpleNamespace(decode=lambda x, **k:"listo", encode=lambda *a, **k:SimpleNamespace(ids=[3])), [1, 3]))
+    monkeypatch.setattr(sample14, "prompt", lambda **kwargs: (SimpleNamespace(decode=lambda x, **k:"listo", encode=lambda *a, **k:SimpleNamespace(ids=[3])), [1, 3]))
     monkeypatch.setattr(sample14.train14, "verify_checkpoint",
                         lambda *a: info if mode != "bad" else dict(adapter_sha256="c" * 64))
     monkeypatch.setattr(cluster14, "placement", lambda h: peers if mode != "different" else None)
@@ -90,3 +90,26 @@ def test_local_tuning_mode_rechecks_ram_after_prefix(monkeypatch, tmp_path, free
     else:
         assert runtime14.tune([], [], 24, tmp_path, 6500 << 20) == 17
         assert calls == [(selected, free_mib << 20)]
+
+
+def test_short_sample_has_its_own_prompt(tmp_path, monkeypatch):
+    import hashlib
+
+    path = tmp_path / "tokenizer.json"
+    path.write_bytes(b"fixture")
+    monkeypatch.setattr(sample14.shard14, "WEIGHTS", tmp_path)
+    monkeypatch.setattr(cluster14, "TOKENIZER_SHA256", hashlib.sha256(path.read_bytes()).hexdigest())
+    prompts = []
+
+    def encode(text, add_special_tokens):
+        assert not add_special_tokens
+        prompts.append(text)
+        return SimpleNamespace(ids=[1, 2])
+
+    token = SimpleNamespace(encode=encode, token_to_id=lambda _: 151645)
+    monkeypatch.setattr(sample14, "Tokenizer", SimpleNamespace(from_buffer=lambda _: token))
+    sample14.prompt(short=True)
+    sample14.prompt()
+    assert sample14.SHORT_QUESTION in prompts[0] and sample14.SHORT_GUIDE in prompts[0]
+    assert sample14.QUESTION in prompts[1] and sample14.GUIDE in prompts[1]
+    assert all(q not in prompts[0] + prompts[1] for q, _ in cluster14.EXAMPLES)

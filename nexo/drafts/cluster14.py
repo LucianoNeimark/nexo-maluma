@@ -241,6 +241,26 @@ async def run(hub, signal, status, budget_bytes):
         raise
 
 
+async def post_training(hub, machines, status, args):
+    """Keep advisory measurements separate from the verified training receipt."""
+    budget = args.budget_mib << 20
+    if getattr(args, "evaluate", False):
+        from .evaluate14 import evaluate
+
+        def report(record):
+            with tempfile.NamedTemporaryFile(mode="w", dir=status.output, delete_on_close=False) as tmp:
+                json.dump(record, tmp, ensure_ascii=False, allow_nan=False, indent=2)
+                tmp.close()
+                os.replace(tmp.name, status.output / "evaluation.json")
+
+        async with asyncio.timeout(1800):
+            await evaluate(hub, machines, status, budget, n=16, report=report)
+    # A cancelled decode can release a worker. Commit all paired scores first.
+    if getattr(args, "demo", False) or getattr(args, "short_demo", False):
+        from .sample14 import generate
+        await generate(hub, machines, status, budget, short=getattr(args, "short_demo", False))
+
+
 async def serve(args, token):
     hub = DraftHub(token)
     status = Status(args.output, args.steps)
@@ -268,11 +288,7 @@ async def serve(args, token):
         finished, _ = await asyncio.wait((job, serving), return_when=asyncio.FIRST_COMPLETED)
         if job in finished:
             machines = await job
-            if getattr(args, "demo", False):
-                # A preview has a separate deadline and receipt. Its outcome
-                # must never change the immutable training measurements.
-                from .sample14 import generate
-                await generate(hub, machines, status, args.budget_mib << 20)
+            await post_training(hub, machines, status, args)
         else:
             raise ConnectionError("El servidor se detuvo.")
     finally:
@@ -292,8 +308,13 @@ def main(argv=None):
     parser.add_argument("--output", required=True, type=Path)
     parser.add_argument("--start-file", required=True, type=Path)
     parser.add_argument("--steps", type=int, default=24)
-    parser.add_argument("--demo", action="store_true",
-                        help="Generar un borrador ficticio después de verificar el ajuste.")
+    demo = parser.add_mutually_exclusive_group()
+    demo.add_argument("--demo", action="store_true",
+                      help="Generar un borrador ficticio después de verificar el ajuste.")
+    demo.add_argument("--short-demo", action="store_true",
+                      help="Generar una respuesta breve sobre pagos en una aplicación ficticia.")
+    parser.add_argument("--evaluate", action="store_true",
+                        help="Comparar la base y LoRA en 16 consultas sintéticas nuevas sin guía.")
     parser.add_argument("--adaptive", action="store_true",
                         help="Revisar la memoria local después de recibir ambas etapas remotas.")
     parser.add_argument("--budget-mib", type=int, required=True)
@@ -322,4 +343,4 @@ if __name__ == "__main__":
     except KeyboardInterrupt:
         raise SystemExit("Coordinador detenido.")
     except Exception as exc:
-        raise SystemExit(f"El ajuste se detuvo ({type(exc).__name__}). Revisá status.json.") from None
+        raise SystemExit(f"Se detuvo la ejecución ({type(exc).__name__}). Revisá status.json y los informes de evaluación.") from None

@@ -242,3 +242,40 @@ def test_bind_failure_is_recorded_without_opening_socket(tmp_path, monkeypatch):
     with pytest.raises(ConnectionError):
         asyncio.run(cluster.serve(args, TOKEN))
     assert json.loads((tmp_path / "status.json").read_text())["status"] == "failed"
+
+
+def test_eval_precedes_short_preview_and_keeps_training_receipt(tmp_path, monkeypatch):
+    from nexo.drafts import evaluate14, sample14
+
+    calls = []
+    status = cluster.Status(tmp_path, 24)
+    status.update(status="completed", step=24)
+    before = (tmp_path / "status.json").read_bytes()
+    hub, machines = object(), ("a", "b")
+
+    async def preview(h, pair, current, budget, *, short):
+        assert short and h is hub and pair == machines
+        assert budget == BUDGET and current is status
+        calls.append("generated")
+
+    async def benchmark(h, pair, current, budget, *, n, report):
+        assert n == 16 and h is hub and pair == machines
+        assert budget == BUDGET and current is status
+        report(dict(status="running", done=1))
+        assert json.loads((tmp_path / "evaluation.json").read_bytes())["done"] == 1
+        report(dict(status="completed", done=n))
+        calls.append("compared")
+
+    monkeypatch.setattr(sample14, "generate", preview)
+    monkeypatch.setattr(evaluate14, "evaluate", benchmark)
+    args = SimpleNamespace(budget_mib=12000, short_demo=True, evaluate=True)
+    asyncio.run(cluster.post_training(hub, machines, status, args))
+    assert calls == ["compared", "generated"]
+    assert (tmp_path / "status.json").read_bytes() == before
+    assert json.loads((tmp_path / "evaluation.json").read_bytes()) == dict(status="completed", done=16)
+
+
+def test_default_run_skips_additional_inference(tmp_path):
+    args = SimpleNamespace(budget_mib=12000)
+    asyncio.run(cluster.post_training(None, None, cluster.Status(tmp_path, 24), args))
+    assert not list(tmp_path.iterdir())

@@ -17,11 +17,13 @@ from . import shard14, train14
 
 QUESTION = "¿Cómo solicito la revisión de un video?"
 GUIDE = "En Contenido, elegí el video y tocá Solicitar revisión."
+SHORT_QUESTION = "¿Dónde puedo ver lo que cobré?"
+SHORT_GUIDE = "Abrí Pagos."
 LIMIT = 24
 TIMEOUT = 600
 
 
-def prompt():
+def prompt(*, short=False):
     from .cluster14 import TOKENIZER_SHA256, SYSTEM
 
     path = shard14.WEIGHTS / "tokenizer.json"
@@ -31,15 +33,18 @@ def prompt():
     if hashlib.sha256(raw).hexdigest() != TOKENIZER_SHA256:
         raise ValueError("Tokenizador no verificado.")
     t = Tokenizer.from_buffer(raw)
-    text = (f"<|im_start|>system\n{SYSTEM} Respondé con los pasos de la guía, sin saludos ni comentarios."
-            f"\nGuía: {GUIDE}<|im_end|>\n<|im_start|>user\n{QUESTION}<|im_end|>\n<|im_start|>assistant\n")
+    question, guide = (SHORT_QUESTION, SHORT_GUIDE) if short else (QUESTION, GUIDE)
+    instruction = ("Respondé solo con el paso de la guía, en una oración, sin explicaciones."
+                   if short else "Respondé con los pasos de la guía, sin saludos ni comentarios.")
+    text = (f"<|im_start|>system\n{SYSTEM} {instruction}"
+            f"\nGuía: {guide}<|im_end|>\n<|im_start|>user\n{question}<|im_end|>\n<|im_start|>assistant\n")
     tokens = t.encode(text, add_special_tokens=False).ids
     if t.token_to_id("<|im_end|>") != 151645 or len(tokens) + LIMIT > shard14.MAX_TOKENS:
         raise ValueError("Longitud o marcador de cierre inválidos.")
     return t, tokens
 
 
-async def generate(hub, machines, status, budget_bytes):
+async def generate(hub, machines, status, budget_bytes, *, short=False):
     from .cluster14 import NODES, checked_output, placement
 
     start = time.monotonic()
@@ -48,8 +53,10 @@ async def generate(hub, machines, status, budget_bytes):
     output = status.output / "adapter"
     seq, peers = [], {}
     passes = 0
-    receipt = dict(question=QUESTION, guide=GUIDE, model=status.data["model"],
-                   sample="fictional", adapter_manifest=key, limit=LIMIT,
+    question, guide = (SHORT_QUESTION, SHORT_GUIDE) if short else (QUESTION, GUIDE)
+    limit = 12 if short else LIMIT
+    receipt = dict(question=question, guide=guide, model=status.data["model"],
+                   sample="fictional", adapter_manifest=key, limit=limit,
                    delivered=False, external_model_calls=0, staff_review=True)
 
     def write(phase, **changes):
@@ -64,18 +71,18 @@ async def generate(hub, machines, status, budget_bytes):
         write("verifying")
         async with asyncio.timeout(TIMEOUT):
             from .decode14 import next_tokens
-            t, tokens = await asyncio.to_thread(prompt)
+            t, tokens = await asyncio.to_thread(prompt, short=short)
             manifest = train14.verify_checkpoint(output, key)
             if manifest["adapter_sha256"] != status.data["metrics"]["adapter_sha256"]:
                 raise ValueError("El adaptador cambió después del entrenamiento.")
             attempt = uuid.uuid4().hex
-            hint = t.encode(GUIDE, add_special_tokens=False).ids
+            hint = t.encode(guide, add_special_tokens=False).ids
 
             async def predict(ids, count):
                 nonlocal passes
                 step = passes
                 passes += 1
-                if passes > LIMIT:
+                if passes > limit:
                     raise TimeoutError
                 # The trailing positions are guide proposals, never output.
                 seq[:] = ids[len(tokens):len(ids) - count + 1]
@@ -92,16 +99,16 @@ async def generate(hub, machines, status, budget_bytes):
                         raise ConnectionError("Cambió el nodo durante la generación.")
                 # Reading several GB of files can temporarily increase macOS
                 # pressure. Retry a bounded local pass without new remote work.
-                for retry in range(6):
+                for retry in range(21):
                     try:
                         return await asyncio.to_thread(next_tokens, x, output, key, budget_bytes, count)
                     except MemoryError:
-                        if retry == 5:
+                        if retry == 20:
                             raise
                         await asyncio.sleep(4)
 
             result = await greedy(predict, tokens, hint, eos=[151645], vocab=shard14.VOCAB,
-                                  context=shard14.MAX_TOKENS, max_new=LIMIT, window=16)
+                                  context=shard14.MAX_TOKENS, max_new=limit, window=10 if short else 16)
             seq[:] = result.ids
             receipt.update(proposed=result.proposed, accepted=result.accepted)
             if result.finish_reason != "stop":
