@@ -36,6 +36,7 @@ private struct NodeView: View {
     @State private var ip = ""
     @State private var key = ""
     @State private var shareLocation = false
+    @State private var keepAwake = false
     @FocusState private var focused: Field?
     private enum Field { case address, secret }
     private var isActive: Bool { session.running }
@@ -129,6 +130,7 @@ private struct NodeView: View {
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
+            PowerToggle(enabled: $keepAwake)
             if session.phase == .error {
                 Text(session.message)
                     .foregroundStyle(.red).font(.system(size: 12)).lineLimit(3)
@@ -143,7 +145,9 @@ private struct NodeView: View {
 
     private var status: some View {
         VStack(spacing: 12) {
-            if session.phase == .ready || session.phase == .sent {
+            if session.phase == .paused {
+                Image(systemName: "pause.circle").font(.system(size: 32))
+            } else if session.phase == .ready || session.phase == .sent {
                 Image(systemName: "checkmark.circle.fill").font(.system(size: 32)).foregroundStyle(.green)
             } else {
                 ProgressView().controlSize(.regular)
@@ -164,7 +168,8 @@ private struct NodeView: View {
             session.stop()
         } else {
             ip = ip.trimmingCharacters(in: .whitespacesAndNewlines)
-            session.start(ip: ip, token: key, shareLocation: shareLocation)
+            session.start(ip: ip, token: key, shareLocation: shareLocation, keepAwake: keepAwake)
+            keepAwake = false
             shareLocation = false
             key = ""
         }

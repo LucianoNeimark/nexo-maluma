@@ -33,12 +33,38 @@ final class Contribution {
     var receipts = 0
     var output: URL?
     @ObservationIgnored private var worker: Process?
+    @ObservationIgnored private let power: PowerSession
+    private(set) var paused = false
 
-    func start(_ code: String) {
+    init(power: PowerSession? = nil) {
+        self.power = power ?? PowerSession()
+    }
+
+    func start(_ code: String, keepAwake: Bool = false) {
         guard !running, Invitation(code) != nil else { return }
         receipts = 0
         output = nil
         failed = false
+        running = true
+        power.start(enabled: keepAwake, launch: { [weak self] in
+            self?.launch(code)
+        }, pause: { [weak self] condition in
+            guard let self else { return }
+            self.paused = true
+            self.status = condition.message + " Nexo reintenta tras un minuto estable."
+            if let child = self.worker, child.isRunning { self.retire(child) }
+        })
+    }
+
+    private func launch(_ code: String) {
+        paused = false
+        guard worker == nil else {
+            // Never overlap a retiring worker with a second copy of the model.
+            power.stop()
+            failed = true
+            status = "El aporte anterior sigue cerrándose. Desconectá y volvé a intentar."
+            return
+        }
         status = "Preparando el modelo…"
         let child = Process()
         let input = Pipe(), messages = Pipe()
@@ -65,7 +91,6 @@ final class Contribution {
             child.standardError = FileHandle.nullDevice
             try child.run()
             worker = child
-            running = true
             Task {
                 // Drain the pipe before interpreting exit so the last receipt is visible.
                 do {
@@ -83,6 +108,7 @@ final class Contribution {
             try input.fileHandleForWriting.write(contentsOf: Data((code + "\n").utf8))
             try input.fileHandleForWriting.close()
         } catch {
+            power.stop()
             try? input.fileHandleForWriting.close()
             if child.isRunning { child.terminate() }
             worker = nil
@@ -93,7 +119,7 @@ final class Contribution {
     }
 
     private func receive(_ line: String) {
-        guard !stopping else { return }
+        guard !stopping, !paused else { return }
         // Translate known local events only. Never render raw worker output or paths.
         if line == "Nexo recibió tu aporte." {
             receipts += 1
@@ -117,6 +143,13 @@ final class Contribution {
 
     private func finish(_ result: Int32, in directory: URL) {
         worker = nil
+        defer {
+            if (try? FileManager.default.contentsOfDirectory(atPath: directory.path))?.isEmpty == true {
+                try? FileManager.default.removeItem(at: directory)
+            }
+        }
+        guard !paused else { return }
+        power.stop()
         running = false
         if stopping {
             status = "Desconectada."
@@ -131,15 +164,24 @@ final class Contribution {
             status = "Se cerró la sesión. Verificá el código y la conexión antes de volver a intentar."
         }
         stopping = false
-        if (try? FileManager.default.contentsOfDirectory(atPath: directory.path))?.isEmpty == true {
-            try? FileManager.default.removeItem(at: directory)
-        }
     }
 
     func stop() {
-        guard let child = worker, child.isRunning else { return }
+        power.stop()
+        paused = false
+        guard let child = worker else {
+            running = false
+            status = "Desconectada."
+            return
+        }
         stopping = true
+        guard child.isRunning else { return }
         status = "Desconectando…"
+        retire(child)
+    }
+
+    // Give Swarm a chance to close its connection before the coordinator times out.
+    private func retire(_ child: Process) {
         child.interrupt()
         Task {
             try? await Task.sleep(for: .seconds(3))
@@ -148,13 +190,18 @@ final class Contribution {
     }
 
     func terminate() {
+        power.stop()
+        paused = false
+        running = false
         if let child = worker, child.isRunning { child.terminate() }
+        worker = nil
     }
 }
 
 struct ContributionView: View {
     @State private var session = Contribution()
     @State private var code = ""
+    @State private var keepAwake = false
     private var clean: String { code.trimmingCharacters(in: .whitespacesAndNewlines) }
 
     var body: some View {
@@ -179,9 +226,14 @@ struct ContributionView: View {
                         .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
             }
+            if !session.running { PowerToggle(enabled: $keepAwake) }
             if !session.status.isEmpty {
                 HStack(alignment: .center, spacing: 10) {
-                    if session.running { ProgressView().controlSize(.small) }
+                    if session.paused {
+                        Image(systemName: "pause.circle")
+                    } else if session.running {
+                        ProgressView().controlSize(.small)
+                    }
                     Text(session.status).foregroundStyle(session.failed ? Color.red : Color.primary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -197,7 +249,8 @@ struct ContributionView: View {
                     .disabled(session.stopping).controlSize(.large)
             } else {
                 Button {
-                    session.start(clean)
+                    session.start(clean, keepAwake: keepAwake)
+                    keepAwake = false
                     code = ""
                 } label: {
                     Text("Aportar").frame(maxWidth: .infinity)

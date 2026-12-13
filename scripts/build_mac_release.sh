@@ -41,7 +41,7 @@ chmod 755 "$lib/runtime"
 cp macos/Contribute.plist "$app/Contents/Info.plist"
 xcrun swift macos/Icon.swift "$stage/Nexo.iconset"
 iconutil --convert icns "$stage/Nexo.iconset" --output "$resources/Nexo.icns"
-xcrun swiftc -swift-version 6 -O -target arm64-apple-macosx14.0 -parse-as-library macos/Contribute.swift -o "$app/Contents/MacOS/Nexo"
+xcrun swiftc -swift-version 6 -O -target arm64-apple-macosx14.0 -parse-as-library macos/{PowerSession,Contribute}.swift -o "$app/Contents/MacOS/Nexo"
 codesign --force --sign - --timestamp=none "$app"
 codesign --verify --deep --strict --architecture arm64 "$app"
 
@@ -66,6 +66,12 @@ cd "$(dirname "$0")/Nexo.app/Contents/Resources/lib"
 unset PYTHONHOME PYTHONPATH VIRTUAL_ENV NEXO_TOKEN NEXO_JOIN_CODE
 export NEXO_SWARM_RUNS="$HOME/Library/Application Support/Nexo/runs/swarm"
 export PYTHONNOUSERSITE=1 PYTHONDONTWRITEBYTECODE=1 HF_HUB_OFFLINE=1 HF_HUB_DISABLE_TELEMETRY=1 DO_NOT_TRACK=1
+if [[ "${1-}" == "--keep-awake" ]]; then
+    shift
+    echo "La coordinadora seguirá despierta durante esta sesión, incluso en batería. Mantenela enchufada."
+    # exec keeps this PID. The assertion follows the host, not the terminal window.
+    /usr/bin/caffeinate -i -w "$$" </dev/null &
+fi
 exec ./runtime/bin/python3.12 -I -B -u -c '
 import os, runpy, sys
 sys.path.insert(0,os.getcwd())
@@ -78,7 +84,10 @@ Nexo para Mac · Apple Silicon · macOS 14 o posterior
 https://nexo-rondas.vercel.app/unirse/
 
 Para aportar, abrí Nexo.app, pegá el código privado y elegí Aportar.
-Dejá tu Mac despierta y la app abierta. Podés desconectarte cuando quieras.
+Dejá la app abierta. Podés desconectarte cuando quieras. Si activás
+«Mantener despierta solo con corriente», la pantalla puede apagarse. Nexo
+pausa el aporte con batería o calor excesivo. Reintenta tras un minuto
+estable si la Mac está despierta y la invitación sigue vigente.
 Como alternativa de Terminal, abrí Aportar.command, ingresá el código y
 escribí APORTAR para confirmar. Mantené la carpeta completa.
 
@@ -94,6 +103,10 @@ corresponden a entrenamientos distintos.
 Para coordinar, seguí https://nexo-rondas.vercel.app/coordinar/
 Coordinar.command inicia el modo por capas. Los resultados de esa sesión
 se guardan en ~/Library/Application Support/Nexo/runs/swarm.
+Para impedir el reposo automático de la coordinadora, usá
+./Coordinar.command --keep-awake desde Terminal en esta carpeta. Es opcional
+y dura hasta que finaliza el proceso. Mantenela enchufada, porque a diferencia
+de los participantes la coordinadora sigue trabajando incluso en batería.
 
 Sumate solo a equipos de confianza. Nunca publiques tu código de invitación.
 Esta compilación tiene firma local y no está notarizada por Apple. Si macOS

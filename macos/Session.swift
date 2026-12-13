@@ -3,7 +3,7 @@ import Combine
 import CoreLocation
 
 enum Phase: String {
-    case idle, loading, connecting, ready, training, sent, retry, error
+    case idle, loading, connecting, ready, training, sent, retry, paused, error
 
     var title: String {
         switch self {
@@ -14,6 +14,7 @@ enum Phase: String {
         case .training: return "Entrenando"
         case .sent: return "Aporte recibido"
         case .retry: return "Reconectando"
+        case .paused: return "Aporte en pausa"
         case .error: return "Revisá la conexión"
         }
     }
@@ -37,14 +38,16 @@ final class Session: NSObject, ObservableObject, @preconcurrency CLLocationManag
     private var process: Process?
     private var input: FileHandle?
     private let resources: URL
+    private let power: PowerSession
     private var areaManager: CLLocationManager?
     private var requestedAt: Date?
 
-    init(resources: URL = Bundle.main.resourceURL ?? Bundle.main.bundleURL) {
+    init(resources: URL = Bundle.main.resourceURL ?? Bundle.main.bundleURL, power: PowerSession? = nil) {
         self.resources = resources
+        self.power = power ?? PowerSession()
     }
 
-    func start(ip: String, token: String, shareLocation: Bool = false) {
+    func start(ip: String, token: String, shareLocation: Bool = false, keepAwake: Bool = false) {
         guard !running else { return }
         let ip = ip.trimmingCharacters(in: .whitespacesAndNewlines)
         let secret = token.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -56,6 +59,18 @@ final class Session: NSObject, ObservableObject, @preconcurrency CLLocationManag
             fail("Pegá la clave de sesión que te pasó el coordinador.")
             return
         }
+        running = true
+        power.start(enabled: keepAwake, launch: { [weak self] in
+            self?.launch(ip: ip, secret: secret, shareLocation: shareLocation)
+        }, pause: { [weak self] condition in
+            guard let self else { return }
+            self.disconnectWorker()
+            self.phase = .paused
+            self.message = condition.message + " Nexo reintenta tras un minuto estable."
+        })
+    }
+
+    private func launch(ip: String, secret: String, shareLocation: Bool) {
         let child = Process()
         let outgoing = Pipe()
         let incoming = Pipe()
@@ -87,7 +102,6 @@ final class Session: NSObject, ObservableObject, @preconcurrency CLLocationManag
 
         process = child
         input = outgoing.fileHandleForWriting
-        running = true
         phase = .loading
         message = "Verificando el modelo incluido en la app…"
         let reader = incoming.fileHandleForReading
@@ -117,15 +131,20 @@ final class Session: NSObject, ObservableObject, @preconcurrency CLLocationManag
     }
 
     func stop() {
+        power.stop()
+        disconnectWorker()
+        running = false
+        phase = .idle
+        message = ""
+    }
+
+    private func disconnectWorker() {
         cancelArea()
         let child = process
         process = nil
         try? input?.close()
         input = nil
         if let child, child.isRunning { child.terminate() }
-        running = false
-        phase = .idle
-        message = ""
     }
 
     // A new delegate source per connection makes late callbacks identifiable.
