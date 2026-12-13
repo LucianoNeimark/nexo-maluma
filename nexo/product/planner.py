@@ -1,0 +1,184 @@
+"""Local, capability-aware control plane. Engines still own weights, leases and locks."""
+import asyncio
+import json
+from pathlib import Path
+from tempfile import NamedTemporaryFile
+
+import httpx
+from fastapi import APIRouter, HTTPException
+from pydantic import Field
+
+from .datasets import Payload, load_split
+from .evaluation import _client
+from .replacement import API
+from .world import ACTIVE, observation, plan, positive, workers
+
+
+class Preview(Payload):
+    rounds: int = Field(default=8, ge=1, le=12)
+    task_id: str | None = Field(default=None, pattern=r"^[a-f0-9]{32}$")
+
+
+class Play(Preview):
+    task_id: str = Field(pattern=r"^[a-f0-9]{32}$")
+
+
+class Memory:
+    """One group per runs directory. No texts, identifiers, names or addresses."""
+
+    def __init__(self, runs: Path):
+        self.path = runs / ".nexo-timings.json"
+        self.rows = {}
+        self.writable = True
+        try:
+            if self.path.is_symlink() or self.path.stat().st_size > 100_000:
+                raise ValueError
+            values = json.loads(self.path.read_text(encoding="utf8"))
+            if not isinstance(values, list):
+                raise ValueError
+            for row in values[-256:]:
+                if (not isinstance(row, dict) or set(row) != {"run", "key", "elapsed"}
+                        or not positive(row["elapsed"]) or not all(
+                            isinstance(row[k], str) and len(row[k]) == 64
+                            and all(c in "0123456789abcdef" for c in row[k]) for k in ("run", "key"))):
+                    raise ValueError
+                self.rows[row["run"]] = row
+        except FileNotFoundError:
+            pass
+        except (OSError, ValueError, RecursionError):
+            self.rows.clear()
+            self.writable = False
+
+    def learn(self, engine, state):
+        row = observation(engine, state)
+        if not row or row["run"] in self.rows:
+            return
+        self.rows[row["run"]] = row
+        if len(self.rows) > 256:
+            del self.rows[next(iter(self.rows))]
+        if not self.writable:
+            return
+        temp = None
+        try:
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+            with NamedTemporaryFile("w", dir=self.path.parent, delete=False) as fp:
+                temp = Path(fp.name)
+                json.dump(list(self.rows.values()), fp, allow_nan=False)
+            temp.replace(self.path)
+        except OSError:
+            self.writable = False
+            if temp:
+                temp.unlink(missing_ok=True)
+
+
+async def exchange(client, engine, route="state", body=None):
+    url = API[engine] + "/" + route
+    try:
+        async with asyncio.timeout(8 if body is not None else 3):
+            response = await client.get(url) if body is None else await client.post(url, json=body)
+            if response.status_code in (409, 422):
+                detail = response.json().get("detail")
+                raise HTTPException(response.status_code, detail if isinstance(detail, str)
+                                    else "El motor rechazó la tarea. Revisá el estado.")
+            response.raise_for_status()
+            data = response.json()
+            if not isinstance(data, dict) or "status" not in data:
+                raise ValueError
+            return data
+    except (TimeoutError, httpx.HTTPError, ValueError, OSError, RecursionError):
+        raise HTTPException(503, "No hubo respuesta del motor. Revisá la corrida antes de reintentar.") from None
+
+
+class Group:
+    def __init__(self, admin, runs):
+        self.admin, self.runs = admin, runs
+        self.memory = Memory(runs)
+        self.gate = asyncio.Lock()
+        self.watch = None
+        self.last = None
+
+    async def decide(self, request, client):
+        size = 160  # synthetic example, preview only
+        if request.task_id:
+            try:
+                size = len(await asyncio.to_thread(load_split, self.runs, request.task_id, "train"))
+            except (ValueError, OSError):
+                raise HTTPException(422, "La tarea no existe o se modificó.") from None
+        main = await exchange(client, "fedavg")
+        caps = main.get("capabilities") or {}
+        if not caps.get("product"):
+            raise HTTPException(409, "El coordinador todavía no permite tareas de producto.")
+        other = None
+        if caps.get("pipeline"):
+            other = await exchange(client, "pipeline")
+        for engine, state in (("fedavg", main), ("pipeline", other)):
+            if state:
+                self.memory.learn(engine, state)
+        choice = plan(main, other, size, request.rounds, self.memory.rows.values())
+        choice["saved"] = self.memory.writable
+        return choice, (main, other)
+
+    async def follow(self, job):
+        # A stale monitor must never resume someone else's job or an explicit stop.
+        engine = job["engine"]
+        try:
+            async with _client(self.admin) as client:
+                while self.last is job:
+                    await asyncio.sleep(.6)
+                    state = await exchange(client, engine)
+                    if (state.get("run"), state.get("task_id")) != (job["run"], job["task_id"]):
+                        return
+                    if state["status"] in ACTIVE:
+                        continue
+                    self.memory.learn(engine, state)
+                    cp = state.get("checkpoint") or {}
+                    if (engine != "fedavg" or state["status"] != "failed" or job["retried"]
+                            or not cp.get("resumable") or not cp.get("id")
+                            or not (state.get("capabilities") or {}).get("resume")
+                            or not workers(state)):
+                        return
+                    # Only a failed run with a confirmed state gets one automatic retry.
+                    async with self.gate:
+                        if self.last is not job:
+                            return
+                        job["retried"] = True
+                        await exchange(client, engine, "resume", {"checkpoint_id": cp["id"]})
+        except HTTPException:
+            job["interrupted"] = True
+
+    async def play(self, request):
+        if self.gate.locked():
+            raise HTTPException(409, "Ya estamos decidiendo cómo ejecutar la tarea.")
+        async with self.gate, _client(self.admin) as client:
+            choice, states = await self.decide(request, client)
+            if not choice["engine"]:
+                raise HTTPException(409, choice["reason"])
+            if any(s and s.get("task_id") == request.task_id and s.get("run") for s in states):
+                raise HTTPException(409, "Esta tarea ya se inició. Revisá su resultado o retomá el punto guardado.")
+            engine = choice["engine"]
+            state = await exchange(client, engine, "start", request.model_dump())
+            if not state.get("run") or state.get("task_id") != request.task_id:
+                raise HTTPException(409, "El motor no confirmó la tarea. Revisá el estado antes de reintentar.")
+            if self.watch and not self.watch.done():
+                self.watch.cancel()
+            self.last = dict(engine=engine, run=state["run"], task_id=request.task_id,
+                             retried=False, interrupted=False)
+            self.watch = asyncio.create_task(self.follow(self.last))
+            return {"plan": choice, "state": state}
+
+
+def router(admin, runs):
+    group = Group(admin, runs)
+    routes = APIRouter()
+
+    @routes.post("/plan")
+    async def preview(request: Preview):
+        async with _client(admin) as client:
+            choice, _ = await group.decide(request, client)
+        return dict(choice, last=group.last)
+
+    @routes.post("/play")
+    async def play(request: Play):
+        return await group.play(request)
+
+    return routes
