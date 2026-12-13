@@ -1,0 +1,100 @@
+export const icon = name => `<svg aria-hidden="true" class="icon"><use href="/icons.svg#${name}"/></svg>`
+export const esc = value => String(value).replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;").replaceAll('"',"&quot;")
+export const num = (v, decimals=1) => v.toLocaleString("es-AR", {maximumFractionDigits:decimals})
+export const pct = v => num(v*100)+"%"
+export const active = s => ["training","evaluating"].includes(s.status)
+export const online = s => s.workers.filter(w => w.status !== "offline")
+const clock = time => [Math.floor(time / 60), Math.floor(time % 60)].map(v=> String(v).padStart(2,"0")).join(":")
+
+export function overview(s) {
+  const first = s.history[0], last = s.history.at(-1)
+  const diff = last ? (last.accuracy-first.accuracy)*100 : 0
+  const items = [
+    ["Laptop", "Nodos activos", online(s).length, `<span class="live"><span class="dot"></span>${s.mode==="vpn" ? "Red privada" : "1 Mac local"}</span>`],
+    ["Layers3", "Rondas", `${s.round} <small>/ ${s.rounds}</small>`,
+     `<span class="steps">${Array.from({length:s.rounds}, (_,i)=>`<b class="${i < s.history.length-1 ? 'filled' : ''}"></b>`).join("")}</span>`],
+    ["Target","Exactitud",last ? pct(last.accuracy) : "—", !last ? "" :
+      `<span class="delta ${diff<0?'negative':''}">${diff>0?'+':''}${num(diff)} pp</span>`],
+    ["Timer","Duración",clock(s.elapsed), ""]
+  ]
+  return items.map(([symbol,label,value,extra])=>`<div class="metric"><div class="caption">${icon(symbol)}${label}</div><div class="reading">${value} ${extra}</div></div>`).join("")
+}
+
+const positions = [
+  [], [[24,50]], [[17,50],[83,50]],
+  [[17,50],[81,25],[81,75]],
+  [[18,25],[82,25],[18,75],[82,75]],
+  [[15,25],[85,25],[15,75],[85,75],[50,79]],
+  [[13,24],[87,24],[13,76],[87,76],[50,18],[50,82]],
+  [[12,22],[88,22],[12,76],[88,76],[37,19],[63,19],[50,82]],
+  [[12,22],[88,22],[12,76],[88,76],[37,19],[63,19],[37,81],[63,81]]
+]
+
+export function network(s) {
+  const nodes = online(s)
+  const size = nodes.length, hubX = size===1 ? 68 : size===3 ? 46 : 50
+  const hubY = size === 5 ? 38 : 50
+  const layout = positions[size]
+  const links = layout.map(([x,y])=>{
+    const curve = `M${x} ${y} H${x*.55+hubX*.45} L${hubX} ${hubY}`
+    return `<path d="${curve}" class="track"/><path d="${curve}" class="wire" />`
+  })
+  const clients = nodes.map((node,i)=>{
+    const [x,y] = layout[i]
+    return `<div class="computer ${x>50?'right':''}" style="left:${x}%; top:${y}%">
+             <img src="/laptop.svg" width="83" height="68" alt="">
+             <span title="${esc(node.name)}"><b class="dot"></b><strong>${esc(node.name)}</strong></span></div>`
+  })
+  return `<div class="canvas ${size>4?'compact':''} ${active(s)?'working':''}">
+     <svg class="links" aria-hidden="true" viewBox="0 0 100 100" preserveAspectRatio="none">${links.join("")}</svg>
+     <div class="computer hub" style="left:${hubX}%;top:${hubY}%"><img src="/hub.svg" width="97" height="86" alt=""><span>Coordinador</span></div>
+     ${clients.join("")}
+     ${!size?'<div class="waiting">Esperando nodos…</div>':''}
+     </div>`
+}
+
+export function roster(s) {
+  const states = {ready:"Disponible",training:"Entrenando",done:"Completado",offline:"Desconectado"}
+  const total = s.samples
+  return s.workers.map(w=>`<tr>
+    <td><div class="machine">${icon("Laptop")}<strong>${esc(w.name)}</strong></div></td><td>${esc(w.chip)}</td>
+    <td><span class="pill ${w.status}"><b class="dot"></b>${states[w.status]}</span></td>
+    <td>${w.samples ? `<div class="load">${w.samples} <span><i style="width:${100*w.samples/total}%"></i></span></div>` : "—"}</td>
+    <td>${w.seconds ? num(w.seconds,2)+" s" : "—"}</td><td>${w.loss!=null?num(w.loss,4):"—"}</td>
+    </tr>`).join("") || '<tr><td colspan="6">Todavía no hay nodos conectados.</td></tr>'
+}
+
+export function plot(s,series) {
+  const rows = s.history
+  if (!rows.length) return `<div class="empty">${icon("Activity")}<strong>${active(s)?"Evaluando el modelo base…":"Sin resultados todavía"}</strong>La primera ronda compara el modelo con su versión base.</div>`
+  const accuracy = series === "accuracy"
+  const ceiling = accuracy ? 1 : Math.max(.4,Math.ceil(Math.max(...rows.map(d=>d.loss))*2)/2)
+  const coords = rows.map(d=>[d.round/s.rounds*100,100-100*d[series]/ceiling])
+  const path = "M"+coords.map(([x,y])=>x+","+y).join(" L")
+  const format = value => accuracy?pct(value):num(value,3)
+  const ticks = Array.from({length:5},(_,i)=>`<div class="gridline" style="top:${25*i}%"><span>${format(ceiling*(4-i)/4)}</span></div>`)
+  const labels = Array.from({length:s.rounds+1},(_,i)=>`<span class="xaxis" style="left:${100*i/s.rounds}%">${i||"Base"}</span>`)
+  const dots = coords.map(([x,y],i)=>{
+    const title = `${i?"Ronda "+i:"Base"} · ${format(rows[i][series])}`
+    return `<div class="point ${i===coords.length-1?'final':''}" style="left:${x}%;top:${y}%" tabindex="0" role="img" aria-label="${title}"><span>${title}</span></div>`
+  })
+  return `<div class="plot">
+    ${ticks.join("")}${labels.join("")}
+    <svg aria-hidden="true" viewBox="0 0 100 100" preserveAspectRatio="none">
+      <defs><linearGradient id="fill" x1="0" y1="0" x2="0" y2="1">
+       <stop offset="0" stop-color="#784dff" stop-opacity=".22"/><stop offset="1" stop-color="#784dff" stop-opacity=".01"/>
+       </linearGradient></defs>
+      <path fill="url(#fill)" d="${path} L${coords.at(-1)[0]},100 H0 Z" />
+      <path d="${path}" vector-effect="non-scaling-stroke" stroke="#7044ef" stroke-linejoin="round" stroke-width="2.6" fill="none"/>
+    </svg>
+    ${dots.join("")}</div>`
+}
+
+export function project(scores,{volume,inputRate,outputRate,localCost,threshold}) {
+  const selected = scores.filter(row=>row.confidence>=threshold/100)
+  const count = rows => rows.reduce((acc,r)=>acc+r.tokens,0)*volume/scores.length
+  const cost = rows => (count(rows)*inputRate+rows.length/scores.length*volume*outputRate)/1e6
+  const saved = cost(selected)
+  return {baseCost:cost(scores), saved, projected:cost(scores)-saved+localCost, net:saved-localCost,
+    selected:selected.length, correct:selected.filter(r=>r.correct).length, avoidedTokens:count(selected)+volume*selected.length/scores.length}
+}

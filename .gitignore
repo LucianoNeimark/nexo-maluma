@@ -1,0 +1,13 @@
+.venv/
+__pycache__/
+.pytest_cache/
+*.pyc
+.DS_Store
+.cache/
+runs/
+.env
+node_modules/
+dist/
+.build/
+.swiftpm/
+*.xcuserstate
