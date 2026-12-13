@@ -1,5 +1,7 @@
 # Nexo Maluma
 
+**[Nexo Empresas](empresas/README.md)** · Probá el clasificador del repositorio en una red privada, entre empresas o con créditos de prueba de la comunidad. Abrí **Business pilot** en el panel principal o ejecutá `./nexo.sh empresas`.
+
 [Plan de ejecución y prompts para Max, Luciano y Martín](docs/hackathon/README.md) · [MVP de las tres Mac](README-Nexo.md) · [Roadmap](ROADMAP.md)
 
 **¿Puede una comunidad de X entrenar un modelo especializado con las computadoras que ya tiene?** Alguien publica un problema, los colaboradores prestan cómputo y el grupo recibe un modelo abierto que puede seguir usando cuando todos se desconectan.

@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="es-AR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Nexo Empresas · Entrenamiento</title>
+  <link rel="icon" href="./logo.svg">
+  <link rel="preload" as="font" href="./dm-sans.woff2" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="./style.css">
+  <script type="module" src="./app.js"></script>
+</head>
+<body>
+  <a href="#main" class="skip">Ir al contenido</a>
+  <header>
+    <div class="wrap top">
+      <div class="brand"><img src="./logo.svg" width="31" height="31" alt="">Nexo</div>
+      <span class="division">Empresas</span>
+      <button class="wallet" data-dialog="credit-info"><i data-icon="Wallet"></i><span><b id="balance">—</b> créditos <span class="suffix">de prueba</span></span></button>
+      <button class="help" data-dialog="guide" aria-label="Guía del piloto"><i data-icon="CircleHelp"></i></button>
+    </div>
+  </header>
+  <main class="wrap" id="main">
+    <div id="offline" role="alert" class="notice" hidden>Se perdió la conexión con Nexo. Verificá que el servidor local siga abierto.</div>
+    <div class="intro">
+      <div>
+        <div class="project"><i data-icon="Boxes"></i><span id="repo-name">Proyecto</span><span class="slash">/</span> Soporte</div>
+        <h1>Clasificación de consultas</h1>
+        <p>Entrená un modelo para derivar cada mensaje al equipo indicado.</p>
+      </div>
+      <button class="repo" data-dialog="repo-info" id="repo" disabled>
+        <i data-icon="Workflow"></i>
+        <span><b>Llamada detectada</b><code id="source">Leyendo el proyecto…</code></span>
+        <i data-icon="ArrowUpRight"></i>
+      </button>
+    </div>
+    <div class="workspace">
+      <section class="surface visual" aria-labelledby="network-title">
+        <div class="head"><h2 id="network-title">Red de entrenamiento</h2><span id="status" role="status" class="status">Conectando</span></div>
+        <div class="map" id="map">
+          <div class="hub">
+            <img src="./hub.svg" alt="" width="126" height="112">
+            <b>Qwen2.5 · 0.5B</b><span>4 bits · LoRA</span>
+          </div>
+          <div class="paths" aria-hidden="true">
+            <svg viewBox="0 0 200 200" preserveAspectRatio="none">
+              <path d="M0 100 H44 Q70 100 70 74 V26 Q70 0 96 0 H200"/>
+              <path d="M0 100 H200"/>
+              <path d="M0 100 H44 Q70 100 70 126 V174 Q70 200 96 200 H200"/>
+            </svg>
+          </div>
+          <div class="machines" id="nodes"></div>
+        </div>
+        <div class="map-caption">
+          <span><i data-icon="Laptop"></i><span id="network-kind">3 nodos en una Mac</span></span>
+          <span><i data-icon="Database"></i><span id="data-kind">160 ejemplos sintéticos</span></span>
+        </div>
+        <div class="readings">
+          <div class="round-row"><strong id="round">Ronda 0 de 8</strong><span id="seconds">Sin iniciar</span></div>
+          <div class="progress" id="progress" aria-hidden="true"></div>
+          <div class="scores">
+            <div><span>Aciertos de base</span><strong id="before">—</strong></div>
+            <div><span>Con ajuste</span><strong id="after">—</strong></div>
+            <div><span>Diferencia</span><strong id="delta">—</strong></div>
+          </div>
+          <small id="caption">La evaluación usa otras 40 consultas ficticias.</small>
+        </div>
+      </section>
+      <section class="surface config" aria-labelledby="config-title">
+        <div class="head"><h2 id="config-title">Cómo querés entrenar</h2></div>
+        <fieldset class="modes" id="modes" aria-label="Modalidad de entrenamiento" disabled>
+          <label>
+            <input type="radio" name="mode" value="private" checked>
+            <i data-icon="ShieldCheck"></i>
+            <span><b>Red privada</b>La empresa usa sus propios equipos y conserva el modelo.</span>
+          </label>
+          <label>
+            <input type="radio" name="mode" value="federated">
+            <i data-icon="Network"></i>
+            <span><b>Entre empresas</b>Cada empresa conserva sus textos y aporta al modelo compartido.</span>
+          </label>
+          <label>
+            <input type="radio" name="mode" value="community">
+            <i data-icon="HandCoins"></i>
+            <span><b>Comunidad</b>Usá créditos de prueba para que otros nodos entrenen con datos ficticios.</span>
+          </label>
+        </fieldset>
+        <div class="row">
+          <label for="rounds">Rondas</label>
+          <div class="stepper">
+            <button id="minus" aria-label="Quitar una ronda">−</button>
+            <input type="number" min="1" max="12" step="1" value="8" id="rounds" inputmode="numeric">
+            <button id="plus" aria-label="Agregar una ronda">+</button>
+          </div>
+        </div>
+        <div class="row price"><span id="price-label">Costo estimado</span><b id="price">0 créditos</b></div>
+        <p id="warning" class="notice" role="alert" hidden></p>
+        <button id="start" class="primary" disabled><i data-icon="Play"></i><span>Iniciar entrenamiento</span></button>
+        <button id="stop" class="secondary" hidden><i data-icon="Square"></i>Detener entrenamiento</button>
+      </section>
+    </div>
+    <section class="surface reports" id="reports" hidden>
+      <div class="head">
+        <h2 id="result-title">Resultado</h2>
+        <div class="history">
+          <label for="history">Historial</label>
+          <select id="history"></select>
+        </div>
+      </div>
+      <p id="stage-note" class="note" hidden></p>
+      <div id="results" hidden>
+        <div class="result-grid">
+          <div class="try">
+            <h3>Probá el modelo</h3>
+            <p>Usá un mensaje ficticio. La predicción se calcula en esta Mac.</p>
+            <form id="test">
+              <label for="sample" class="sr">Mensaje de prueba</label>
+              <textarea id="sample" maxlength="300" rows="2" required>Me cobraron dos veces el mismo pedido. ¿Pueden revisar el cargo?</textarea>
+              <button type="submit" class="secondary" id="test-action"><i data-icon="FlaskConical"></i><span>Comparar predicciones</span></button>
+            </form>
+            <p id="test-error" class="notice" role="alert" hidden></p>
+            <div id="predictions" class="predictions" role="status" hidden>
+              <div><span>Modelo base</span><b id="base-label"></b><small id="base-confidence"></small></div>
+              <div><span>Con ajuste</span><b id="tuned-label"></b><small id="tuned-confidence"></small></div>
+            </div>
+          </div>
+          <div class="files">
+            <h3>Integración con el repo</h3>
+            <p>Revisá el parche antes de aplicarlo. Si activás la ruta local y el puntaje queda por debajo del 90 % o hay un error, la consulta vuelve al proveedor original.</p>
+            <a id="patch" download><i data-icon="Workflow"></i>Parche de código<i data-icon="Download"></i></a>
+            <a id="adapter" download><i data-icon="Layers3"></i>Adaptador LoRA<i data-icon="Download"></i></a>
+            <a id="report" download><i data-icon="BookText"></i>Informe de entrenamiento<i data-icon="Download"></i></a>
+          </div>
+        </div>
+      </div>
+    </section>
+    <footer id="scope">Simulación local con entrenamiento real sobre datos ficticios. Los créditos no tienen valor monetario.</footer>
+  </main>
+  <dialog id="guide" aria-labelledby="guide-title">
+    <form method="dialog"><h2 id="guide-title">Cómo funciona el piloto</h2><button aria-label="Cerrar"><i data-icon="X"></i></button></form>
+    <p>El proyecto de ejemplo deriva consultas de soporte a Envíos, Pagos, Devoluciones o Cuenta. El código del repo se analiza en esta Mac.</p>
+    <p id="guide-mode">En esta demostración, tres nodos en la misma Mac representan a quienes participan. Cada uno ajusta el modelo y el coordinador combina los aportes por ronda.</p>
+    <p>En la red privada, el coordinador reparte ejemplos ficticios. En Comunidad, cada nodo lee un lote ficticio verificado. Entre empresas, cada participante conserva sus textos.</p>
+    <p>El coordinador puede ver los ajustes de cada participante. Esos ajustes podrían revelar información. Usá solo datos ficticios en el piloto.</p>
+    <p>Al terminar, compará los aciertos en las mismas 40 consultas y descargá el código. El resultado de este ensayo no mide el rendimiento con clientes reales.</p>
+  </dialog>
+  <dialog id="credit-info" aria-labelledby="credit-title">
+    <form method="dialog"><h2 id="credit-title">Créditos de prueba</h2><button aria-label="Cerrar"><i data-icon="X"></i></button></form>
+    <p>En Comunidad, cada nodo recibe un crédito por ronda cuando termina todo el entrenamiento. Con tres nodos, ocho rondas cuestan 24 créditos.</p>
+    <p>La red privada y el entrenamiento entre empresas no usan créditos. No hay pagos reales.</p>
+  </dialog>
+  <dialog id="repo-info" aria-labelledby="repo-title">
+    <form method="dialog"><h2 id="repo-title">Llamada detectada</h2><button aria-label="Cerrar"><i data-icon="X"></i></button></form>
+    <dl>
+      <dt>Proyecto</dt><dd id="project"></dd>
+      <dt>Ubicación</dt><dd><code id="location"></code></dd>
+      <dt>Revisión</dt><dd><code id="revision"></code></dd>
+      <dt>Proveedor</dt><dd id="provider"></dd>
+      <dt>Modelo</dt><dd id="model"></dd>
+    </dl>
+    <p>El entrenamiento usa ejemplos ficticios de soporte. El código queda en esta Mac. Al finalizar podés revisar y descargar un parche para probar el modelo local.</p>
+  </dialog>
+  <template id="machine">
+    <div class="machine">
+      <img src="./laptop.svg" width="72" height="60" alt="">
+      <div><b></b><span></span><small></small></div>
+    </div>
+  </template>
+</body>
+</html>
