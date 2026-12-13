@@ -114,7 +114,7 @@ def build(destination):
         ("unirse", "guest", "Aportar mi Mac", "Sumá tu Mac.",
          "Nexo mide tu conexión y la velocidad de tu Mac. Te asigna capas o te deja en reserva."),
         ("coordinar", "host", "Coordinar una sesión", "Coordiná el entrenamiento.",
-         "Tu Mac reparte las capas entre 2 y 9 equipos según la conexión y la capacidad de cada uno."),
+         "Tu Mac reparte las capas según la conexión y la capacidad de cada equipo."),
     ):
         data = template
         slots = {
