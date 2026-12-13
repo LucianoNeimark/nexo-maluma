@@ -23,6 +23,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from .weights import MODEL, REVISION, ROOT
+from .model import read_rows
 from .tasks import SPLIT_SEED, load_task
 from .scheduler import Round, plan, partition_indices, split_rows
 from .checkpoints import Checkpoints
@@ -125,7 +126,11 @@ class Coordinator:
         self.vpn_url = vpn_url
         self.leader = leader
         self.store = Checkpoints(self.runs, engine, leader=leader)
-        self.default_data = (train, getattr(engine, "rows", []))
+        default_eval = getattr(engine, "rows", [])
+        self.legacy_rows = hasattr(engine, "rows") and not hasattr(engine, "evaluate_rows")
+        if self.legacy_rows and not default_eval and train == read_rows("train"):
+            default_eval = read_rows("eval")
+        self.default_data = (train, default_eval)
         self.dataset = self.dataset_for(None)
         self.nodes: dict[str, Node] = {}
         self.task = None
@@ -153,6 +158,9 @@ class Coordinator:
             self.leader.assert_current()
 
     def _select(self, dataset):
+        # A v1 evaluator reads its own rows. Newer engines take them explicitly.
+        if self.legacy_rows:
+            self.engine.rows = dataset.eval
         # A previous result is usable only for strictly identical inputs.
         if dataset.fingerprint != self.dataset.fingerprint:
             self.dataset = dataset
@@ -451,10 +459,12 @@ class Coordinator:
         return self.state()
 
     async def evaluate(self, weights, **audit):
-        if self.dataset.id is None:
+        if self.dataset.id is None or self.legacy_rows:
             metrics = await self.engine.evaluate(weights)
         else:
             metrics = await self.engine.evaluate_rows(weights, self.dataset.eval)
+        if not self.active or self.task is not asyncio.current_task():
+            raise asyncio.CancelledError
         json.dumps(metrics, allow_nan=False)
         self.history.append(dict(round=self.round, **metrics, **audit))
 
@@ -481,7 +491,8 @@ class Coordinator:
                     if remaining <= 0:
                         raise TimeoutError
                     try:
-                        await asyncio.wait_for(self.received.wait(), timeout=remaining)
+                        async with asyncio.timeout(remaining):
+                            await self.received.wait()
                     except TimeoutError:
                         continue
                 self.work, self.status = None, "evaluating"

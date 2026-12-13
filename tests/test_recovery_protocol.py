@@ -35,6 +35,19 @@ def test_lease_renewal_and_expired_attempts():
     assert stale.idle_deadline == 10
 
 
+def test_heartbeats_without_results_eventually_free_the_partition():
+    work = Round([[0]], [A], C, 0, 3, 10, resumed=False)
+    first = work.poll(A, 0)
+    for t in range(2, 20, 2):
+        assert work.heartbeat(A, first.job, t)
+    assert not work.heartbeat(A, first.job, 20)
+    second = work.poll(B, 20)
+    assert second.index == first.index and second.job != first.job
+    for t in range(22, 30, 2):
+        assert work.heartbeat(B, second.job, t)
+    assert work.idle_deadline == 30
+
+
 def test_three_to_two_reassign_after_expiry_then_rejoin(tmp_path):
     app = create_app(Engine(), TRAIN, TOKEN, tmp_path, lease_seconds=.15)
     with local(app) as client:
