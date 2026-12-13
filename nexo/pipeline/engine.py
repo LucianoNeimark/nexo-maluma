@@ -200,8 +200,8 @@ class Engine:
                     self.status = "evaluating"
                     entry = await evaluate(pipe, self.data.eval)
                     entry.update(round=len(history) + 1, step=pipe.step, train_loss=loss)
-                    if entry["round"] == self.rounds and self.data.test:
-                        entry["test"] = await evaluate(pipe, self.data.test)
+                    # Product calibrates on eval first. Keep held-out messages out of
+                    # training passes and test scores out of the checkpoint.
                     history.append(entry)
                 saved = await pipe.commit(
                     self.folder, history, round=len(history), rounds=self.rounds,
