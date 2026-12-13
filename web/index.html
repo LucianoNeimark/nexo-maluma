@@ -12,6 +12,7 @@
   <link rel="stylesheet" href="/product.css">
   <link rel="stylesheet" href="/board.css">
   <link rel="stylesheet" href="/places.css">
+  <link rel="stylesheet" href="/topology.css">
   <script type="module" src="/app.js"></script>
 </head>
 <body>
@@ -28,6 +29,7 @@
       </nav>
       <div class="topright">
         <span class="connection" id="connection"><span class="dot"></span><span id="mode">Connecting…</span></span>
+        <a id="business-link" href="/empresas/" target="_blank" rel="noopener noreferrer" aria-label="Business pilot (opens in a new tab)" hidden>Business pilot <i data-icon="ArrowUpRight"></i></a>
         <button id="help" class="bare" aria-label="Open demo guide" title="Demo guide"><i data-icon="CircleHelp"></i></button>
       </div>
     </div>
@@ -39,7 +41,7 @@
         <div class="pitch">
           <div class="eyebrow"><i data-icon="Layers3"></i> Distributed fine-tuning</div>
           <h1>One model.<br>Many nodes.</h1>
-          <p>Pool your team’s compute to fine-tune a model. Compare it with the API your code uses before you switch.</p>
+          <p>Train a model together using compute you already have. Test it against your current API before switching.</p>
           <div class="actions">
             <a class="primary" href="#entrenamiento" id="home-start"><span>View cluster</span><i data-icon="ArrowRight"></i></a>
             <a class="btn" id="home-engines" href="#entrenamiento" hidden><i data-icon="Network"></i>View cluster</a>
@@ -54,7 +56,10 @@
       <section class="live-board frame" aria-labelledby="board-title">
         <div class="board-bar">
           <h2 id="board-title"><i data-icon="Activity"></i> Cluster activity</h2>
-          <span id="board-mode" class="mono">Waiting for the coordinator</span>
+          <div class="board-tools">
+            <span id="board-mode" class="mono">Waiting for the coordinator</span>
+            <button class="btn" id="board-connect"><i data-icon="Plus"></i>Connect node</button>
+          </div>
         </div>
         <div class="board-layout">
           <div class="board-nav" role="group" aria-label="Filter activity">
@@ -242,10 +247,10 @@
       </section>
     </section>
     <section id="probar" hidden>
-      <div class="intro"><div><h1>Test model</h1><p>Compare how the base Qwen model and your latest fine-tune classify the same message.</p></div></div>
+      <div class="intro"><div><h1>Test model</h1><p>Compare the base model and your fine-tune on the same support ticket.</p></div></div>
       <div class="pair">
         <form class="panel pad" id="predict">
-          <h2>Support ticket</h2>
+          <div class="split"><h2>Support ticket</h2><span id="char-count" class="measure"></span></div>
           <label for="message">Customer message in Spanish</label>
           <textarea name="text" id="message" required maxlength="300" autocomplete="off" rows="4" placeholder="Enter a shopping question…">Me cobraron el pedido por duplicado, ¿pueden revisar el débito?</textarea>
           <div class="choices" id="examples"></div>
@@ -253,14 +258,14 @@
           <p class="footnote"><i data-icon="ShieldCheck"></i>The coordinator processes this message locally.</p>
         </form>
         <section class="panel pad">
-          <h2>Results</h2>
+          <h2>Model comparison</h2>
           <div id="predictions" aria-live="polite"></div>
           <p class="footnote">Scores are relative to the four categories. Even an unrelated message can get a high score.</p>
         </section>
       </div>
     </section>
     <section id="costos" hidden>
-      <div class="intro"><div><h1>Cost estimator</h1><p>Estimate classification costs using the last completed training run.</p></div></div>
+      <div class="intro"><div><h1>Cost estimator</h1><p>Compare API costs with the cost of routing high-confidence requests to your own nodes.</p></div></div>
       <div class="pair">
         <form class="panel pad" id="rates">
           <h2>Monthly assumptions</h2>
@@ -271,16 +276,16 @@
             <div><label for="inputRate">USD per 1M input tokens</label><input id="inputRate" name="inputRate" type="number" min="0" step="any" value="1" required autocomplete="off"></div>
             <div><label for="outputRate">USD per 1M output tokens</label><input id="outputRate" name="outputRate" type="number" min="0" step="any" value="4" required autocomplete="off"></div>
           </div>
-          <label for="localCost">Total monthly cost of local inference in USD</label>
+          <label for="localCost">Monthly local costs in USD</label>
           <input id="localCost" name="localCost" type="number" min="0" step="any" value="20" required autocomplete="off">
-          <label for="threshold" class="split">Minimum score for local classification <output id="confidence" for="threshold">90%</output></label>
+          <label for="threshold" class="split">Local confidence threshold <output id="confidence" for="threshold">90%</output></label>
           <input id="threshold" name="threshold" type="range" min="25" max="100" value="90">
           <p class="footnote">The API would handle the rest. This demo makes no paid calls.</p>
         </form>
         <section class="panel pad"><h2>Monthly estimate</h2><div id="simulation" aria-live="polite"></div></section>
       </div>
     </section>
-    <footer><span>Nexo &nbsp; / &nbsp; Distributed training</span><a id="business-link" class="subtle" href="/empresas/" hidden>Business pilot <i data-icon="ArrowUpRight"></i></a><button id="guide" class="subtle">How it works <i data-icon="ArrowUpRight"></i></button></footer>
+    <footer><span><img alt="" width="16" height="16" src="/logo.svg">Nexo <span class="slash">/</span> Distributed training</span><button id="guide" class="subtle">How it works <i data-icon="ArrowUpRight"></i></button></footer>
   </main>
   <dialog id="modal" aria-labelledby="modalTitle">
     <div class="phead"><h2 id="modalTitle"></h2><button class="bare" aria-label="Close" id="close"><i data-icon="X"></i></button></div>

@@ -1,87 +1,162 @@
-/* Match the training panel and give the call under review its own trace. */
-#producto {padding-bottom:14px}
-#producto .lock-note,.selected-call {display:flex;align-items:center;gap:8px;color:var(--muted);font-size:14px}
-#producto .lock-note svg {color:var(--green)}
+/* Repository workflow. Keep the step indicator and diagram on the same grid. */
+#producto {--gutter:clamp(20px,2.1vw,26px);--edge:#e5e5e5;padding-bottom:14px}
+#producto .intro {padding-block:36px 20px;gap:12px}
+#producto .intro p {line-height:1.5;letter-spacing:-.01em;text-wrap:pretty;margin-top:8px}
+#producto .lock-note,.selected-call {display:flex;align-items:center;gap:7px;color:var(--muted);font-size:13px}
+#producto .lock-note svg {color:var(--green);width:16px;height:16px}
 #product-legacy a {color:var(--accent);text-decoration:underline}
-.flow-tabs {display:grid;grid-template-columns:repeat(4,1fr);border-bottom:1px solid #ddd;margin:0 0 25px;gap:10px}
-.flow-tabs button {padding:14px 0;justify-content:center;gap:9px;border-bottom:2px solid transparent;margin-bottom:-1px;color:var(--muted);font-size:14px;font-weight:540}
-.flow-tabs button[aria-current] {border-color:var(--ink);color:var(--ink)}
-.flow-tabs button:disabled {opacity:1;color:#666}
-.flow-tabs span {display:grid;place-content:center;width:24px;aspect-ratio:1;border-radius:50%;background:#eaeaea;font-size:12px}
-.flow-tabs button[aria-current] span {background:var(--ink);color:#fff}
+.flow-tabs {
+ display:flex;align-items:center;justify-content:space-between;margin-bottom:22px;
+ background:linear-gradient(var(--edge),var(--edge)) center/100% 1px no-repeat
+}
+.flow-tabs button {
+ min-height:44px;padding:0 18px;gap:9px;background:var(--paper);font-size:14px;
+ color:#333;font-weight:510;letter-spacing:-.01em
+}
+.flow-tabs button:first-child {padding-left:0}
+.flow-tabs button:last-child {padding-right:0}
+.flow-tabs span {
+ display:grid;place-items:center;width:26px;height:26px;border-radius:50%;border:1px solid #ddd;
+ font:500 12px/1 var(--mono);background:var(--paper);color:inherit
+}
+.flow-tabs button:disabled {opacity:1;color:var(--muted)}
+.flow-tabs button:not(:disabled):hover span {border-color:var(--ink)}
+.flow-tabs button[aria-current] {font-weight:600;color:var(--ink)}
+.flow-tabs button[aria-current] span {border-color:var(--ink);background:var(--ink);color:white}
 .flow-grid {display:grid;grid-template-columns:minmax(0,4fr) minmax(0,6fr);gap:20px;align-items:start}
-.flow-grid>.panel {min-width:0}
-#producto select {width:100%;font:inherit;border:1px solid #ddd;border-radius:9px;color:var(--ink);padding:11px 12px;background:#fff}
-#producto .wide {width:100%;margin-top:22px}
+#producto .panel {border-color:var(--edge);box-shadow:0 1px 2px #00000006}
+#producto .pad {padding:var(--gutter)}
+#producto h2 {font-size:17px;letter-spacing:-.035em}
+#producto h3 {font-weight:570;letter-spacing:-.02em;margin-top:26px}
+#producto select,#producto input:not([type=checkbox],[type=range]),#producto textarea {
+ width:100%;min-width:0;padding:10px 12px;border:1px solid #d9d9d9;border-radius:7px;
+ background:#fff;color:var(--ink);font:inherit;font-size:14px;line-height:1.5;box-shadow:0 1px 2px #00000008
+}
+#producto select {
+ min-height:42px;appearance:none;cursor:pointer;text-overflow:ellipsis;padding-right:36px;
+ background-image:linear-gradient(45deg,transparent 42%,#555 43% 62%,transparent 63%),
+                  linear-gradient(-45deg,transparent 42%,#555 43% 62%,transparent 63%);
+ background-position:right 18px center,right 14px center;background-repeat:no-repeat;background-size:6px 6px
+}
+@media(forced-colors:active) {#producto select {appearance:auto;background-image:none}}
+#producto select:hover,#producto input:not([type=range]):hover,#producto textarea:hover {border-color:#adadad}
+#producto .wide {width:100%;margin-top:20px}
 #producto button:disabled {cursor:not-allowed}
-#producto button.btn:not(:disabled):hover {color:var(--accent)}
-#producto .muted,#producto .footnote {margin-top:12px}
+#producto button.btn:not(:disabled):hover {border-color:#bcbcbc}
+#producto .muted,#producto .footnote {margin-top:12px;overflow-wrap:anywhere;text-wrap:pretty}
 #producto .footnote {font-size:13px;line-height:1.55}
-#producto summary {font-weight:660;cursor:pointer}
+#producto summary {font-weight:550;cursor:pointer;line-height:1.5}
+#producto summary::marker {color:var(--muted);font-size:.85em}
 #producto .mono,.selected-call,.call code,.code-trace {font-family:var(--mono);overflow-wrap:anywhere;font-size:13px}
 #producto .mono {color:var(--muted);font-size:12px}
-#producto .split {gap:14px;flex-wrap:wrap}
+#producto .split {gap:12px;flex-wrap:wrap}
 #producto .split strong,.call p,#flow-alert,#flow-notice {overflow-wrap:anywhere;max-width:100%}
-#producto .phead {min-height:66px;padding:12px 26px;height:auto;gap:10px;flex-wrap:wrap}
+
+/* Align the two headers. Let the trace fill the available height only before scanning. */
+#producto .phead,#producto [data-screen=source]>.pad>h2 {
+ display:flex;align-items:center;min-height:62px;height:auto;padding:14px var(--gutter);gap:10px;flex-wrap:wrap
+}
+#producto [data-screen=source]>.pad {padding:0;overflow:hidden}
+#scan-form {border-top:1px solid var(--line);padding:0 var(--gutter) 22px}
+#producto [data-screen=source]>.pad>.footnote {
+ margin:0;padding:15px var(--gutter);border-top:1px solid var(--line);background:#fafafa
+}
 .calls {overflow:hidden}
-.call {padding:23px 26px;border-top:1px solid var(--line)}
+.calls:has(.flow-preview) {align-self:stretch;display:flex;flex-direction:column}
+#candidates:has(.flow-preview) {display:grid;flex:1}
+.call {padding:22px var(--gutter);border-top:1px solid var(--line)}
 .call p {font-size:14px;line-height:1.5}
-.call code {display:inline-block;margin:14px 0 10px;color:#0065d3;padding:5px 7px}
+.call code {display:inline-block;max-width:100%;margin:14px 0 10px;color:#333;padding:4px 7px;background:#f5f5f5}
 .call .btn,#resolve button,#estimate,#estimate .actions,#estimate button,#estimate-results {margin-top:18px}
-#scan-info:not(:empty) {padding:0 26px 21px;font-size:13px}
+#scan-info:not(:empty) {padding:0 var(--gutter) 21px;font-size:13px}
 #scan-info:empty {display:none}
-.flow-preview {display:grid;grid-template-columns:minmax(0,1.4fr) 42px minmax(0,.9fr);align-items:center;padding:32px 26px 40px;border-top:1px solid var(--line)}
-.code-trace {color:#9dcaff;background:#171717;border-radius:11px;padding:18px}
-#producto .code-trace .mono {color:#b8b8b8}
-.code-trace code {display:block;background:none;color:#fff;padding:18px 0 0;font-size:13px;line-height:1.8}
-.code-trace code em {color:#9dedd1;font-style:normal}
-.code-trace code b,.code-trace code strong {color:#9dcaff}
-.trace-path {display:grid;place-items:center;color:var(--accent)}
-.trace-result {background:var(--soft);padding:20px;border-radius:10px;display:grid;gap:8px;line-height:1.45}
-.trace-result span {color:#333;font-size:13px}
-.trace-result strong {color:#004793}
+.flow-preview {
+ display:grid;grid-template-columns:minmax(0,1.6fr) clamp(36px,4vw,58px) minmax(0,1fr);
+ align-items:center;padding:32px var(--gutter);border-top:1px solid var(--line);
+ background:radial-gradient(circle,#dedede .8px,transparent 1px) center/16px 16px #fafafa
+}
+.code-trace,.trace-result {border-radius:9px;min-width:0;box-shadow:0 2px 4px #00000008,0 6px 16px #00000005}
+.code-trace {background:#141414;border:1px solid #0a0a0a}
+#producto .code-trace .mono {
+ display:flex;align-items:center;gap:8px;border-bottom:1px solid #ffffff21;color:#d1d1d1;
+ min-height:39px;padding:0 16px
+}
+.code-trace .mono::before {
+ content:"";width:10px;height:13px;border:1px solid currentColor;border-radius:2px;
+ background:linear-gradient(currentColor,currentColor) center 5px/5px 1px no-repeat,
+            linear-gradient(currentColor,currentColor) center 8px/5px 1px no-repeat;color:#a3a3a3
+}
+.code-trace code {display:block;background:none;color:#f3f3f3;padding:17px 16px;font-size:13px;line-height:1.85}
+.code-trace code em {color:#99e7c4;font-style:normal}
+.code-trace code b,.code-trace code strong {color:#91caff;font-weight:560}
+.trace-path {display:grid;place-items:center;color:#525252}
+.trace-path .icon {width:22px;height:22px;stroke-width:1.5}
+.trace-result {display:grid;gap:7px;line-height:1.45;background:var(--paper);border:1px solid #ddd;padding:18px}
+.trace-result span {color:#444;font-size:13px}
+.trace-result span:first-child {color:var(--muted);font-size:12px}
+.trace-result strong {font-size:18px;line-height:1.2;letter-spacing:-.035em;font-weight:590}
 .selected-call {margin-bottom:18px}
 .selected-call svg {color:var(--accent)}
 .run-actions {margin-top:24px}
-#flow-alert,#flow-notice,.run-fault,#mode-live,#resolve-result:not(:empty) {border-radius:10px;font-size:14px;padding:13px 16px;line-height:1.5;margin-bottom:18px}
+#flow-alert,#flow-notice,.run-fault,#mode-live,#resolve-result:not(:empty) {border-radius:7px;font-size:14px;padding:13px 16px;line-height:1.5;margin-bottom:18px}
 #flow-alert,.run-fault {color:#96263b;background:#ffe8ed}
-#flow-notice,#mode-live,#resolve-result:not(:empty) {color:#0065d3;background:var(--soft)}
+#flow-notice,#mode-live,#resolve-result:not(:empty) {color:#0056b4;background:var(--soft)}
 #mode-live,.run-fault,#resolve-result:not(:empty) {margin-top:16px}
-#run-view .line strong {font-weight:600}
-#run-view progress {display:block;width:100%;height:8px;margin:8px 0 12px;accent-color:var(--accent)}
+#run-view .line strong {font-weight:550}
+#run-view .line:has(+progress) {border-bottom:0}
+#run-view progress {
+ appearance:none;display:block;width:100%;height:6px;border:0;border-radius:6px;
+ margin:0 0 12px;background:var(--line);overflow:hidden;accent-color:var(--accent)
+}
+#run-view progress::-webkit-progress-bar {background:var(--line)}
+#run-view progress::-webkit-progress-value {background:var(--accent);border-radius:inherit}
+#run-view progress::-moz-progress-bar {background:var(--accent);border-radius:inherit}
 #producto input[type=checkbox] {width:18px;height:18px;flex:none;accent-color:var(--accent);margin:2px 0}
 #producto input[type=file] {max-width:100%;width:auto;min-width:0;font-size:13px}
 #producto .consent {display:flex;gap:10px}
-#estimate textarea {font:13px/1.6 var(--mono)}
+#producto #estimate textarea {font:13px/1.6 var(--mono)}
 #estimate-results {line-height:1.6}
-.audit-scroll {overflow:auto;margin:16px 0}
-.audit-scroll table {min-width:540px;font-size:14px}
-.audit-scroll th,.audit-scroll td {padding:12px 14px;height:auto;text-align:right;white-space:nowrap}
-.audit-scroll th:first-child,.audit-scroll td:first-child {text-align:left}
+.audit-scroll {overflow:auto;margin:16px 0;border-radius:8px;border:1px solid var(--edge);scrollbar-width:thin}
+.audit-scroll table {min-width:540px;font-size:14px;border-collapse:separate;border-spacing:0}
+.audit-scroll th,.audit-scroll td {padding:12px 15px;height:auto;text-align:right;white-space:nowrap}
+.audit-scroll th {border:0;background:#fafafa;font-weight:510}
+.audit-scroll td {font-variant-numeric:tabular-nums}
+.audit-scroll th:first-child,.audit-scroll td:first-child {text-align:left;position:sticky;left:0}
+.audit-scroll td:first-child {background:var(--paper);font-weight:510;color:var(--ink)}
+.audit-scroll tbody tr:hover td {background:#fafafa}
 #review-change,#change-diff {margin-top:22px}
-#change-diff {max-height:405px;overflow:auto;background:#171717;color:#edf6ff;line-height:1.65}
+#change-diff {max-height:405px;overflow:auto;background:#141414;color:#edf6ff;line-height:1.65;padding:16px}
 #change-pr {line-height:1.65}
 @media(max-width:1050px) {
  .bar {gap:24px}nav{gap:17px}
  .flow-grid {grid-template-columns:minmax(0,41fr) minmax(0,59fr)}
+ .code-trace code {font-size:12px;padding:14px 12px}
+ .trace-result {padding:14px}
 }
 @media(max-width:900px) {
  .flow-grid {grid-template-columns:100%;gap:18px}
+ #producto .intro {padding-block:25px 16px}
  .flow-tabs button {font-size:13px}
- .flow-preview {grid-template-columns:minmax(0,1.2fr) 32px minmax(0,1fr);padding:20px}
+ .flow-preview {grid-template-columns:minmax(0,1.5fr) 42px minmax(0,1fr);padding:26px var(--gutter)}
+ .audit-scroll th,.audit-scroll td {padding:12px;font-size:13px}
+ .audit-scroll th:first-child,.audit-scroll td:first-child {box-shadow:1px 0 var(--line)}
 }
 @media(max-width:590px) {
  nav:has(#product-link:not([hidden])) {gap:12px;overflow-x:auto;white-space:nowrap}
  nav:has(#product-link:not([hidden])) a {font-size:12px}
- .flow-tabs {gap:4px;margin-bottom:16px}
- .flow-tabs button {flex-direction:column;font-size:12px;gap:5px;padding:9px 0 11px}
- .flow-preview {grid-template-columns:1fr}
- .trace-path {height:32px;transform:rotate(90deg)}
+ #producto {--gutter:18px}
+ .flow-tabs {background-position:center 13px;background-size:75% 1px;margin:5px 0 18px}
+ .flow-tabs button,.flow-tabs button:first-child,.flow-tabs button:last-child {
+  flex-direction:column;flex:1;gap:6px;background:transparent;font-size:12px;padding:0
+ }
+ .flow-tabs span {box-shadow:0 0 0 6px var(--paper)}
+ .flow-preview {grid-template-columns:minmax(0,1fr);padding:20px var(--gutter)}
+ .trace-path {height:34px;transform:rotate(90deg);justify-self:center}
  .trace-result {padding:15px}
- #producto .phead,.call {padding:18px}
- #producto .intro {gap:12px}
- #producto .intro p {line-height:1.5}
+ #producto .phead,#producto [data-screen=source]>.pad>h2 {min-height:55px}
  #producto .wide {white-space:normal;height:auto;min-height:44px}
+ #producto input:not([type=checkbox],[type=range],[type=file]),#producto select,#producto textarea {font-size:16px}
+ .audit-scroll th:first-child,.audit-scroll td:first-child {white-space:normal;max-width:120px;min-width:108px}
 }
 
 .skip:not(:focus) {clip-path:inset(50%);width:1px;height:1px;overflow:hidden}

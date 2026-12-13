@@ -19,6 +19,8 @@ function navigate() {
     if (link.hash === page) link.setAttribute("aria-current","page")
     else link.removeAttribute("aria-current")
   }
+  // Put the active route first in reading order and keep each form mounted.
+  if ($("#error").nextElementSibling !== $(page)) $("#error").after($(page))
   document.title = page === "#inicio" ? "Nexo · One model. Many nodes." : "Nexo · " + $(page+" h1").textContent
   window.scrollTo(0,0)
 }
@@ -123,7 +125,7 @@ $("#guide").onclick=$("#help").onclick=()=>dialog("Demo guide",`
   <h3>3 · Test the model and estimate costs</h3><p>Classify a new message. In Costs, set the threshold for sending messages to the API and check how many local predictions would be wrong.</p>
   <a class="btn primary jump" href="#probar">Test model ${icon("ArrowRight")}</a>`)
 modal.addEventListener("click",e=>{if(e.target.closest(".jump")) modal.close()})
-$("#join").onclick=()=>{
+$("#board-connect").onclick=$("#join").onclick=()=>{
   const url=state?.vpn_url
   const address=url?.replace("http://","").replace(/:8766$/,"")
   dialog("Connect a node",`
@@ -172,7 +174,15 @@ for(const [key,value] of Object.entries(examples)){
   button.onclick=()=>{$("#message").value=value; $("#message").focus(); clearPrediction()}
   $("#examples").append(button)
 }
-function clearPrediction(){prediction=null;showPrediction()}
+function markExample() {
+  const value = $("#message").value
+  text("#char-count",value.length+" / "+$("#message").maxLength)
+  for (const [index, button] of all("#examples button").entries()) {
+    button.setAttribute("aria-pressed",String(Object.values(examples)[index] === value))
+  }
+}
+function clearPrediction(){prediction=null;markExample();showPrediction()}
+markExample()
 $("#message").oninput=clearPrediction
 function routing(result){
   if(!result) return ""
@@ -181,16 +191,26 @@ function routing(result){
   return '<div class="route"><strong>'+(local?"Classify locally":"Send for review")+
     '</strong> · Threshold '+threshold+'% <a href="#costos">Adjust</a></div>'
 }
-function showPrediction(){
-  function scoreCard(title,row){
-    if(!row) return `<div class="muted">Complete a training run to compare the fine-tuned model.</div>`
-    return `<div class="score"><div class="split"><span>${title}</span><strong>${labels[row.label]} · ${pct(row.confidence)}</strong></div>
-            <div class="meter"><div style="width:${row.confidence*100}%"></div></div></div>`
+function showPrediction() {
+  const {base, tuned} = prediction || {}
+  function value(row, label) {
+    const p = row?.probabilities?.[label] ?? (row?.label === label ? row.confidence : null)
+    return Number.isFinite(p) && p >= 0 && p <= 1 ? p : null
   }
-  html("#predictions",prediction?
-    scoreCard("Base Qwen",prediction.base)+scoreCard("Qwen + LoRA",prediction.tuned)+routing(prediction.tuned)+
-    `<div class="muted">${num(prediction.base.tokens,0)} input tokens · ${num(prediction.ms,0)} ms total</div>`:
-    `<div class="empty">${icon("FlaskConical")}<strong>Try a message</strong>Choose an example or enter your own message.</div>`)
+  const bar = p => `<span class="score-track" aria-hidden="true"><i style="width:${100*(p ?? 0)}%"></i></span>`
+  const score = p => `<b>${p==null ? "—" : pct(p)}</b>`
+  const breakdown = Object.entries(labels).map(([key,name])=>{
+    const left = value(base,key), right = value(tuned,key)
+    const top = (tuned || base)?.label === key
+    return `<div class="compare-row">${score(left)}${bar(left)}<span class="category${top?" top-choice":""}">${name}</span>${bar(right)}${score(right)}</div>`
+  }).join("")
+  const heading = (label,row)=>label+(row ? " · "+(labels[row.label] || "—") : "")
+  const message = !base ? "Classify a message to see the model scores." :
+    !tuned ? 'Train a model to compare it with base Qwen.' : ""
+  html("#predictions",`<div class="model-preview">
+    <div class="preview-names"><span>${heading("Base",base)}</span><span>${heading("Qwen + LoRA",tuned)}</span></div>
+    ${breakdown}${message ? "<p>"+message+"</p>" : ""}</div>`+
+    routing(tuned)+(base ? `<div class="muted">${num(base.tokens,0)} input tokens · ${num(prediction.ms,0)} ms total</div>` : ""))
 }
 $("#predict").onsubmit=async e=>{
   e.preventDefault()
@@ -212,16 +232,26 @@ $("#predict").onsubmit=async e=>{
 const money = new Intl.NumberFormat("en-US", {style:"currency", currency:"USD"}).format
 function simulate() {
   text("#confidence", $("#threshold").value+"%")
-  if(!latestScores){
-    html("#simulation",`<div class="empty">${icon("ChartNoAxesCombined")}<strong>No results yet</strong>Complete a training run to estimate costs.</div>`)
-    return
-  }
   const inputs=[...$("#rates").elements].filter(el=>el.tagName==="INPUT")
   if(inputs.some(input=>!input.validity.valid)){
     text("#simulation","Enter valid volumes and rates.")
     return
   }
   const values=Object.fromEntries(inputs.map(el=>[el.name,el.valueAsNumber]))
+  if (!latestScores?.length) {
+    // This break-even price depends only on the two values entered, not on model accuracy.
+    const perThousand = values.localCost / values.volume * 1000
+    const unitPrice = new Intl.NumberFormat("en-US", {style:"currency",currency:"USD",maximumFractionDigits:5})
+    html("#simulation", `<div class="result price-preview"><span>Local cost per 1,000 requests</span>
+        <strong>${unitPrice.format(perThousand)}</strong>
+        <span>At full local coverage · ${num(values.volume,0)} requests per month</span></div>
+      <div class="split line"><span>Monthly local cost</span><strong>${money(values.localCost)}</strong></div>
+      <div class="split line"><span>API fallback</span><strong>—</strong></div>
+      <div class="split line"><span>Net savings</span><strong>—</strong></div>
+      <p class="footnote">Run training to measure local coverage and estimate the remaining API cost.</p>
+      <a class="btn jump-to-cluster" href="#entrenamiento">Open cluster ${icon("ArrowRight")}</a>`)
+    return
+  }
   const p=project(latestScores,values)
   const n=latestScores.length
   const costs=[
@@ -231,7 +261,10 @@ function simulate() {
     ["Incorrect local predictions",num(p.selected-p.correct,0)]
   ]
   html("#simulation",`<div class="result"><span>${p.net>=0?"Estimated net savings":"Estimated extra cost"}</span><strong>${money(Math.abs(p.net))}</strong></div>
-    ${costs.map(([name,value])=>`<div class="split line"><span>${name}</span><strong>${value}</strong></div>`).join("")}
+    <div class="cost-bars">
+    ${[p.baseCost,p.projected].map((value,i)=>`<div class="cost-bar"><div class="split"><span>${costs[i][0]}</span><strong>${costs[i][1]}</strong></div>
+      <div class="meter"><div style="width:${100*value/(Math.max(p.baseCost,p.projected)||1)}%"></div></div></div>`).join("")}</div>
+    ${costs.slice(2).map(([name,value])=>`<div class="split line"><span>${name}</span><strong>${value}</strong></div>`).join("")}
     <p class="footnote">This estimate uses ${num(n,0)} evaluation messages, Qwen’s input token counts and one output token per message. The API may count tokens differently. Include electricity, operations and training in your local cost. The estimate excludes the cost of errors.</p>`)
 }
 $("#rates").oninput=()=>{simulate();showPrediction()}

@@ -92,6 +92,7 @@ byId("board-feed").addEventListener("click", async event => {
 })
 
 function indicator(status) {
+  if (status === "ready") return '<i class="idle-mark" aria-hidden="true"></i>'
   if (status === "done") return icon("CheckCircle2")
   if (status === "training") return '<i class="running" aria-hidden="true"></i>'
   return ""

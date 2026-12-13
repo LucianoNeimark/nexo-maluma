@@ -25,37 +25,45 @@ export function overview(s) {
   return items.map(([symbol,label,value,extra])=>`<div class="metric"><div class="caption">${icon(symbol)}${label}</div><div class="reading">${value} ${extra}</div></div>`).join("")
 }
 
-const positions = [
-  [], [[24,50]], [[17,50],[83,50]],
-  [[17,50],[81,25],[81,75]],
-  [[18,25],[82,25],[18,75],[82,75]],
-  [[15,25],[85,25],[15,75],[85,75],[50,79]],
-  [[13,24],[87,24],[13,76],[87,76],[50,18],[50,82]],
-  [[12,22],[88,22],[12,76],[88,76],[37,19],[63,19],[50,82]],
-  [[12,22],[88,22],[12,76],[88,76],[37,19],[63,19],[37,81],[63,81]]
-]
-
 export function network(s) {
   const nodes = online(s)
-  const size = nodes.length, hubX = size===1 ? 68 : size===3 ? 46 : 50
-  const hubY = size === 5 ? 38 : 50
-  const layout = positions[size]
-  const links = layout.map(([x,y])=>{
-    const curve = `M${x} ${y} H${x*.55+hubX*.45} L${hubX} ${hubY}`
-    return `<path d="${curve}" class="track"/><path d="${curve}" class="wire" />`
-  })
-  const clients = nodes.map((node,i)=>{
-    const [x,y] = layout[i]
-    return `<div class="computer ${x>50?'right':''}" style="left:${x}%; top:${y}%">
-             <img src="/laptop.svg" width="83" height="68" alt="">
-             <span title="${esc(node.name)}"><b class="dot"></b><strong>${esc(node.name)}</strong></span></div>`
-  })
-  return `<div class="canvas ${size>4?'compact':''} ${active(s)?'working':''}">
-     <svg class="links" aria-hidden="true" viewBox="0 0 100 100" preserveAspectRatio="none">${links.join("")}</svg>
-     <div class="computer hub" style="left:${hubX}%;top:${hubY}%"><img src="/hub.svg" width="97" height="86" alt=""><span>Coordinator</span></div>
-     ${clients.join("")}
-     ${!size?'<div class="waiting">Waiting for nodes…</div>':''}
-     </div>`
+  const count = nodes.length
+  const hub = count === 1 ? 27 : 50
+  const rows = Math.ceil(count / 2)
+  const links = [], cards = []
+  const states = {ready:"Ready",training:"Training",done:"Done"}
+  for (const [i,node] of nodes.entries()) {
+    const right = count === 1 || i % 2 === 1
+    const sideCount = right && count > 1 ? Math.floor(count/2) : rows
+    const x = count === 1 ? 73 : right ? 82 : 18
+    const y = 50 + (Math.floor(i/2) - (sideCount-1)/2) * Math.min(44,96/sideCount)
+    const direction = right ? 1 : -1
+    const start = x - direction * 14
+    const port = hub + direction * 5
+    const path = `M${x},${y} H${start} C${hub+direction*10},${y} ${hub+direction*13},50 ${port},50 H${hub}`
+    const live = s.status === "training" && node.status === "training"
+    links.push(`<path d="${path}"/>`)
+    if (live) links.push(`<path d="${path}" class="net-flow"/>`)
+    const status = states[node.status] || "Connected"
+    const chip = String(node.chip || "").replace(/^Apple /,"")
+    const detail = node.samples > 0 ? num(node.samples,0)+(node.samples===1?" sample":" samples") : chip
+    const title = [node.name,node.chip,status,node.samples > 0 ? detail : ""].filter(Boolean).join(" · ")
+    cards.push(`<div role="listitem" class="net-node ${right?"net-right":"net-left"}${live?" net-live":""}"
+      style="left:${x}%;top:${y}%" title="${esc(title)}">
+      ${icon("Cpu")}<div><strong>${esc(node.name)}</strong>
+      <span><i></i>${status}${detail?`<small> · ${esc(detail)}</small>`:""}</span></div></div>`)
+  }
+  return `<div class="net-diagram${count===1?" net-pair":""}" style="--net-rows:${rows}">
+    <svg class="net-routes" aria-hidden="true" viewBox="0 0 100 100" preserveAspectRatio="none">${links.join("")}</svg>
+    <div class="net-hub" style="left:${hub}%">
+      <svg viewBox="0 0 36 36" aria-hidden="true">
+        <path fill="white" d="M2 32V5l7 9v18zM34 4v27l-7-9V4zM5 4h9l17 28h-9z"/>
+        <path fill="#4ba2ff" d="M17 4h7v10z"/>
+      </svg>
+      <span>Coordinator</span>
+    </div>
+    ${count?`<div role="list" aria-label="Connected training nodes">${cards.join("")}</div>`:'<p class="net-empty">Waiting for nodes…</p>'}
+    </div>`
 }
 
 export function roster(s) {

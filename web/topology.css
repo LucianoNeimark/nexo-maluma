@@ -1,0 +1,69 @@
+/* The same topology fits a half-width desktop panel and a full-width phone. */
+#map {
+  container:network / inline-size;position:relative;display:flex;flex:1 0 auto;
+  height:auto;min-height:clamp(238px,19.5vw,270px);
+  background:radial-gradient(circle,#d8dce1 .85px,transparent 1px) center/16px 16px,#fcfcfc;
+}
+.net-diagram {
+  position:relative;flex:1;min-height:calc(var(--net-rows)*66px);
+  --edge:#97c1fa;--hub:clamp(44px,11cqw,62px);--node:min(29cqw,162px)
+}
+.net-routes {position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.net-routes path {
+  fill:none;vector-effect:non-scaling-stroke;stroke:var(--edge);stroke-width:1.5;stroke-linecap:round
+}
+.net-routes .net-flow {stroke:#0070f3;stroke-width:2}
+body:has(#connection.down) .net-routes .net-flow {display:none}
+@media(prefers-reduced-motion:no-preference){
+  .net-routes .net-flow {stroke-dasharray:16 230;animation:net-update 1.8s linear infinite}
+  @keyframes net-update {to{stroke-dashoffset:-246}}
+}
+.net-hub,.net-node {
+  position:absolute;transform:translate(-50%,-50%);display:flex;align-items:center;
+  background:#fff;border:1px solid #dedede;box-shadow:0 1px 2px #00000008,0 3px 8px #00000004
+}
+.net-hub {
+  top:50%;width:var(--hub);aspect-ratio:1;justify-content:center;border:1px solid #111;
+  background:#111;border-radius:23%;box-shadow:0 0 0 4px white,0 0 0 5px #e6e6e6,0 4px 10px #0002
+}
+.net-hub svg {width:53%}
+.net-hub span,.net-empty {
+  position:absolute;left:50%;transform:translateX(-50%);white-space:nowrap;
+  letter-spacing:-.02em;font-size:12px;font-weight:530;line-height:1.5;
+  background:#fcfcfc;padding-inline:3px
+}
+.net-hub span {top:calc(100% + 10px)}
+.net-empty {top:calc(50% + var(--hub)/2 + 30px);color:var(--muted);font-weight:430}
+.net-node {
+  gap:9px;border-radius:9px;padding:9px 10px;width:var(--node);line-height:1.25;
+  min-width:0;justify-content:flex-start
+}
+.net-node .icon {color:#404040;width:19px;height:19px;stroke-width:1.6}
+.net-node div {min-width:0}
+.net-node strong,.net-node span {display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.net-node strong {font-weight:570;font-size:13px;letter-spacing:-.015em}
+.net-node span {margin-top:4px;font-size:11px;font-weight:440;color:#555}
+.net-node small {font-size:inherit;color:var(--muted)}
+.net-node i {display:inline-block;width:6px;height:6px;background:#12ab77;border-radius:50%;margin:0 5px 1px 0}
+.net-node::after {
+  content:"";position:absolute;top:50%;border:1.5px solid var(--edge);
+  width:5px;height:5px;background:#fff;border-radius:50%;transform:translateY(-50%)
+}
+.net-right::after {left:-4px}
+.net-left::after {right:-4px}
+.net-live {border-color:var(--edge)}
+.net-live span,.net-live .icon {color:var(--accent)}
+.net-live i,.net-live::after {background:#0070f3}
+.net-pair {--node:min(39cqw,178px)}
+@container network (max-width:510px) {
+  .net-node {padding:8px;gap:6px}
+  .net-node .icon {display:none}
+  .net-node strong {font-size:12px}
+  .net-hub span {font-size:11px}
+}
+@container network (max-width:400px) {
+  .net-diagram:not(.net-pair) .net-node small {display:none}
+  .net-node {padding-inline:7px}
+  .net-node span {font-size:10.5px}
+  .net-hub span {font-size:10.5px}
+}

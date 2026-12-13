@@ -20,7 +20,7 @@ CONFLICT = "El checkpoint cambió. Actualizá la corrida."
 STATIC = {"/", "/index.html", "/app.js", "/product.js", "/report.js", "/review.js",
           "/style.css", "/product.css", "/dm-sans.woff2", "/icons.svg",
           "/geist.woff2", "/geist-mono.woff2", "/board.css", "/board.js",
-          "/globe.js", "/earth-dots.json", "/places.css", "/places.js", "/strategy.css", "/strategy.js",
+          "/globe.js", "/earth-dots.json", "/places.css", "/places.js", "/topology.css", "/strategy.css", "/strategy.js",
           "/logo.svg", "/hub.svg", "/laptop.svg", "/favicon.ico"}
 
 
@@ -88,6 +88,10 @@ class Coordinator:
             return route.abort()
 
         self.posts.append((path, request.post_data_json))
+        if path == "/api/predict":
+            example = {"label": "pagos", "confidence": .95, "tokens": 12,
+                       "probabilities": {"pagos": .95, "envios": .02, "devoluciones": .01, "cuenta": .02}}
+            return route.fulfill(json={"base": example, "tuned": None, "available_run": None})
         if path == "/api/start":
             self.main.update(status="training", run=RUN)
             return route.fulfill(json=self.main)
@@ -140,6 +144,10 @@ def landing(page: Page, api: Coordinator):
     expect(page.locator("#board-feed")).to_contain_text("Mock A")
     expect(page.locator("#log-nodes")).to_have_text("1")
     expect(page.locator("#home-start")).to_have_attribute("href", "#producto")
+    expect(page.locator("#business-link")).to_be_hidden()
+    page.locator("#board-connect").click()
+    expect(page.locator("#modalTitle")).to_have_text("Connect a node")
+    page.keyboard.press("Escape")
     page.wait_for_function("""() => {
       const c = document.getElementById('globe')
       return c.getContext('2d').getImageData(0,0,c.width,c.height).data.some(x=>x)
@@ -158,6 +166,29 @@ def landing(page: Page, api: Coordinator):
     page.locator("#home-start").click()
     expect(page.locator("#producto")).to_be_visible()
     assert not api.posts
+
+
+def comparison(page: Page, api: Coordinator):
+    page.set_viewport_size({"width": 340, "height": 770})
+    api.main["capabilities"]["business"] = True
+    page.goto(api.origin + "/#probar")
+    expect(page.locator("#business-link")).to_have_attribute("href", "/empresas/")
+    expect(page.locator("#business-link")).to_have_attribute("target", "_blank")
+    expect(page.locator("#examples [aria-pressed=true]")).to_have_text("Payments")
+    page.locator("#test").click()
+    expect(page.locator(".compare-row")).to_have_count(4)
+    expect(page.locator("#predictions")).to_contain_text("95%")
+    expect(page.locator("#predictions")).to_contain_text("Train a model")
+    assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+    page.locator("#examples button").last.click()
+    expect(page.locator("#predictions")).not_to_contain_text("95%")
+    page.locator('nav a[href="#costos"]').click()
+    expect(page.locator("#simulation")).to_contain_text("$0.02")
+    page.locator("#volume").fill("50000")
+    expect(page.locator("#simulation")).to_contain_text("$0.40")
+    page.locator("#volume").fill("0")
+    expect(page.locator("#simulation")).to_contain_text("valid volumes")
+    assert api.posts[0][0] == "/api/predict" and len(api.posts) == 1
 
 
 def locations(page: Page, api: Coordinator):
@@ -355,7 +386,7 @@ def main():
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch(headless=True, executable_path=chromium_path())
         try:
-            for scenario in (landing, locations, legacy, pipeline, shared_group, review):
+            for scenario in (landing, locations, comparison, legacy, pipeline, shared_group, review):
                 api = Coordinator(origin, product=scenario is not legacy)
                 page = browser.new_page(service_workers="block")
                 page.set_default_timeout(6000)
