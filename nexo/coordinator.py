@@ -15,6 +15,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Annotated
 
+import httpx
 import numpy as np
 from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.exceptions import RequestValidationError
@@ -23,7 +24,6 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from .weights import MODEL, REVISION, ROOT
-from .model import read_rows
 from .tasks import SPLIT_SEED, load_task
 from .scheduler import Round, plan, partition_indices, split_rows
 from .checkpoints import Checkpoints
@@ -126,11 +126,7 @@ class Coordinator:
         self.vpn_url = vpn_url
         self.leader = leader
         self.store = Checkpoints(self.runs, engine, leader=leader)
-        default_eval = getattr(engine, "rows", [])
-        self.legacy_rows = hasattr(engine, "rows") and not hasattr(engine, "evaluate_rows")
-        if self.legacy_rows and not default_eval and train == read_rows("train"):
-            default_eval = read_rows("eval")
-        self.default_data = (train, default_eval)
+        self.default_data = (train, getattr(engine, "rows", []))
         self.dataset = self.dataset_for(None)
         self.nodes: dict[str, Node] = {}
         self.task = None
@@ -158,9 +154,6 @@ class Coordinator:
             self.leader.assert_current()
 
     def _select(self, dataset):
-        # A v1 evaluator reads its own rows. Newer engines take them explicitly.
-        if self.legacy_rows:
-            self.engine.rows = dataset.eval
         # A previous result is usable only for strictly identical inputs.
         if dataset.fingerprint != self.dataset.fingerprint:
             self.dataset = dataset
@@ -310,7 +303,11 @@ class Coordinator:
             self.work.withdraw(settings.id)
 
     def roster(self):
-        return [uid for uid, node in self.nodes.items() if node.enabled and node.online()]
+        # With heterogeneous GPUs, assigning a shard according to the arrival
+        # order of poll requests makes a simple restart change the computation.
+        # Prefer the durable device credential. v1 identifies only a process.
+        return sorted((uid for uid, node in self.nodes.items() if node.enabled and node.online()),
+                      key=lambda uid: (self.nodes[uid].principal, self.nodes[uid].chip, uid))
 
     def state(self):
         workers = []
@@ -459,7 +456,7 @@ class Coordinator:
         return self.state()
 
     async def evaluate(self, weights, **audit):
-        if self.dataset.id is None or self.legacy_rows:
+        if self.dataset.id is None:
             metrics = await self.engine.evaluate(weights)
         else:
             metrics = await self.engine.evaluate_rows(weights, self.dataset.eval)
@@ -646,8 +643,25 @@ def create_app(engine, train: list[dict], token: str, runs: Path, *, timeout=60,
     async def promote(settings: Promote):
         if lock.locked():
             raise HTTPException(409, "Hay un entrenamiento en curso.")
-        cluster.promote(settings.run)
-        return snapshot()
+        async with lock:
+            if capabilities["product"] and cluster.dataset.id is not None:
+                # Fetch the verdict from the in-process product module. Never
+                # rely on a browser flag or on a report from another run.
+                transport = httpx.ASGITransport(app=admin, client=("127.0.0.1", 0),
+                                                raise_app_exceptions=False)
+                async with httpx.AsyncClient(transport=transport, base_url="http://127.0.0.1",
+                                             trust_env=False) as reader:
+                    response = await reader.get("/api/product/evaluation")
+                try:
+                    verdict = response.json() if response.status_code == 200 else None
+                except ValueError:
+                    verdict = None
+                if (not isinstance(verdict, dict) or verdict.get("passed") is not True
+                        or verdict.get("engine") != "fedavg" or verdict.get("split") != "test"
+                        or verdict.get("run") != settings.run or verdict.get("task_id") != cluster.dataset.id):
+                    raise HTTPException(409, "La validación final de ese candidato no está aprobada.")
+            cluster.promote(settings.run)
+            return snapshot()
 
     @admin.post("/api/stop")
     async def stop():

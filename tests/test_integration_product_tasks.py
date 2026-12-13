@@ -167,3 +167,29 @@ def test_modified_file_rejected_before_start_and_can_retry(tmp_path):
         assert client.get("/api/state").json()["status"] == "idle"
         publish(tmp_path)
         assert train_one(client, ID, 9)
+
+
+def test_promotion_checks_server_verdict_and_candidate_version(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+
+    publish(tmp_path)
+    verdict = {}
+
+    def install(admin, *, runs):
+        @admin.get("/api/product/evaluation")
+        async def evaluation():
+            assert admin.state.training_lock.locked()
+            return verdict
+
+    monkeypatch.setattr(coordinator, "optional_api",
+                        {"product": SimpleNamespace(install=install)}.get)
+    with panel(tmp_path) as client:
+        run = train_one(client, ID, 9)
+        expected = dict(passed=True, engine="fedavg", split="test", run=run, task_id=ID)
+        for invalid in [dict(passed=False), dict(engine="pipeline"), dict(split="eval"),
+                        dict(run=OTHER), dict(task_id=OTHER)]:
+            verdict.update({**expected, **invalid})
+            assert post(client, "promote", run=run).status_code == 409
+            assert client.get("/api/adapter").status_code == 404
+        verdict.update(expected)
+        assert post(client, "promote", run=run).json()["available_run"] == run
