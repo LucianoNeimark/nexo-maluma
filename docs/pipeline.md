@@ -265,3 +265,19 @@ La revisión `751a869` de Nexo dio dos llamadas a OpenAI en ejemplos de soporte,
 La salida propone ensayar en sombra el clasificador de soporte de cuatro etiquetas si la evidencia es alta. Deja las llamadas generativas y los modelos dinámicos para revisión. En cada grupo ordena primero las proyecciones cuantificables por ahorro mensual descendente. Nunca cambia el enrutamiento del proyecto.
 
 Para estimar costos editá la plantilla con el mes AAAA-MM y conservá el SHA y los IDs de las llamadas medidas. Quitá las filas sin información. Poné `authorized` en `true` solo si tenés autorización, completá `source` con el origen agregado, `calls` con las consultas del mes, `billed_usd` con el gasto medido, la latencia p95 y los errores. En el escenario proyectado, indicá la fracción local entre 0 y 1, los costos mensuales de inferencia, operación y correcciones, el costo del entrenamiento, meses de amortización y errores previstos. El ahorro proyectado descuenta el gasto residual del proveedor y esos costos. Los valores ausentes quedan sin estimar. No guardes esa telemetría en Git.
+
+### Mostrar la oportunidad de la bandeja de Kora
+
+El generador crea un repositorio Git sintético, con una integración de Anthropic para redactar borradores, la guía `CREATOR` de la bandeja y tres consultas de evaluación. Usá una carpeta nueva en cada corrida. El primer comando funciona sin modelo ni GPU. El tercero requiere los pesos locales de la [bandeja](bandeja.md).
+
+```sh
+export HF_HUB_OFFLINE=1
+.venv/bin/python -m scripts.split_demo --output runs/bandeja-demo
+.venv/bin/python -m scripts.split_scan runs/bandeja-demo/repo --json
+.venv/bin/python -m scripts.split_demo --output runs/bandeja-local --infer
+./nexo.sh test tests/test_pipeline_scan.py tests/test_pipeline_demo.py
+```
+
+El ejemplo reproduce el flujo de revisión. La versión de Opus en el código y la guía son ficticias. El programa guarda el SHA del repositorio y la evidencia en `result.json`. `--infer` llama al generador local de Nexo. El detector debe encontrar la llamada a Anthropic y dejarla para revisión. La consulta a la guía debe generar un borrador privado. El pedido de atención humana se deriva y el agradecimiento se deja sin respuesta. El analizador jamás ejecuta la integración encontrada.
+
+En la M4, el repositorio sintético `0b17595b59c2` dio una coincidencia en `kapso/drafts.py`, línea 14, en 182 ms. Qwen3 4B a 4 bits reprodujo los dos pasos de la guía de revisión de videos en 1.567 ms de inferencia. Los dos controles evitaron la generación. Hubo cero llamadas a terceros y cero mensajes enviados. Es una observación individual. Para medir calidad se necesita la evaluación separada sobre el historial autorizado en la Mac del responsable. La prueba de capacidad de 14B se realiza aparte.
