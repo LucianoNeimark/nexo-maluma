@@ -1,3 +1,4 @@
+import {updateForecast} from "./forecast.js"
 import {updateBoard, unavailable} from "./board.js"
 import {setupProduct, updateProduct, disconnected} from "./product.js"
 import { active, online, icon, esc, num, pct, overview, network, roster, plot, project } from "./report.js"
@@ -60,6 +61,7 @@ for(const b of all("[data-series]")) b.onclick=()=>{series=b.dataset.series;grap
 function render(s) {
   connected = true
   updateBoard(s)
+  updateForecast(s,api)
   updateProduct(s)
   $("#business-link").hidden = !s.capabilities?.business
   s.workers ??= []
@@ -99,6 +101,7 @@ async function refresh(){
     if (version===requestVersion) {
       connected=false
       unavailable()
+      updateForecast(null,api)
       disconnected()
       lastSnapshot=null
       $("#connection").classList.add("down")

@@ -65,6 +65,35 @@ The adapter transfer estimate includes Base64 encoding and excludes texts and re
 
 The [agent task drafts](../examples/product/board-nexo.json) can be used on the team's own Vercel Board. Posting tasks is separate from training. The dashboard does not send training data to Board.
 
+## Explore a round forecast
+
+Open **Cluster → World model** or scroll below **Repository**. Pick a round with the pointer or arrow keys, or choose **Replay rounds**. Blue dashes show the time forecast. The solid line shows elapsed time between saved rounds. The grids compare the previous, predicted and measured numbers of correct validation answers. They show proportions and never identify individual examples.
+
+**Recorded demo** replays seven predictions for a local synthetic task. The recording disappears during training. Start matching local data-parallel jobs with **Repository → Auto → Play** to collect new observations. From the third comparable job onward the live panel can show a prediction after each saved round. The outcome stays pending until the next checkpoint. The panel switches back to the recording when no forecast is available outside an active job.
+
+The question is “What happens if this group trains one more round?” The predictor fits a conditional median over at most 12 earlier runs with matching hardware profile, recipe, data splits, partition layout, round budget, current round and validation score. It needs at least two distinct earlier runs. For validation it learns the change in correct answers. For duration it learns the ratio between next-round time and recent pace, then scales that ratio by the current pace. Pace uses the latest three available intervals after warm-up. At the first checkpoint it uses the elapsed time including baseline evaluation. Ranges in the training form show past scaled estimates, without a statistical coverage guarantee.
+
+Each completed local Play run adds aggregate counts, cumulative wall times and hashed keys to `.nexo-dynamics.json` in the results directory. The file holds up to 256 runs. The observer checks the manifest bound to the checkpoint and uses only the training and validation hashes for data matching. It never opens examples. A missed checkpoint, retry, interruption or observed roster change disqualifies that trajectory. Forecasts do not alter scheduling, stopping or model promotion. Pipeline and VPN runs are outside this predictor. To clear this history, stop the panel and move the file out of the results directory before restarting.
+
+Replay saved history without starting a training job. The replay scores each prefix using only earlier completed runs, then adds that run to the history.
+
+```sh
+.venv/bin/python -m examples.product.forecasts --runs "$PWD/runs/product-demo"
+```
+
+The implementation borrows the idea of [predicting state changes](https://arxiv.org/pdf/1708.02596) and keeps [model predictions separate from control](https://worldmodels.github.io/). For a future scheduler, [Oort](https://www.usenix.org/conference/osdi21/presentation/lai) motivates measuring utility as well as speed. That would require comparable runs with different participant sets, per-attempt timings and time to a fixed quality target on separate machines.
+
+### Local forecast checks
+
+Two independent batches of three eight-round MLX runs each used the same synthetic examples and a single M1 Pro with three local processes. Each batch learned from two runs and scored rounds 2–8 of the third. Lower mean absolute error is better.
+
+| Batch | Forecast time error | Recent pace error | Correct count error |
+| --- | ---: | ---: | ---: |
+| A | 0.166 s | 0.120 s | 0 of 40 |
+| B, shown in the recording | 0.230 s | 0.436 s | 0 of 40 |
+
+The validation curve repeated exactly, including 35 → 32 → 37 correct on rounds 6–8. Carrying forward the previous count missed by 3.86 answers on average. The time predictor won one comparison and lost the other. These checks establish behavior on a repeated demo only. A separate relay trial finished with two processes in rounds 4 and 5 and three again in round 6. The predictor discarded the interrupted trajectory.
+
 ## Measured results
 
 On December 13, 2026, coordinator `74752fd` with product modules `d72a264` completed eight FedAvg rounds in **26.09 seconds** on one M1 Pro with three logical nodes sharing a GPU. Validation accuracy rose from 13/40 to 37/40. Calibration selected a confidence threshold of 0.50.
@@ -79,7 +108,7 @@ Nexo got 34 of 39 local answers right. The simulator handled the remaining messa
 
 ## Tests
 
-Run each integration check against a fresh local dashboard on port 8876. Browser checks require Playwright and Chromium. `browser.py` uses simulated responses. `live.py` and `acceptance.py` train with MLX. Add `--github` to `acceptance.py` to include an authorized private repository scan. The relay test requires integrated `main` and temporarily disables a logical node in round four.
+Run each integration check against a fresh local dashboard on port 8876. Browser checks require Playwright and Chromium. `browser.py` uses simulated responses. `live.py` and `acceptance.py` train with MLX. For a warmed forecast test, add `--expect-forecasts` to `live.py` after two matching runs in the same results directory. Add `--github` to `acceptance.py` to include an authorized private repository scan. The relay test requires integrated `main` and temporarily disables a logical node in round four.
 
 ```sh
 .venv/bin/python -m pytest -q tests/test_product_*.py

@@ -8,7 +8,7 @@ from playwright.sync_api import expect, sync_playwright
 from browser import chromium_path
 
 
-def check(page, origin, captures):
+def check(page, origin, captures, expect_forecasts=False):
     def capture(name):
         if captures:
             captures.mkdir(exist_ok=True, parents=True)
@@ -43,7 +43,15 @@ def check(page, origin, captures):
     body = response.value.request.post_data_json
     assert len(body["task_id"]) == 32 and body["rounds"] == 8
     capture("training")
+    forecast = page.locator("#strategy-forecast")
+    if expect_forecasts:
+        expect(forecast).to_contain_text("correct on validation", timeout=60000)
+        expect(forecast).to_be_visible()
+        capture("forecast")
     expect(page.locator("#validate")).to_be_enabled(timeout=180000)
+    if expect_forecasts:
+        expect(forecast).to_contain_text("Mean absolute error over 7 forecasts", timeout=15000)
+        expect(forecast).to_contain_text("recent pace")
     capture("trained")
     with page.expect_response(lambda r: r.url.endswith("/product/evaluate"), timeout=120000) as evaluation:
         page.locator("#validate").click()
@@ -75,6 +83,8 @@ if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--url", required=True)
     p.add_argument("--captures", type=Path)
+    p.add_argument("--expect-forecasts", action="store_true",
+                   help="Require two matching eight-round Play runs in this results directory.")
     args = p.parse_args()
     url = urlsplit(args.url)
     if url.scheme != "http" or url.hostname != "127.0.0.1" or url.path or not url.port:
@@ -86,7 +96,7 @@ if __name__ == "__main__":
         page.on("pageerror", lambda error: errors.append(str(error)))
         page.route("**/*", lambda route: route.continue_() if route.request.url.startswith(args.url + "/") else route.abort())
         try:
-            check(page, args.url, args.captures)
+            check(page, args.url, args.captures, args.expect_forecasts)
             assert not errors, errors
         except Exception:
             if args.captures:

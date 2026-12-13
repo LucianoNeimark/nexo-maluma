@@ -1,3 +1,4 @@
+import {forecastFor} from "./forecast.js"
 import {active, esc, num} from "./report.js"
 
 const names = {fedavg:"Data parallel", pipeline:"Pipeline"}
@@ -34,7 +35,8 @@ export function mount(product, onPlan, run) {
   card.setAttribute("aria-labelledby", "strategy-title")
   card.innerHTML = '<div class="strategy-head"><strong id="strategy-title">Cluster plan</strong>'+
     '<span id="strategy-count"></span></div><p id="strategy-why" aria-live="polite"></p>'+
-    '<div id="strategy-summary"></div><details><summary>Compare engines and simulate a node leaving</summary>'+
+    '<div id="strategy-summary"></div><div id="strategy-forecast" hidden></div>'+
+    '<details><summary>Compare engines and simulate a node leaving</summary>'+
     '<div id="strategy-choices"></div><div id="strategy-parity" hidden>'+
     '<p id="check-note" role="status"></p>'+
     '<button type="button" class="btn" id="check-stages">Verify local stages</button></div>'+
@@ -52,6 +54,23 @@ export function mount(product, onPlan, run) {
       await update(latestState,true)
     } finally { verify.disabled = false }
   })
+  const forecast = byId("strategy-forecast")
+  function showForecast(state, report) {
+    forecast.hidden = true
+    if(!state?.run || state.run !== running || actual !== "fedavg") return
+    const next = report?.next
+    if(active(state) && next && next.round === state.history?.at(-1)?.round + 1) {
+      const range = next.seconds_range.map(inSeconds).join(" to ")
+      forecast.textContent = "Round "+next.round+" forecast · "+inSeconds(next.seconds)+
+        " · "+num(next.correct)+" of "+num(next.total)+" correct on validation. "+
+        label(next.seen,"comparable run")+" suggest "+range+" at this pace."
+    } else if(state.status === "completed" && report?.scored) {
+      forecast.textContent = "Mean absolute error over "+label(report.scored,"forecast")+" · "+
+        inSeconds(report.seconds_mae)+" for the model, "+inSeconds(report.pace_mae)+
+        " for recent pace. Validation count off by "+num(report.correct_mae,2)+" on average."
+    } else return
+    forecast.hidden = false
+  }
   function render(plan, state) {
     verified = !!plan.local_check
     byId("strategy-parity").hidden = active(state || {}) || !(plan.can_verify || verified)
@@ -83,6 +102,7 @@ export function mount(product, onPlan, run) {
     if(plan.last?.run && plan.last.run === running && plan.last.retried) summary.push("Nexo requested a restart from the last saved round.")
     if(plan.last?.run && plan.last.run === running && plan.last.interrupted) summary.push("Monitoring stopped. Check the run status.")
     byId("strategy-summary").textContent = summary.join(" ")
+    showForecast(state, forecastFor(state) || (plan.last?.run === running ? plan.last?.dynamics : null))
     byId("strategy-choices").innerHTML = options.map(o=>'<div><b>'+names[o.engine]+'</b><span>'+
         esc(o.reason || inSeconds(o.seconds))+'</span></div>').join("")
     const [a,b] = scenarios
@@ -111,9 +131,11 @@ export function mount(product, onPlan, run) {
     expires = performance.now() + 3500
     lastKey = key
     const requestId = ++serial
+    forecast.hidden = true
     if(byId("data-kind").value !== "demo") {
       blocked = false
       onPlan()
+      showForecast(state, forecastFor(state))
       byId("strategy-title").textContent = "Plan for your data"
       byId("strategy-why").textContent = "When you press Play, Nexo checks your files before choosing an engine."
       byId("strategy-count").textContent = ""

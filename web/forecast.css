@@ -1,0 +1,83 @@
+#world-model {
+  --forecast:#075fd5;--measured:#087953;
+  margin-bottom:20px;overflow:hidden;font-size:13px;container:rounds / inline-size;
+}
+.wm-heading,.wm-heading>div,.wm-note,.wm-legend,.wm-legend span,.wm-sequence {
+  display:flex;align-items:center;gap:12px;
+}
+.wm-heading,.wm-note {justify-content:space-between;padding:15px 23px}
+.wm-heading {border-bottom:1px solid var(--line)}
+#wm-source {color:#555;background:#f4f5f7;padding:5px 9px;border-radius:6px;font-size:12px}
+#wm-replay {
+  border:1px solid #dadde1;border-radius:7px;padding:8px 12px;font-size:13px;font-weight:540;
+  gap:9px;white-space:nowrap;min-width:136px;justify-content:center;
+}
+#wm-replay:hover {background:#f6f7f9}
+#wm-replay span {color:var(--forecast);font-size:11px}
+.wm-body {display:grid;grid-template-columns:1.24fr 1fr}
+.wm-chart,#wm-comparison {min-width:0;padding:19px 24px}
+.wm-chart {border-right:1px solid var(--line)}
+.wm-legend,.wm-round {font-size:14px;font-weight:560;letter-spacing:-.02em}
+.wm-legend span {gap:7px;font-size:12px;font-weight:450;letter-spacing:0;color:#444}
+.wm-legend span:first-child {margin-left:auto}
+.wm-legend span::before {content:"";width:18px;border-top:2px dashed var(--forecast)}
+.wm-legend span+span::before {border-top:2px solid var(--ink)}
+#wm-plot {margin:19px 0 35px 41px;height:105px;position:relative;isolation:isolate}
+.wm-rule {position:absolute;left:0;width:100%;border-top:1px solid #e9ebee}
+.wm-rule span {
+  position:absolute;right:calc(100% + 8px);transform:translateY(-55%);color:#606771;
+  font:11px var(--mono);white-space:nowrap;
+}
+.wm-line {position:absolute;inset:0;color:var(--forecast);pointer-events:none}
+.wm-line svg {width:100%;height:100%;overflow:visible}
+.wm-line polyline {stroke:currentColor;stroke-width:2;stroke-dasharray:5 4;vector-effect:non-scaling-stroke;fill:none}
+.wm-line i {position:absolute;background:white;width:10px;height:10px;transform:translate(-50%,-50%);border:2px solid currentColor;border-radius:50%}
+.wm-line.actual_seconds {color:#15191f}
+.wm-line.actual_seconds polyline {stroke-dasharray:none}
+.wm-line.actual_seconds i {border-color:#fff;background:currentColor}
+.wm-select {position:absolute;inset:-6px 0 -37px;display:flex}
+.wm-select button {position:relative;justify-content:center;align-items:end;flex:1;color:#505762;min-width:0}
+.wm-select button[aria-pressed=true]::before,.wm-select button:hover::before {
+  position:absolute;content:"";inset:0 7% 31px;border-radius:5px;z-index:-1;background:#eff6ff;
+}
+.wm-select button span {font:12px var(--mono);display:grid;place-items:center;height:28px;width:34px;border-radius:6px}
+.wm-select button[aria-pressed=true] span {background:var(--forecast);color:white}
+.wm-sequence {margin-top:15px;justify-content:space-between}
+.wm-arrow {font-size:18px;color:#8a8e95}
+.wm-matrix {flex:1;min-width:0;color:#252a33;font-size:12px;font-weight:520}
+.wm-matrix strong {display:block;letter-spacing:-.04em;font-size:26px;font-weight:600;margin-top:3px}
+.wm-matrix small {font-size:14px;letter-spacing:-.02em;font-weight:450}
+.wm-matrix.expected {color:var(--forecast)}
+.wm-matrix.observed {color:var(--measured)}
+.wm-grid {margin:9px 0;display:grid;grid-template-columns:repeat(10,1fr);gap:3px;max-width:110px}
+.wm-grid>* {aspect-ratio:1;background:currentColor;border-radius:2px}
+.wm-grid i {background:#e5e8ed}
+.wm-note {border-top:1px solid var(--line);color:#505762;padding-block:12px;line-height:1.5}
+.wm-note a {color:var(--forecast);font-weight:540}
+@container rounds (max-width:860px) {
+  .wm-body {display:block}
+  .wm-chart {border-right:0;border-bottom:1px solid var(--line)}
+  .wm-sequence {max-width:560px}
+}
+@container rounds (max-width:540px) {
+  .wm-heading,.wm-note,.wm-chart,#wm-comparison {padding:14px}
+  .wm-note {flex-direction:column;align-items:start;gap:6px}
+  .wm-heading>div {display:contents}
+  .wm-heading {display:grid;grid-template-columns:1fr auto;align-items:center}
+  #wm-replay {grid-row:1;grid-column:2;min-width:0;font-size:12px;padding:8px}
+  #wm-source {grid-column:span 2;justify-self:start;padding:0;background:none}
+  .wm-sequence {gap:5px}
+  .wm-arrow {font-size:13px}
+  .wm-matrix strong {font-size:21px}
+  .wm-matrix small,.wm-matrix {font-size:11px}
+  .wm-grid {gap:2px}
+  .wm-grid>* {border-radius:1px}
+  .wm-legend {gap:8px;font-size:13px}
+  .wm-legend span {font-size:11px;gap:4px}
+  .wm-legend span::before {width:12px}
+  #wm-plot {margin-left:35px}
+}
+
+#producto #world-model {margin:20px 0 0}
+#producto:has([data-step="audit"][aria-current], [data-step="deploy"][aria-current]) #world-model,
+#producto:has(#flow[hidden]) #world-model {display:none}

@@ -20,7 +20,7 @@ CONFLICT = "El checkpoint cambió. Actualizá la corrida."
 STATIC = {"/", "/index.html", "/app.js", "/product.js", "/report.js", "/review.js",
           "/style.css", "/product.css", "/dm-sans.woff2", "/icons.svg",
           "/geist.woff2", "/geist-mono.woff2", "/board.css", "/board.js",
-          "/globe.js", "/earth-dots.json", "/places.css", "/places.js", "/topology.css", "/strategy.css", "/strategy.js",
+          "/globe.js", "/earth-dots.json", "/places.css", "/places.js", "/topology.css", "/forecast.css", "/forecast.js", "/strategy.css", "/strategy.js",
           "/logo.svg", "/hub.svg", "/laptop.svg", "/favicon.ico"}
 
 
@@ -56,6 +56,7 @@ class Coordinator:
         self.errors = []
         self.report = None
         self.preview = None
+        self.forecast = None
         self.candidate = "mock-call"
         self.main = state()
         self.pipeline = dict(state(), task_id=None, checkpoint=None,
@@ -102,6 +103,8 @@ class Coordinator:
                              evidence="OpenAI · cuatro etiquetas")
             return route.fulfill(json=dict(kind="sample", files=1, sha="1" * 64,
                                            candidates=[candidate], warnings=[], planner=self.preview is not None))
+        if path == "/api/product/forecast" and self.forecast is not None:
+            return route.fulfill(json=self.forecast)
         if path == "/api/product/plan" and self.preview is not None:
             return route.fulfill(json=self.preview)
         if path == "/api/product/tasks/demo":
@@ -166,6 +169,40 @@ def landing(page: Page, api: Coordinator):
     page.locator("#home-start").click()
     expect(page.locator("#producto")).to_be_visible()
     assert not api.posts
+
+
+def world_model(page: Page, api: Coordinator):
+    page.goto(api.origin + "/#entrenamiento")
+    chart = page.locator("#world-model")
+    expect(chart).to_be_visible()
+    expect(chart.locator("#wm-source")).to_contain_text("Recorded demo")
+    for width in (320, 390, 840, 1280):
+        page.set_viewport_size({"width": width, "height": 920})
+        assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+        assert chart.evaluate("e => e.scrollWidth <= e.clientWidth")
+    chart.get_by_role("button", name="Round 7", exact=True).click()
+    expect(chart.locator(".observed strong")).to_contain_text("32")
+    page.keyboard.press("ArrowRight")
+    expect(chart.locator(".observed strong")).to_contain_text("37")
+    chart.locator("#wm-replay").click()
+    expect(chart.locator(".wm-round")).to_contain_text("Round 2")
+    chart.locator("#wm-replay").click()
+    expect(chart.locator("#wm-replay")).to_contain_text("Replay")
+    chart.locator(".wm-note a").click()
+    expect(page.locator("#producto #world-model")).to_be_visible()
+    assert not api.posts
+    step = dict(round=2, before=10, correct=15, total=25, seconds=3.25, seen=3,
+                actual=None, actual_seconds=None)
+    api.main.update(run=RUN, task_id=TASK, status="training", checkpoint=dict(round=1))
+    api.forecast = dict(run=RUN, dynamics=dict(steps=[step]))
+    expect(chart.locator("#wm-source")).to_contain_text("Live forecast")
+    expect(chart.locator(".expected")).to_contain_text("15")
+    expect(chart.locator(".observed")).to_contain_text("Waiting")
+    step.update(actual=14, actual_seconds=4.1)
+    expect(chart.locator(".observed strong")).to_contain_text("14")
+    api.forecast["run"] = "stale"
+    expect(chart).to_be_hidden()
+    assert all(route == "/api/product/forecast" for route, body in api.posts)
 
 
 def comparison(page: Page, api: Coordinator):
@@ -386,7 +423,7 @@ def main():
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch(headless=True, executable_path=chromium_path())
         try:
-            for scenario in (landing, locations, comparison, legacy, pipeline, shared_group, review):
+            for scenario in (landing, locations, world_model, comparison, legacy, pipeline, shared_group, review):
                 api = Coordinator(origin, product=scenario is not legacy)
                 page = browser.new_page(service_workers="block")
                 page.set_default_timeout(6000)
