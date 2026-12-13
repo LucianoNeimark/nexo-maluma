@@ -42,6 +42,7 @@ class Lease:
     job: str
     deadline: float
     delivered: bool = False
+    hard_deadline: float = 0
 
 
 class Round:
@@ -55,6 +56,8 @@ class Round:
         self.attempts = [0] * len(parts)
         self.lease_seconds, self.timeout = lease_seconds, timeout
         self.idle_deadline = now + timeout
+        # Heartbeats alone cannot keep a wedged training process alive forever.
+        self.progress_deadline = now + 3 * timeout
         self.owners = {}
         # Only the initial assignments can safely reuse the logical id. On a
         # resumed round an old process might still have a valid v1 result.
@@ -85,6 +88,7 @@ class Round:
         lease = self.inflight.get(uid)
         if lease and not lease.delivered:
             lease.delivered = True
+            lease.hard_deadline = now + 2 * self.timeout
             # Delivery alone is not progress. A v1 worker slower than the
             # lease must not keep the run alive by requesting retries.
             lease.deadline = now + self.lease_seconds
@@ -96,8 +100,8 @@ class Round:
         return lease if lease and lease.delivered and lease.job == job else None
 
     def _renew(self, lease, now):
-        lease.deadline = now + self.lease_seconds
-        self.idle_deadline = now + self.timeout
+        lease.deadline = min(now + self.lease_seconds, lease.hard_deadline)
+        self.idle_deadline = min(now + self.timeout, self.progress_deadline)
 
     def heartbeat(self, uid, job, now):
         lease = self.current(uid, job, now)
@@ -114,6 +118,7 @@ class Round:
         self.accepted[lease.index] = values
         self.owners[lease.index] = uid
         self.idle_deadline = now + self.timeout
+        self.progress_deadline = now + 3 * self.timeout
         return lease.index
 
     @property
