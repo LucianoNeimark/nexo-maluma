@@ -54,10 +54,17 @@ class Model:
         mx.set_cache_limit(64 * 1024 * 1024)
         self.net, self.tokenizer = load(str(WEIGHTS))
         self.net.freeze()
+        self._prefix_end = len(self.net.layers) - LAYERS
+        ids = [self.tokenizer.encode(l, add_special_tokens=False) for l in "ABCD"]
+        assert all(len(x) == 1 for x in ids) and self.net.args.tie_word_embeddings
+        self.head = self.net.model.embed_tokens(mx.array(ids).flatten()).astype(mx.float32)
+        self._init_adapters(len(self.net.layers) - LAYERS)
+
+    def _init_adapters(self, start):
         rng = np.random.default_rng(2026)
         self.layers = {}
-        for i in range(len(self.net.layers) - LAYERS, len(self.net.layers)):
-            attention = self.net.layers[i].self_attn
+        for i, block in enumerate(self.net.layers[-LAYERS:], start=start):
+            attention = block.self_attn
             for name in ("q_proj", "v_proj"):
                 layer = LoRALinear.from_base(getattr(attention, name), r=RANK, scale=SCALE)
                 width = layer.lora_a.shape[0]
@@ -69,9 +76,6 @@ class Model:
 
         self.initial = np.zeros(sum(m.lora_b.size for m in self.layers.values()), np.float32)
         assert all(k.endswith(".lora_b") for k, _ in tree_flatten(self.net.trainable_parameters()))
-        ids = [self.tokenizer.encode(l, add_special_tokens=False) for l in "ABCD"]
-        assert all(len(x) == 1 for x in ids) and self.net.args.tie_word_embeddings
-        self.head = self.net.model.embed_tokens(mx.array(ids).flatten()).astype(mx.float32)
         self.fixed = {f"{k}.lora_a": np.array(m.lora_a) for k, m in self.layers.items()}
         self.cached = None
         mx.eval(self.net.parameters(), self.head)
@@ -118,7 +122,7 @@ class Model:
         width = max(map(len, seqs))
         inputs = mx.array([s + [0] * (width - len(s)) for s in seqs])
         hidden = self.net.model.embed_tokens(inputs)
-        for layer in self.net.layers[:-LAYERS]:
+        for layer in self.net.layers[:self._prefix_end]:
             hidden = layer(hidden, mask="causal")
         mx.eval(hidden)
         return hidden, mx.array([len(s) - 1 for s in seqs])
@@ -137,15 +141,21 @@ class Model:
             self.cached = (key, batches)
         return self.cached[1]
 
-    def train(self, flat, rows, round_no):
-        self.set_weights(flat)
-        self.net.train()
+    @staticmethod
+    def training_order(rows):
         # Interleave categories so the first local steps cannot be dominated
         # by a single intent. Keep this order stable to reuse the frozen prefix.
         groups = [[row for row in rows if row["label"] == label] for label in LABELS]
         balanced = [group[i] for i in range(max(map(len, groups)))
                     for group in groups if i < len(group)]
-        batches = self.batches(balanced)
+        return balanced
+
+    def train(self, flat, rows, round_no):
+        return self.train_batches(flat, self.batches(self.training_order(rows)), round_no)
+
+    def train_batches(self, flat, batches, round_no):
+        self.set_weights(flat)
+        self.net.train()
         optimizer = optim.Adam(learning_rate=0.00045 / round_no**0.4)
         step = nn.value_and_grad(self.net, loss_fn)
         total_loss = 0
@@ -156,13 +166,16 @@ class Model:
             mx.eval(self.net.trainable_parameters(), optimizer.state, loss)
             total_loss += loss.item() * len(targets)
         result = mx.concatenate([m.lora_b.flatten() for m in self.layers.values()])
-        return np.array(result, dtype=np.float32), total_loss / len(rows)
+        return np.array(result, dtype=np.float32), total_loss / sum(len(targets) for _, _, targets in batches)
 
     def evaluate(self, flat, rows):
+        return self.evaluate_batches(flat, self.batches(rows))
+
+    def evaluate_batches(self, flat, batches):
         self.set_weights(flat)
         self.net.eval()
         total_loss, scores = 0, []
-        for hidden, last, targets in self.batches(rows):
+        for hidden, last, targets in batches:
             logits = finish(self.net, hidden, last, self.head)
             loss = nn.losses.cross_entropy(logits, targets, reduction="sum")
             probs = mx.softmax(logits, axis=-1)

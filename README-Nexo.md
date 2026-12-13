@@ -6,6 +6,8 @@
 
 ![Panel real después de ocho rondas](docs/panel.png)
 
+**Experimento opcional** · [Dividir Qwen en dos etapas, recuperar una ronda y medir el resultado](docs/laboratorio.md). Se ejecuta desde la terminal, por separado de la app.
+
 ## Conexión rápida de tres MacBooks
 
 **Quien coordina** abre `Nexo Coordinador.command` en la raíz de este proyecto. Confirmá la IPv4 de tu Mac en la VPN. El panel de la prueba física se abre en [127.0.0.1:8775](http://127.0.0.1:8775). El proceso crea un nodo local y escucha a los otros dos en la IP indicada por el puerto 8766. El comando `Nexo.command` sirve para la demo de una sola Mac en el puerto 8765.
