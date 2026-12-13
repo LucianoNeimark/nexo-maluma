@@ -19,6 +19,9 @@ from nexo.product.guard import guard_panel
 from nexo.weights import ROOT
 from nexo.worker import connect
 
+# The v1 coordinator assigns exactly one Job per node per round.
+V1_ROWS_PER_NODE = 160
+
 
 class TaskStart(Start):
     task_id: str | None = Field(default=None, pattern=r"^[a-f0-9]{32}$")
@@ -56,6 +59,19 @@ def make_panel(engine, token, runs):
             train, validation = data("train"), data("eval")
         except (ValueError, OSError):
             raise HTTPException(422, "La tarea no existe o sus datos cambiaron.") from None
+        # Recheck presence after validating the files. A node may have timed out.
+        workers = (await state())["workers"]
+        online = sum(node["status"] != "offline" for node in workers)
+        if not online:
+            raise HTTPException(409, "Esperá a que se conecte al menos un nodo.")
+        capacity = V1_ROWS_PER_NODE * online
+        if len(train) > capacity:
+            raise HTTPException(
+                422,
+                f"Train tiene {len(train)} ejemplos. Con {online} nodos conectados, "
+                f"v1 admite hasta {capacity} ({V1_ROWS_PER_NODE} por nodo). "
+                "Reducí el conjunto de entrenamiento o sumá nodos.",
+            )
         previous = examples[:], engine.rows
         examples[:], engine.rows = train, validation
         try:

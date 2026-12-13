@@ -35,9 +35,12 @@ def analyze(request: Source):
             raise HTTPException(422, str(error)) from None
 
     # Rank on compatibility and confidence. Volume and prices come only from the caller.
+    occurrences = {}
     for candidate in result["candidates"]:
         location = f"{result['sha']}:{candidate['path']}:{candidate['line']}"
-        candidate["id"] = hashlib.sha256(location.encode()).hexdigest()[:16]
+        ordinal = occurrences.get(location, 0)
+        occurrences[location] = ordinal + 1
+        candidate["id"] = hashlib.sha256(f"{location}:{ordinal}".encode()).hexdigest()[:16]
         compatible = candidate["task"] == "support_classification"
         candidate["priority"] = (2 if compatible else 1 if candidate["task"] == "classification" else 0)
         if candidate["dynamic"]:
