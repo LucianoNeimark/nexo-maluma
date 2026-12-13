@@ -13,11 +13,11 @@ from nexo.pipeline.transport import MIME, identity
 from nexo.worker import coordinator_url
 from scripts.split_worker import serve
 
-from . import shard14
+from . import shard14, stream14
 from .shard14 import MAX_TOKENS, REVISION, VOCAB, WEIGHTS, WIDTH
 
 MIB = 1 << 20
-RESERVE = 1 << 30
+RESERVE = stream14.RESERVE
 
 
 def _hidden(x, length):
@@ -29,17 +29,20 @@ def _hidden(x, length):
 class Handler:
     """Only the local operator chooses the stage, snapshot and memory limit."""
 
-    def __init__(self, index: int, budget_mib: int):
+    def __init__(self, index: int, budget_mib: int, *, stream=False):
         if type(index) is not int or index not in (0, 1):
             raise ValueError("Etapa congelada inválida.")
         if type(budget_mib) is not int or budget_mib <= 0:
             raise ValueError("Indicá un presupuesto positivo en MiB.")
+        if type(stream) is not bool or (stream and index != 1):
+            raise ValueError("--stream solo está disponible en la etapa 1.")
+        self.stream = stream
         self.index = index
         self.requested = budget_mib * MIB
         self.limits = self.model = None
 
     def check(self):
-        """Read the device limits and hash the assigned files without loading tensors."""
+        """Offline preflight. HTTPS shards can only be verified during loading."""
         weights = shard14.stage_bytes(WEIGHTS, self.index)
         required = weights + RESERVE
         import mlx.core as mx
@@ -52,10 +55,15 @@ class Handler:
             minimum = (required + MIB - 1) // MIB
             raise ValueError(f"La etapa {self.index} necesita al menos {minimum} MiB. "
                              f"El límite efectivo es de {budget // MIB} MiB.")
-        shard14.verify_stage(WEIGHTS, self.index)
+        report = {}
+        if self.stream:
+            stream14.check_memory(weights, budget)
+            report.update(stream=True, shards_verified=False)
+        else:
+            shard14.verify_stage(WEIGHTS, self.index)
         self.limits = dict(budget_bytes=budget, physical_bytes=physical, recommended_bytes=recommended)
         return dict(revision=REVISION, stage=self.index, weights_bytes=weights,
-                    reserve_bytes=RESERVE, required_bytes=required, **self.limits)
+                    reserve_bytes=RESERVE, required_bytes=required, **self.limits, **report)
 
     def _peak(self):
         import mlx.core as mx
@@ -65,6 +73,21 @@ class Handler:
         if not 0 <= peak <= self.limits["budget_bytes"]:
             raise MemoryError("Pico de memoria fuera del presupuesto de la etapa.")
         return peak
+
+    def load(self):
+        if self.model is not None:
+            return
+        if self.limits is None:
+            self.check()
+        import mlx.core as mx
+
+        budget = self.limits["budget_bytes"]
+        mx.set_memory_limit(budget)
+        mx.set_cache_limit(96 * MIB)
+        options = {"stream_budget": budget} if self.stream else {}
+        model = shard14.FrozenStage(WEIGHTS, self.index, **options)
+        self._peak()
+        self.model = model
 
     def execute(self, meta, arrays):
         key = identity(meta)
@@ -83,16 +106,9 @@ class Handler:
         else:
             _hidden(x, length)
 
-        if self.model is None:
-            if self.limits is None:
-                self.check()
-            import mlx.core as mx
-
-            mx.set_memory_limit(self.limits["budget_bytes"])
-            mx.set_cache_limit(96 * MIB)
-            model = shard14.FrozenStage(WEIGHTS, self.index)
-            self._peak()
-            self.model = model
+        self.load()
+        if self.stream:
+            stream14.check_memory(0, self.limits["budget_bytes"])
         output = self.model(x)
         _hidden(output, length)
         return (dict(revision=REVISION, stage=self.index, pid=os.getpid(), peak_bytes=self._peak(),
@@ -104,11 +120,15 @@ def main(argv=None):
     parser.add_argument("--stage", type=int, choices=(0, 1), required=True)
     parser.add_argument("--budget-mib", type=int, required=True, help="Límite local de memoria en MiB.")
     parser.add_argument("--url", type=coordinator_url)
+    parser.add_argument("--stream", action="store_true",
+                        help="Solo etapa 1. Descargar y verificar los pesos en RAM sin guardarlos.")
     parser.add_argument("--check", action="store_true",
-                        help="Verificar archivos y memoria sin cargar pesos ni conectar al coordinador.")
+                        help="Verificar archivos y memoria sin red. Con --stream solo evalúa metadatos y RAM.")
     args = parser.parse_args(argv)
     if args.budget_mib <= 0:
         parser.error("Indicá un presupuesto positivo en MiB.")
+    if args.stream and args.stage != 1:
+        parser.error("--stream solo está disponible en la etapa 1.")
     if not args.check:
         if not args.url:
             parser.error("Falta --url para conectar al coordinador.")
@@ -119,10 +139,10 @@ def main(argv=None):
             parser.error("Ingresá una clave de al menos 24 caracteres ASCII sin espacios.")
 
     # Only announce a ready node after validating local capacity and the pinned shards.
-    handler = Handler(args.stage, args.budget_mib)
+    handler = Handler(args.stage, args.budget_mib, stream=args.stream)
     try:
         report = handler.check()
-    except ValueError as exc:
+    except (ValueError, MemoryError) as exc:
         parser.error(str(exc))
     except OSError:
         parser.error("No se pudieron leer los archivos locales en .cache/qwen14-bf16.")
@@ -131,6 +151,15 @@ def main(argv=None):
     if args.check:
         print(json.dumps(report))
         return
+    if args.stream:
+        try:
+            handler.load()
+        except (ValueError, MemoryError) as exc:
+            parser.error(str(exc))
+        except (OSError, httpx.HTTPError):
+            parser.error("Falló la descarga HTTPS de Hugging Face. El nodo no se conectó.")
+        except (ImportError, KeyError, RuntimeError, TypeError, BufferError, RecursionError):
+            parser.error("No se pudieron cargar y validar los pesos en RAM. El nodo no se conectó.")
     headers = {"Authorization": f"Bearer {token}", "Content-Type": MIME, "Accept-Encoding": "identity"}
     with httpx.Client(base_url=args.url.rstrip("/") + "/drafts14/", headers=headers, timeout=60,
                       trust_env=False, follow_redirects=False) as client:

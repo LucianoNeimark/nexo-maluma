@@ -105,58 +105,68 @@ def load_stage(path: Path, index: int):
     """Return a frozen MLX stage with absolute layer numbers for LoRA."""
     with _reader(Path(path), index) as (config, entries):
         import mlx.core as mx
-        import mlx.nn as nn
-        from mlx.utils import tree_flatten
-        from mlx_lm.models.base import create_attention_mask
-        from mlx_lm.models.qwen2 import ModelArgs, TransformerBlock
 
-        args = ModelArgs.from_dict(config)
-        start, stop = CUTS[index:index + 2]
+        def read(name, shape):
+            stream, offset, actual = entries.pop(name)
+            if actual != shape:
+                raise ValueError("Dimensiones de Qwen 14B incompatibles.")
+            # NumPy has no BF16 dtype. Preserve the exact 16-bit words.
+            words = np.memmap(stream, mode="r", dtype="<u2", offset=offset, shape=shape)
+            return mx.array(words).view(mx.bfloat16)
 
-        def load_part(module, prefix):
-            weights = []
-            for key, param in tree_flatten(module.parameters()):
-                stream, offset, shape = entries.pop(prefix + key)
-                if shape != param.shape:
-                    raise ValueError("Dimensiones de Qwen 14B incompatibles.")
-                # NumPy has no BF16 dtype. Preserve the exact 16-bit words.
-                words = np.memmap(stream, mode="r", dtype="<u2", offset=offset, shape=shape)
-                weights.append((key, mx.array(words).view(mx.bfloat16)))
-            module.load_weights(weights, strict=True)
-            mx.eval(module.parameters())
-            return module
-
-        class Blocks(nn.Module):
-            def __call__(self, x):
-                hidden = self.embed_tokens(x) if index == 0 else x.astype(mx.bfloat16)
-                length = hidden.shape[1]
-                # Short-query Metal attention lacks the logsumexp for training.
-                if self.training and index == 2 and length < 32:
-                    hidden = mx.pad(hidden, [(0, 0), (0, 32 - length), (0, 0)])
-                mask = create_attention_mask(hidden)
-                for layer in self.layers[start:]:
-                    hidden = layer(hidden, mask)
-                return self.norm(hidden[:, :length]) if index == 2 else hidden
-
-        class Stage(nn.Module):
-            @property
-            def layers(self):
-                return self.model.layers[start:]
-
-        stage = Stage()
-        stage.model = Blocks()
-        # Load the largest table first to leave room for temporary buffers.
-        if index == 0:
-            stage.model.embed_tokens = load_part(nn.Embedding(VOCAB, WIDTH), "model.embed_tokens.")
-        if index == 2:
-            stage.lm_head = load_part(nn.Linear(WIDTH, VOCAB, bias=False), "lm_head.")
-            stage.model.norm = load_part(nn.RMSNorm(WIDTH, eps=args.rms_norm_eps), "model.norm.")
-        # MLX unflattens numeric adapter keys to lists indexed by absolute ID.
-        stage.model.layers = [None] * start + [
-            load_part(TransformerBlock(args), f"model.layers.{i}.") for i in range(start, stop)
-        ]
+        stage = _build_stage(config, index, read)
         if entries:
             raise ValueError("Sobran tensores en la etapa de Qwen 14B.")
+        return stage
+
+
+def _build_stage(config, index, read):
+    """Install verified BF16 tensors one block at a time, before evaluating MLX."""
+    import mlx.core as mx
+    import mlx.nn as nn
+    from mlx.utils import tree_flatten
+    from mlx_lm.models.base import create_attention_mask
+    from mlx_lm.models.qwen2 import ModelArgs, TransformerBlock
+
+    args = ModelArgs.from_dict(config)
+    start, stop = CUTS[index:index + 2]
+
+    def load_part(module, prefix):
+        weights = [(key, read(prefix + key, param.shape))
+                   for key, param in tree_flatten(module.parameters())]
+        module.load_weights(weights, strict=True)
+        mx.eval(module.parameters())
+        return module
+
+    class Blocks(nn.Module):
+        def __call__(self, x):
+            hidden = self.embed_tokens(x) if index == 0 else x.astype(mx.bfloat16)
+            length = hidden.shape[1]
+            # Short-query Metal attention lacks the logsumexp for training.
+            if self.training and index == 2 and length < 32:
+                hidden = mx.pad(hidden, [(0, 0), (0, 32 - length), (0, 0)])
+            mask = create_attention_mask(hidden)
+            for layer in self.layers[start:]:
+                hidden = layer(hidden, mask)
+            return self.norm(hidden[:, :length]) if index == 2 else hidden
+
+    class Stage(nn.Module):
+        @property
+        def layers(self):
+            return self.model.layers[start:]
+
+    stage = Stage()
+    stage.model = Blocks()
+    # Load the largest table first to leave room for temporary buffers.
+    if index == 0:
+        stage.model.embed_tokens = load_part(nn.Embedding(VOCAB, WIDTH), "model.embed_tokens.")
+    if index == 2:
+        stage.lm_head = load_part(nn.Linear(WIDTH, VOCAB, bias=False), "lm_head.")
+        stage.model.norm = load_part(nn.RMSNorm(WIDTH, eps=args.rms_norm_eps), "model.norm.")
+    # MLX unflattens numeric adapter keys to lists indexed by absolute ID.
+    stage.model.layers = [None] * start + [
+        load_part(TransformerBlock(args), f"model.layers.{i}.") for i in range(start, stop)
+    ]
     stage.freeze()
     stage.eval()
     return stage
@@ -165,11 +175,17 @@ def load_stage(path: Path, index: int):
 class FrozenStage:
     """Bounded, forward-only prefix with lossless BF16 to FP32 transport."""
 
-    def __init__(self, path: Path, index: int):
+    def __init__(self, path: Path, index: int, *, stream_budget: int | None = None):
         if type(index) is not int or index not in (0, 1):
             raise ValueError("Etapa congelada inválida.")
         self.index = index
-        self.model = load_stage(path, index)
+        if stream_budget is None:
+            self.model = load_stage(path, index)
+        elif index == 1:
+            from .stream14 import load_middle
+            self.model = load_middle(path, stream_budget)
+        else:
+            raise ValueError("La carga por HTTPS requiere la etapa 1.")
 
     def __call__(self, x: np.ndarray) -> np.ndarray:
         if (not isinstance(x, np.ndarray) or x.ndim < 2 or x.shape[0] != 1

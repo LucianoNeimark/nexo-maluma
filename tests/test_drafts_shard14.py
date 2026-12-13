@@ -6,7 +6,7 @@ from bisect import bisect_right
 import numpy as np
 import pytest
 
-from nexo.drafts import finetune, shard14
+from nexo.drafts import finetune, shard14, stream14
 from nexo.pipeline import large
 
 
@@ -121,6 +121,7 @@ def test_stage_verification_only_requires_its_shards_and_rechecks_changes(mini, 
 def test_three_stages_match_full_qwen2_and_train_absolute_lora(mini, tmp_path):
     import mlx.core as mx
     import mlx.nn as nn
+    import mlx.optimizers as optim
     from mlx.utils import tree_flatten
     from mlx_lm.tuner.utils import linear_to_lora_layers
 
@@ -166,7 +167,128 @@ def test_three_stages_match_full_qwen2_and_train_absolute_lora(mini, tmp_path):
 
     value, grads = nn.value_and_grad(model, loss)()
     assert np.isfinite(value.item())
-    assert any(mx.any(g != 0).item() for _, g in tree_flatten(grads))
-    key = "model.layers.47.self_attn.v_proj.lora_b"
-    model.load_weights([(key, mx.ones_like(params[key]))], strict=False)
-    assert mx.all(model.layers[-1].self_attn.v_proj.lora_b == 1).item()
+    optim.Adam(learning_rate=1e-3).update(model, grads)
+    model.eval()
+    after = model.lm_head(model.model(mx.array(x)))
+    assert mx.all(mx.isfinite(after)).item() and not mx.array_equal(logits, after).item()
+
+    adapter = tmp_path / "adapters.safetensors"
+    mx.save_safetensors(adapter, dict(tree_flatten(model.trainable_parameters())))
+    for restored in (shard14.load_stage(tmp_path, 2), mini):
+        restored.freeze()
+        linear_to_lora_layers(restored, 4, finetune.LORA)
+        restored.load_weights(list(mx.load(adapter).items()), strict=False)
+        restored.eval()
+        actual = restored.lm_head(restored.model(mx.array(tokens if restored is mini else x)))
+        assert mx.array_equal(actual, after).item()
+
+
+@pytest.fixture
+def streamed(mini, tmp_path, monkeypatch):
+    import httpx
+
+    payloads = {}
+    for name in large.SHARDS:
+        file = tmp_path / name
+        payloads[name] = file.read_bytes()
+        file.unlink()
+    calls = []
+
+    def exchange(request):
+        assert "authorization" not in request.headers
+        assert request.headers["accept-encoding"] == "identity"
+        assert request.url.scheme == "https"
+        if request.url.host == "huggingface.co":
+            name = request.url.path.split("/")[-1]
+            assert request.url.path == f"/{large.QWEN14['model']}/resolve/{shard14.REVISION}/{name}"
+            calls.append(name)
+            return httpx.Response(302, headers={"Location": f"https://cas-bridge.xethub.hf.co/{name}"})
+        assert request.url.host == "cas-bridge.xethub.hf.co"
+        return httpx.Response(200, stream=httpx.ByteStream(payloads[request.url.path[1:]]))
+
+    client = httpx.Client
+
+    def offline(**kwargs):
+        assert kwargs["trust_env"] is kwargs["follow_redirects"] is False
+        return client(transport=httpx.MockTransport(exchange), **kwargs)
+
+    monkeypatch.setattr(httpx, "Client", offline)
+    monkeypatch.setattr(stream14, "_memory", lambda: (16 << 30, 0))
+    monkeypatch.setattr(stream14, "CHUNK", 37)  # Odd boundaries split BF16 words.
+    return payloads, calls
+
+
+def test_https_only_keeps_the_middle_blocks_and_never_saves_shards(streamed, mini, tmp_path):
+    import mlx.core as mx
+    from mlx.utils import tree_flatten
+
+    _, calls = streamed
+    before = set(tmp_path.iterdir())
+    stage = shard14.FrozenStage(tmp_path, 1, stream_budget=2 << 30)
+    assert calls == list(large.SHARDS)[2:6]
+    assert set(tmp_path.iterdir()) == before
+    params = dict(tree_flatten(stage.model.parameters()))
+    reference = dict(tree_flatten(mini.parameters()))
+    assert len(params) == 16 * 12
+    assert sum(a.nbytes for a in params.values()) == shard14.stage_bytes(tmp_path, 1)
+    assert all(mx.array_equal(value, reference[name]).item() for name, value in params.items())
+    x = np.ones((1, 3, 16), np.float32)
+    expected = mx.array(x, dtype=mx.bfloat16)
+    for layer in mini.layers[18:34]:
+        expected = layer(expected, mask="causal")
+    np.testing.assert_array_equal(stage(x), np.array(expected.astype(mx.float32)))
+
+
+@pytest.mark.parametrize("error", ["hash", "truncated", "extra", "size", "header", "pressure"])
+def test_stream_fails_before_attaching_unverified_weights(streamed, tmp_path, monkeypatch, error):
+    payloads, calls = streamed
+    shard = list(large.SHARDS)[2]
+    data = payloads[shard]
+    if error == "hash":
+        # Corrupt a skipped tensor. Integrity still covers the whole file.
+        offset = int.from_bytes(data[:8], "little") + 8
+        spec = json.loads(data[8:offset])["model.layers.12.self_attn.q_proj.weight"]
+        offset += spec["data_offsets"][0]
+        data = data[:offset] + bytes([data[offset] ^ 1]) + data[offset + 1:]
+    elif error == "truncated":
+        data = data[:-1]
+    elif error == "extra":
+        data += b"extra"
+    elif error == "size":
+        data = (1 << 31).to_bytes(8, "little") + data[8:]
+    elif error == "header":
+        data = data.replace(b"BF16", b"FP32", 1)
+    else:
+        readings = iter([(16 << 30, 0), (16 << 30, 9)])
+        monkeypatch.setattr(stream14, "_memory", lambda: next(readings))
+    payloads[shard] = data
+    monkeypatch.setattr(shard14, "_build_stage", lambda *_: pytest.fail("Pesos no verificados"))
+    with pytest.raises(MemoryError if error == "pressure" else ValueError):
+        shard14.FrozenStage(tmp_path, 1, stream_budget=2 << 30)
+    assert calls == [shard]
+
+
+def test_stream_preflight_rejects_low_ram_and_disallowed_stages(streamed, tmp_path, monkeypatch):
+    _, calls = streamed
+    with pytest.raises(ValueError, match="etapa 1"):
+        shard14.FrozenStage(tmp_path, 0, stream_budget=2 << 30)
+    with pytest.raises(MemoryError, match="presupuesto"):
+        shard14.FrozenStage(tmp_path, 1, stream_budget=512)
+    monkeypatch.setattr(stream14, "_memory", lambda: (100, 0))
+    with pytest.raises(MemoryError, match="insuficiente"):
+        shard14.FrozenStage(tmp_path, 1, stream_budget=2 << 30)
+    assert not calls
+
+
+@pytest.mark.parametrize("location", ["http://huggingface.co/x", "https://hf.co.example.org/x",
+                                      "https://a.hf.co:5001/x", "https://user@huggingface.co/x"])
+def test_stream_only_follows_https_hub_redirects(location):
+    import httpx
+
+    def redirect(request):
+        return httpx.Response(302, headers={"Location": location})
+
+    with httpx.Client(transport=httpx.MockTransport(redirect)) as client:
+        with pytest.raises(ValueError, match="Redirección"):
+            with stream14._download(client, next(iter(large.SHARDS))):
+                pytest.fail("Destino no permitido")
