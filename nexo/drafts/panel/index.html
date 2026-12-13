@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="es-AR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>Bandeja de soporte · Nexo</title>
+  <link rel="icon" href="/logo.svg">
+  <link rel="stylesheet" href="desk.css">
+  <script defer src="desk.js"></script>
+</head>
+<body>
+<header><div class="wrap top">
+  <a class="brand" href="/#inicio"><img src="/logo.svg" width="29" height="29" alt="">Nexo</a>
+  <span class="divider"></span><span class="crumb">Bandeja de soporte</span>
+  <span class="local"><i></i>Solo en esta Mac</span>
+</div></header>
+<main class="wrap">
+  <section class="intro">
+    <div><div class="eyebrow"><span id="brand"></span>SOPORTE A CREADORES</div>
+      <h1>Borradores de respuesta</h1>
+      <p>Probá una consulta con las guías de soporte. Cada respuesta queda para revisión.</p>
+    </div>
+    <a class="back" href="/#entrenamiento">Ver clúster <span>↗</span></a>
+  </section>
+  <section class="pipeline" id="pipeline" aria-label="Ajuste del generador" hidden>
+    <div class="run"><h2>Qwen3 · 36 capas</h2><span id="runStatus" role="status"></span></div>
+    <div class="stages">
+      <label>Capas 0–15 <span id="firstCount"></span><progress id="first" max="1" value="0"></progress></label>
+      <label>Capas 16–31 <span id="secondCount"></span><progress id="second" max="1" value="0"></progress></label>
+      <label>LoRA 32–35 <span id="lastCount"></span><progress id="last" max="1" value="0"></progress></label>
+    </div>
+    <button type="button" id="train"><svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 2 13 8 4 14Z"/></svg>Entrenar en esta Mac</button>
+  </section>
+  <div class="desk">
+    <aside>
+      <h2>Consultas de prueba</h2>
+      <div id="examples"></div>
+      <button type="button" id="new" class="new"><span>＋</span> Escribir otra consulta</button>
+    </aside>
+    <section class="workspace">
+      <div class="toolbar">
+        <h2 id="topic">Nueva consulta</h2>
+        <span id="status" class="badge">Demo</span>
+      </div>
+      <form id="question">
+        <label for="message">Mensaje del creador</label>
+        <textarea id="message" maxlength="500" required rows="3" autocomplete="off" placeholder="Escribí una consulta ficticia sin datos personales."></textarea>
+        <div class="controls">
+          <label class="picker"><span class="sr">Modelo local</span>
+            <select id="model">
+              <option value="base">Qwen3 4B · Base</option>
+              <option value="lora" disabled>Qwen3 4B · LoRA</option>
+              <option value="split" disabled>Qwen3 4B · LoRA por capas</option>
+            </select>
+          </label>
+          <button type="submit" id="generate" class="primary" disabled>
+            <svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path d="M13 3 9.8 10.2 3 13.5l6.8 2.6L13 23l2.8-6.9L22 13.5l-6.2-3.3ZM4 2v6M1 5h6"/></svg>
+            <span>Generar borrador</span>
+          </button>
+        </div>
+      </form>
+      <div class="output" aria-live="polite">
+        <div class="out-head"><div class="label"><img src="/logo.svg" width="17" height="17" alt=""> <span id="outputTitle">Borrador de Nexo</span></div>
+          <span id="latency"></span></div>
+        <p class="empty" id="hint">Elegí una consulta y generá una respuesta para revisar acá.</p>
+        <p id="answer" hidden></p>
+        <details id="source" hidden>
+          <summary><span>Guía consultada</span> <strong id="article"></strong></summary>
+          <p id="excerpt"></p>
+        </details>
+        <div id="usage" hidden></div>
+      </div>
+      <div class="foot"><svg width="14" height="15" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3"/></svg>Entorno de prueba sin envío a WhatsApp ni acceso a cuentas.</div>
+    </section>
+  </div>
+  <section class="trace" aria-label="Fuente y ejecución">
+    <div><span>Base de conocimiento</span><strong id="faq">Leyendo revisión…</strong></div>
+    <div><span>Último ajuste</span><strong id="training">Comprobando…</strong></div>
+    <div><span>Modelo en el código de origen</span><strong id="original">—</strong></div>
+    <div><span>Llamadas externas</span><strong id="calls">0</strong></div>
+  </section>
+</main>
+</body>
+</html>

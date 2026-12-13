@@ -729,6 +729,11 @@ def create_app(engine, train: list[dict], token: str, runs: Path, *, timeout=60,
         business = install(admin, engine, runs, business_port)
         capabilities["business"] = True
 
+    if os.environ.get("NEXO_DRAFT_REPO"):
+        from .drafts.api import install as install_drafts
+        admin.state.draft_vpn = install_drafts(admin, runs=Path(runs), token=token)
+        capabilities["drafts"] = True
+
     admin.mount("/worker", workers)
     admin.mount("/", StaticFiles(directory=ROOT / "web", html=True))
     return admin
@@ -748,4 +753,6 @@ def worker_app(app):
     vpn.mount("/worker", remote_workers)
     if app.state.pipeline_vpn is not None:
         vpn.mount("/pipeline", app.state.pipeline_vpn)
+    if getattr(app.state, "draft_vpn", None) is not None:
+        vpn.mount("/drafts/pipeline", app.state.draft_vpn)
     return vpn
