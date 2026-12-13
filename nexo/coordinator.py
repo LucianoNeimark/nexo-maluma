@@ -1,15 +1,15 @@
 """One event loop owns the roster, training run and both HTTP listeners."""
 import asyncio
 import base64
+import hashlib
 import importlib
-import binascii
 import json
 import logging
-import random
+import os
 import re
 import secrets
+import tempfile
 import time
-from collections import defaultdict
 from contextlib import asynccontextmanager, suppress
 from dataclasses import dataclass
 from pathlib import Path
@@ -22,7 +22,11 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
-from .weights import REVISION, ROOT
+from .weights import MODEL, REVISION, ROOT
+from .tasks import SPLIT_SEED, load_task
+from .scheduler import Round, plan, partition_indices, split_rows
+from .checkpoints import Checkpoints
+from .worker import NodeCredentials
 
 MAX_NODES = 8
 IDLE_TTL = 5
@@ -40,20 +44,39 @@ class Poll(Payload):
     revision: str = Field(max_length=64)
 
 
-class Result(Payload):
+class Heartbeat(Payload):
     id: ID
     run: ID
     round: int = Field(ge=1, le=12)
+
+
+class Result(Heartbeat):
     loss: float = Field(ge=0)
     seconds: float = Field(ge=0)
     adapter: str
 
 
+class Resume(Payload):
+    checkpoint_id: ID
+
+
+class Promote(Payload):
+    run: ID
+
+
+class Participation(Payload):
+    id: ID
+    enabled: bool
+
+
 class Start(Payload):
+    task_id: ID | None = None
     rounds: int = Field(default=8, ge=1, le=12)
 
 
 class Predict(Payload):
+    task_id: ID | None = None
+    candidate_run: ID | None = None
     text: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=300)]
 
 
@@ -61,181 +84,365 @@ class Classify(Predict):
     threshold: float = Field(default=0.9, ge=0.25, le=1)
 
 
-def split_rows(rows, count):
-    """Seeded, stratified partition. Carry the offset across uneven label groups."""
-    groups = defaultdict(list)
-    for row in rows:
-        groups[row["label"]].append(row)
-    rng = random.Random(42)
-    shards = [[] for _ in range(count)]
-    i = 0
-    for group in groups.values():
-        rng.shuffle(group)
-        for row in group:
-            shards[i % count].append(row)
-            i += 1
-    for shard in shards:
-        rng.shuffle(shard)
-    return shards
-
-
 @dataclass
 class Node:
     name: str
     chip: str
     seen: float
-    rows: list | None = None
-    sent: bool = False
-    update: np.ndarray | None = None
+    principal: str
+    enabled: bool = True
+    samples: int = 0
     seconds: float = 0
     loss: float | None = None
 
     def online(self):
         return time.monotonic() - self.seen < IDLE_TTL
 
+    def reset(self):
+        self.samples = self.seconds = 0
+        self.loss = None
+
+
+def _write_record(path, record):
+    with tempfile.TemporaryDirectory(dir=path.parent) as stage:
+        tmp = Path(stage) / "report.json"
+        with tmp.open("x", encoding="utf-8") as f:
+            json.dump(record, f, allow_nan=False, separators=(",", ":"))
+            f.flush()
+            os.fsync(f.fileno())
+        tmp.replace(path)
+
 
 class Coordinator:
-    def __init__(self, engine, train, runs, timeout, vpn_url):
+    def __init__(self, engine, train, runs, timeout, vpn_url, *, leader=None, lease_seconds=None):
         self.engine = engine
-        self.train = train
         self.runs = Path(runs)
         self.timeout = timeout
+        # v1 doesn't emit heartbeats. Leave time for clients with slow GPUs.
+        self.lease_seconds = min(timeout * .6, 15) if lease_seconds is None else lease_seconds
+        if not 0 < self.lease_seconds < timeout:
+            raise ValueError("La reserva debe durar menos que el límite de inactividad.")
         self.vpn_url = vpn_url
+        self.leader = leader
+        self.store = Checkpoints(self.runs, engine, leader=leader)
+        self.default_data = (train, getattr(engine, "rows", []))
+        self.dataset = self.dataset_for(None)
         self.nodes: dict[str, Node] = {}
-        self.roster: dict[str, Node] = {}
         self.task = None
+        self.work: Round | None = None
+        self.parts = []
+        self.checkpoint = None
         self.received = asyncio.Event()
         self.status, self.error, self.run = "idle", None, None
         self.round, self.rounds, self.elapsed = 0, 8, 0
         self.history = []
         self.available_scores = []
         self.available_run, self.tuned = None, None
+        self.candidate_run, self.candidate = None, None
         self.restore()
+
+    def dataset_for(self, task_id):
+        return load_task(self.runs, task_id, *self.default_data)
 
     @property
     def active(self):
         return self.status in ("training", "evaluating")
 
-    def restore(self):
-        # A report becomes visible only after its corresponding weights are on disk.
-        reports = sorted(self.runs.glob("*/report.json"), key=lambda p: p.stat().st_mtime_ns, reverse=True)
-        for path in reports:
+    def assert_leader(self):
+        if self.leader:
+            self.leader.assert_current()
+
+    def _select(self, dataset):
+        # A previous result is usable only for strictly identical inputs.
+        if dataset.fingerprint != self.dataset.fingerprint:
+            self.dataset = dataset
+            self.available_run = self.tuned = self.candidate_run = self.candidate = None
+            self.available_scores = []
+            self._restore_report()
+
+    def _restore_report(self):
+        reports = []
+        for path in self.runs.glob("*/report.json"):
+            with suppress(OSError):
+                reports.append((path.lstat().st_mtime_ns, path))
+        for _, path in sorted(reports, reverse=True):
             try:
-                job = json.loads(path.read_text())
-                if (job["revision"] != REVISION or job["bytes"] != self.engine.initial.nbytes
-                        or job["samples"] != len(self.train) or job["run"] != path.parent.name):
+                if (not re.fullmatch("[0-9a-f]{32}", path.parent.name)
+                        or path.parent.is_symlink() or path.is_symlink()):
                     continue
-                tuned = self.engine.load(path.parent / "adapter.safetensors")
+                job = json.loads(path.read_text())
+                json.dumps(job, allow_nan=False)
+                if (job["status"] != "completed" or not 1 <= job["rounds"] <= 12
+                        or job["elapsed"] < 0 or job["round"] != job["rounds"]
+                        or [r["round"] for r in job["history"]] != list(range(job["rounds"] + 1))
+                        or not isinstance(job["history"][-1]["scores"], list)):
+                    continue
+                if (job.get("task_id") != self.dataset.id or job["revision"] != REVISION
+                        or job["bytes"] != self.engine.initial.nbytes
+                        or job["samples"] != len(self.dataset.train) or job["run"] != path.parent.name):
+                    continue
+                if job.get("fingerprint") != self.dataset.fingerprint:
+                    # v1 shipped only the built-in corpus and no task IDs.
+                    if self.dataset.id is not None or "fingerprint" in job:
+                        continue
+                adapter = path.parent / "adapter.safetensors"
+                if adapter.is_symlink():
+                    continue
+                if "adapter_sha256" in job and job["adapter_sha256"] != _digest(adapter):
+                    continue
+                tuned = self.engine.load(adapter)
                 if tuned.shape != self.engine.initial.shape or not np.isfinite(tuned).all():
                     continue
-                self.rounds, self.elapsed, self.history = job["rounds"], job["elapsed"], job["history"]
-                self.round, self.run, self.status = self.rounds, job["run"], "completed"
-                self.available_run, self.tuned = self.run, tuned
-                self.available_scores = self.history[-1]["scores"]
+                if not self.candidate_run:
+                    self.candidate_run, self.candidate = job["run"], tuned
+                    self.rounds, self.elapsed, self.history = job["rounds"], job["elapsed"], job["history"]
+                    self.round, self.run, self.status = self.rounds, job["run"], "completed"
+                if job.get("approved", self.dataset.id is None) is not True:
+                    continue
+                self.available_run, self.tuned = job["run"], tuned
+                self.available_scores = job["history"][-1]["scores"]
                 return
             except Exception:
-                logging.exception("No se pudo restaurar %s", path)
+                logging.warning("Se omitió un informe incompatible o incompleto.")
+
+    def _validate_checkpoint(self, meta):
+        dataset = self.dataset_for(meta["task_id"])
+        parts = meta["partition_indices"]
+        if (meta["fingerprint"] != dataset.fingerprint or meta["revision"] != REVISION
+                or not 1 <= meta["partitions"] <= len(dataset.train)
+                or parts != partition_indices(dataset.train, meta["partitions"])
+                or [x["round"] for x in meta["history"]] != list(range(meta["round"] + 1))):
+            raise ValueError("Los datos o el modelo cambiaron desde el checkpoint.")
+        return dataset
+
+    def restore(self):
+        self._restore_report()
+        last = self.store.latest()
+        if not last:
+            return
+        meta, weights = last
+        try:
+            self._select(self._validate_checkpoint(meta))
+        except (ValueError, KeyError, TypeError):
+            self.error = "El último checkpoint no coincide con la tarea o el modelo disponible."
+            return
+        self.checkpoint = meta
+        self.parts = meta["partition_indices"]
+        if meta["round"] == meta["rounds"] and self.candidate_run == meta["run"]:
+            return
+        self._restore_progress(meta)
+        self.status = "stopped"
+        if self.round == self.rounds:
+            # A crash after confirming the final round but before the report.
+            self.save(weights)
+
+    def _restore_progress(self, meta):
+        self.run = meta["run"]
+        self.round, self.rounds = meta["round"], meta["rounds"]
+        self.parts = meta["partition_indices"]
+        self.elapsed, self.history = meta["elapsed"], list(meta["history"])
 
     def save(self, weights):
+        self.assert_leader()
         folder = self.runs / self.run
-        folder.mkdir(parents=True)
-        self.engine.save(weights, folder / "adapter.safetensors")
-        record = dict(self.state(), status="completed", available=True, available_run=self.run,
-                      available_scores=self.history[-1]["scores"])
-        temp = folder / "report.tmp"
-        temp.write_text(json.dumps(record, ensure_ascii=False, allow_nan=False, indent=2))
-        temp.replace(folder / "report.json")
-        self.tuned, self.available_run = weights, self.run
-        self.available_scores = self.history[-1]["scores"]
+        folder.mkdir(parents=True, exist_ok=True, mode=0o700)
+        if folder.is_symlink():
+            raise ValueError("Directorio de corrida inválido.")
+        adapter = folder / "adapter.safetensors"
+        with tempfile.TemporaryDirectory(dir=folder) as stage:
+            tmp = Path(stage) / "adapter.safetensors"
+            self.engine.save(weights, tmp)
+            tmp.replace(adapter)
+        # The synthetic v1 demo auto-publishes. Imported datasets require promotion.
+        approved = self.dataset.id is None
+        record = dict(self.state(), status="completed", candidate_run=self.run,
+                      fingerprint=self.dataset.fingerprint, adapter_sha256=_digest(adapter), approved=approved)
+        if approved:
+            record.update(available=True, available_run=self.run, available_scores=self.history[-1]["scores"])
+        self.assert_leader()
+        _write_record(folder / "report.json", record)
+        self.candidate_run, self.candidate = self.run, weights
+        if approved:
+            self._approve()
         self.finish("completed", elapsed=record["elapsed"])
 
+    def _approve(self):
+        self.available_run, self.tuned = self.candidate_run, self.candidate
+        self.available_scores = self.history[-1]["scores"]
+
+    def promote(self, run):
+        if self.active or self.status != "completed" or run != self.candidate_run or run != self.run:
+            raise HTTPException(409, "El candidato no está disponible.")
+        self.assert_leader()
+        path = self.runs / run / "report.json"
+        try:
+            report = json.loads(path.read_text())
+            if (report["fingerprint"] != self.dataset_for(self.dataset.id).fingerprint
+                    or report["adapter_sha256"] != _digest(path.parent / "adapter.safetensors")):
+                raise ValueError
+        except (OSError, ValueError, KeyError):
+            raise HTTPException(409, "Los datos o el candidato cambiaron.") from None
+        report.update(approved=True, available_run=run, available=True,
+                      available_scores=self.history[-1]["scores"])
+        _write_record(path, report)
+        self._approve()
+
     def prune(self):
+        if self.work:
+            self.work.expire(time.monotonic())
         self.nodes = {uid: n for uid, n in self.nodes.items()
-                      if n.online() or (self.active and uid in self.roster)}
+                      if n.online() or (self.work and uid in self.work.inflight)}
+
+    def participation(self, settings):
+        node = self.nodes.get(settings.id)
+        if not node:
+            raise HTTPException(404, "Ese proceso ya no está registrado.")
+        node.enabled = settings.enabled
+        if not node.enabled and self.work:
+            self.work.withdraw(settings.id)
+
+    def roster(self):
+        return [uid for uid, node in self.nodes.items() if node.enabled and node.online()]
 
     def state(self):
         workers = []
         for uid, node in self.nodes.items():
-            pending = self.status == "training" and uid in self.roster and node.update is None
-            if pending and node.sent:
+            lease = self.work.inflight.get(uid) if self.work else None
+            if lease and lease.delivered:
                 status = "training"
-            elif not node.online():
+            elif not node.enabled or not node.online():
                 status = "offline"
-            elif node.loss is not None:
-                status = "done"
             else:
-                status = "ready"
+                status = "done" if node.loss is not None else "ready"
             workers.append(dict(id=uid, name=node.name, chip=node.chip, status=status,
-                                samples=len(node.rows or []), seconds=node.seconds, loss=node.loss))
+                                enabled=node.enabled, device_id=None if node.principal == "legacy" else node.principal,
+                                samples=node.samples, seconds=node.seconds, loss=node.loss))
+        info = None
+        if self.checkpoint:
+            info = {k: self.checkpoint[k] for k in ("id", "round", "rounds", "partitions")}
+            info["resumable"] = not self.active and info["round"] < info["rounds"]
         return dict(status=self.status, error=self.error, run=self.run, round=self.round,
                     vpn_url=self.vpn_url, mode="vpn" if self.vpn_url else "local",
                     rounds=self.rounds, elapsed=time.monotonic() - self.started if self.active else self.elapsed,
-                    samples=len(self.train), bytes=self.engine.initial.nbytes, workers=workers,
-                    history=self.history, available=self.tuned is not None,
+                    samples=len(self.dataset.train), bytes=self.engine.initial.nbytes, workers=workers,
+                    history=self.history, available=self.tuned is not None, checkpoint=info,
+                    task_id=self.dataset.id, candidate_run=self.candidate_run,
                     available_run=self.available_run, available_scores=self.available_scores,
-                    revision=REVISION)
+                    generation=self.leader.generation if self.leader else 0, revision=REVISION)
 
-    def poll(self, info):
+    def poll(self, info, principal):
         if info.revision != REVISION:
             raise HTTPException(409, "La revisión del modelo es diferente.")
         for value in (info.name, info.chip):
             if not value.strip() or not value.isprintable() or "<" in value or ">" in value:
                 raise HTTPException(422, "Nombre de nodo o chip inválido.")
+        now = time.monotonic()
         if info.id not in self.nodes:
             self.prune()
             if len(self.nodes) >= MAX_NODES:
                 raise HTTPException(409, "El clúster admite hasta ocho nodos.")
-            self.nodes[info.id] = Node(info.name, info.chip, time.monotonic())
+            self.nodes[info.id] = Node(info.name, info.chip, now, principal)
         node = self.nodes[info.id]
-        node.seen = time.monotonic()
-        if self.status != "training" or info.id not in self.roster or node.update is not None:
-            return Response(status_code=204)
-        node.sent = True
-        return dict(run=self.run, round=self.round, rows=node.rows, adapter=self.encoded)
+        if node.principal != principal:
+            raise HTTPException(403, "El identificador ya pertenece a otra credencial.")
+        node.seen = now
+        if self.work and node.enabled:
+            self.assert_leader()
+            lease = self.work.poll(info.id, now)
+            if lease:
+                rows = [self.dataset.train[i] for i in self.parts[lease.index]]
+                return dict(run=lease.job, round=self.round, rows=rows, adapter=self.encoded)
+        return Response(status_code=204)
 
-    def result(self, msg):
-        node = self.roster.get(msg.id)
-        if (self.status != "training" or msg.run != self.run or msg.round != self.round
-                or not node or not node.sent or node.update is not None):
+    def _assigned(self, msg, principal):
+        node = self.nodes.get(msg.id)
+        if (not self.work or not node or node.principal != principal or msg.round != self.round
+                or not self.work.current(msg.id, msg.run, time.monotonic())):
             raise HTTPException(409, "Actualización fuera de turno o duplicada.")
+        self.assert_leader()
+        return node
+
+    def heartbeat(self, msg, principal):
+        node = self._assigned(msg, principal)
+        now = time.monotonic()
+        if not self.work.heartbeat(msg.id, msg.run, now):
+            raise HTTPException(409, "La reserva ya venció.")
+        node.seen = now
+
+    def result(self, msg, principal):
+        node = self._assigned(msg, principal)
         try:
             raw = base64.b64decode(msg.adapter, validate=True)
-        except (ValueError, binascii.Error):
+        except ValueError:
             raise HTTPException(422, "Codificación de adaptador inválida.") from None
         if len(raw) != self.engine.initial.nbytes:
             raise HTTPException(422, "Tamaño de adaptador incorrecto.")
         values = np.frombuffer(raw, dtype="<f4")
         if not np.isfinite(values).all():
             raise HTTPException(422, "El adaptador contiene valores no finitos.")
-        node.update, node.seen = values, time.monotonic()
-        node.seconds, node.loss = msg.seconds, msg.loss
-        if all(n.update is not None for n in self.roster.values()):
+        now = time.monotonic()
+        index = self.work.accept(msg.id, msg.run, values, now)
+        if index is None:
+            raise HTTPException(409, "La reserva ya venció.")
+        node.seen, node.loss = now, msg.loss
+        node.samples += len(self.parts[index])
+        node.seconds += msg.seconds
+        if self.work.complete:
             self.received.set()
         return {"ok": True}
 
-    def start(self, rounds):
+    def start(self, rounds=None, task_id=None, checkpoint_id=None):
         if self.active:
             raise HTTPException(409, "Ya hay un entrenamiento en curso.")
+        self.assert_leader()
         self.prune()
-        if not self.nodes or len(self.train) < len(self.nodes):
-            raise HTTPException(409, "Se necesita al menos un nodo y un ejemplo por nodo.")
-        self.roster = self.nodes.copy()
-        shards = split_rows(self.train, len(self.roster))
-        for node, rows in zip(self.roster.values(), shards):
-            node.rows, node.loss, node.seconds = rows, None, 0
-        self.run = secrets.token_hex(16)
-        self.started = time.monotonic()
-        self.round, self.rounds, self.history = 0, rounds, []
+        roster = self.roster()
+        if not roster:
+            raise HTTPException(409, "Se necesita al menos un nodo disponible.")
+        if checkpoint_id is None:
+            try:
+                dataset = self.dataset_for(task_id)
+            except ValueError as exc:
+                raise HTTPException(422, str(exc)) from None
+            if not dataset.train:
+                raise HTTPException(409, "Se necesita al menos un ejemplo.")
+            self._select(dataset)
+            self.run = secrets.token_hex(16)
+            self.parts = plan(dataset.train, len(roster))
+            self.round, self.rounds, self.history, self.elapsed = 0, rounds, [], 0
+            self.checkpoint = None
+            weights = self.engine.initial
+        else:
+            if not self.checkpoint or self.checkpoint["id"] != checkpoint_id:
+                raise HTTPException(409, "El checkpoint solicitado ya no está disponible.")
+            try:
+                last = self.store.latest()
+                if not last or last[0]["id"] != checkpoint_id:
+                    self.checkpoint = None
+                    if last and last[0]["run"] == self.run and last[0]["task_id"] == self.dataset.id:
+                        self._validate_checkpoint(last[0])
+                        self.checkpoint = last[0]
+                    raise ValueError
+                meta, weights = last
+                if meta["round"] >= meta["rounds"]:
+                    raise ValueError
+                dataset = self._validate_checkpoint(meta)
+            except (ValueError, OSError, KeyError, TypeError):
+                raise HTTPException(409, "El checkpoint está vencido, dañado o es incompatible.") from None
+            self._select(dataset)
+            self._restore_progress(meta)
+        self.started = time.monotonic() - self.elapsed
         self.status, self.error = "evaluating", None
-        self.task = asyncio.create_task(self.train_rounds())
+        self.task = asyncio.create_task(self.train_rounds(weights))
         return self.state()
 
     def finish(self, status, error=None, *, elapsed=None):
-        self.elapsed = time.monotonic() - self.started if elapsed is None else elapsed
+        if elapsed is not None:
+            self.elapsed = elapsed
+        elif self.active:
+            self.elapsed = time.monotonic() - self.started
         self.status, self.error = status, error
-        for node in self.roster.values():
-            node.update = None
-        self.encoded = ""
+        self.work, self.encoded = None, ""
 
     def stop(self):
         if self.active:
@@ -243,37 +450,64 @@ class Coordinator:
             self.finish("stopped")
         return self.state()
 
-    async def train_rounds(self):
+    async def evaluate(self, weights, **audit):
+        if self.dataset.id is None:
+            metrics = await self.engine.evaluate(weights)
+        else:
+            metrics = await self.engine.evaluate_rows(weights, self.dataset.eval)
+        json.dumps(metrics, allow_nan=False)
+        self.history.append(dict(round=self.round, **metrics, **audit))
+
+    async def train_rounds(self, weights):
         try:
-            weights = self.engine.initial
-            for step in range(self.rounds + 1):
-                self.status = "evaluating"
-                metrics = await self.engine.evaluate(weights)
-                if asyncio.current_task() is not self.task or not self.active:
-                    return
-                # Invalid numeric results must never break serialization of /api/state.
-                json.dumps(metrics, allow_nan=False)
-                self.history.append(dict(round=step, **metrics))
-                if step == self.rounds:
-                    break
-                self.round = step + 1
+            resumed = bool(self.history)
+            if not resumed:
+                await self.evaluate(weights)
+            while self.round < self.rounds:
+                self.assert_leader()
+                self.round += 1
                 self.encoded = base64.b64encode(weights.astype("<f4", copy=False).tobytes()).decode()
                 self.received.clear()
-                for node in self.roster.values():
-                    node.update, node.sent, node.loss, node.seconds = None, False, None, 0
+                self.prune()
+                for node in self.nodes.values():
+                    node.reset()
+                self.work = work = Round(self.parts, self.roster(), self.run, time.monotonic(),
+                                         self.lease_seconds, self.timeout, resumed=resumed)
                 self.status = "training"
-                async with asyncio.timeout(self.timeout):
-                    await self.received.wait()
-                nodes = list(self.roster.values())
-                weights = np.average([n.update for n in nodes], axis=0,
-                                     weights=[len(n.rows) for n in nodes]).astype("<f4")
+                # Expired leases return to the queue on the next poll. Heartbeats
+                # and accepted contributions renew the no-progress deadline.
+                while not work.complete:
+                    remaining = work.idle_deadline - time.monotonic()
+                    if remaining <= 0:
+                        raise TimeoutError
+                    try:
+                        await asyncio.wait_for(self.received.wait(), timeout=remaining)
+                    except TimeoutError:
+                        continue
+                self.work, self.status = None, "evaluating"
+                weights = work.aggregate()
+                await self.evaluate(weights, samples=sum(map(len, self.parts)),
+                                    partitions=len(work.accepted), attempts=sum(work.attempts),
+                                    contributions=[{"partition": i, "worker": work.owners[i],
+                                                    "samples": len(part), "attempts": work.attempts[i]}
+                                                   for i, part in enumerate(self.parts)])
+                meta = dict(run=self.run, task_id=self.dataset.id, fingerprint=self.dataset.fingerprint,
+                            revision=REVISION, model=MODEL, seed=SPLIT_SEED, round=self.round,
+                            rounds=self.rounds, partitions=len(self.parts), partition_indices=self.parts,
+                            generation=self.leader.generation if self.leader else 0,
+                            history=self.history, elapsed=time.monotonic() - self.started)
+                self.checkpoint = self.store.save(weights, meta)
             self.save(weights)
         except TimeoutError:
-            missing = ", ".join(n.name for n in self.roster.values() if n.update is None)
-            self.finish("failed", f"Se agotó el tiempo de espera para {missing}. Volvé a entrenar.")
+            self.finish("failed", "No hubo progreso. Reconectá los nodos y retomá el último checkpoint.")
         except Exception:
             logging.exception("Error en el entrenamiento")
             self.finish("failed", "No se pudo completar el entrenamiento. Revisá la terminal.")
+
+
+def _digest(path):
+    with path.open("rb") as stream:
+        return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
 def optional_api(name):
@@ -282,15 +516,16 @@ def optional_api(name):
     try:
         return importlib.import_module(package + ".api")
     except ModuleNotFoundError as exc:
-        if exc.name != package:
+        if exc.name not in (package, package + ".api"):
             raise
         return None
 
 
-def create_app(engine, train: list[dict], token: str, runs: Path, *, timeout=60, vpn_url=None):
+def create_app(engine, train: list[dict], token: str, runs: Path, *, timeout=60, vpn_url=None, leader=None, lease_seconds=None):
     if not token.strip():
         raise ValueError("Se requiere un token para los nodos.")
-    cluster = Coordinator(engine, train, runs, timeout, vpn_url)
+    cluster = Coordinator(engine, train, runs, timeout, vpn_url, leader=leader, lease_seconds=lease_seconds)
+    credentials = NodeCredentials(runs, token)
 
     @asynccontextmanager
     async def lifespan(app):
@@ -305,8 +540,9 @@ def create_app(engine, train: list[dict], token: str, runs: Path, *, timeout=60,
     admin.state.workers = workers
     admin.state.training_lock = lock = asyncio.Lock()
     admin.state.cluster = cluster
+    admin.state.leader = leader
     admin.state.pipeline_vpn = None
-    capabilities = {"resume": False, "product": False, "pipeline": False}
+    capabilities = {"resume": True, "product": False, "pipeline": False}
 
     def snapshot():
         return dict(cluster.state(), capabilities=capabilities)
@@ -318,8 +554,17 @@ def create_app(engine, train: list[dict], token: str, runs: Path, *, timeout=60,
                 or not re.fullmatch(r"(localhost|127\.0\.0\.1|\[::1\])(:[0-9]{1,5})?", host)):
             return JSONResponse({"detail": "El panel es local."}, 403)
         if request.method == "POST" and not request.scope["path"].startswith("/worker/"):
+            try:
+                cluster.assert_leader()
+            except (OSError, RuntimeError, ValueError, KeyError):
+                return JSONResponse({"detail": "Esta coordinadora perdió el liderazgo."}, 503)
+            origin = request.headers.get("origin")
+            if origin is not None and origin.lower() != f"{request.url.scheme}://{host}":
+                return JSONResponse({"detail": "Usá el origen del panel."}, 403)
             if request.headers.get("x-nexo") != "1":
                 return JSONResponse({"detail": "Falta la cabecera X-Nexo."}, 403)
+            if request.headers.get("content-type", "").split(";")[0].strip().lower() != "application/json":
+                return JSONResponse({"detail": "Se requiere JSON."}, 415)
             if not valid_size(request, 8192):
                 return JSONResponse({"detail": "Solicitud demasiado grande."}, 413)
         response = await call_next(request)
@@ -329,9 +574,11 @@ def create_app(engine, train: list[dict], token: str, runs: Path, *, timeout=60,
 
     @workers.middleware("http")
     async def protect(request: Request, call_next):
-        supplied = request.headers.get("authorization", "").encode()
-        if not secrets.compare_digest(supplied, f"Bearer {token}".encode()):
+        principal = credentials.authenticate(request.headers.get("authorization", ""),
+                                               vpn=request.scope.get("nexo_vpn", False))
+        if principal is None:
             return JSONResponse({"detail": "Token de nodo inválido."}, 401)
+        request.state.principal = principal
         if request.method == "POST" and not valid_size(request, 8192 + 4 * ((engine.initial.nbytes + 2) // 3)):
             return JSONResponse({"detail": "Tamaño de solicitud inválido."}, 413)
         return await call_next(request)
@@ -342,29 +589,53 @@ def create_app(engine, train: list[dict], token: str, runs: Path, *, timeout=60,
         return JSONResponse({"detail": "Parámetros inválidos."}, 422)
 
     @workers.post("/poll")
-    async def poll(info: Poll):
-        return cluster.poll(info)
+    async def poll(info: Poll, request: Request):
+        return cluster.poll(info, request.state.principal)
+
+    @workers.post("/heartbeat")
+    async def heartbeat(msg: Heartbeat, request: Request):
+        cluster.heartbeat(msg, request.state.principal)
+        return Response(status_code=204)
 
     @workers.post("/result")
-    async def result(msg: Result):
-        return cluster.result(msg)
+    async def result(msg: Result, request: Request):
+        return cluster.result(msg, request.state.principal)
 
     @admin.get("/api/state")
     async def state():
         return snapshot()
 
-    @admin.post("/api/start")
-    async def start(settings: Start):
+    async def launch(**settings):
         if lock.locked():
             raise HTTPException(409, "Ya hay un entrenamiento en curso.")
         await lock.acquire()
         try:
-            cluster.start(settings.rounds)
+            cluster.start(**settings)
         except BaseException:
             lock.release()
             raise
         # Also runs if the task was cancelled before its first instruction.
         cluster.task.add_done_callback(lambda _: lock.release())
+        return snapshot()
+
+    @admin.post("/api/start")
+    async def start(settings: Start):
+        return await launch(**settings.model_dump())
+
+    @admin.post("/api/resume")
+    async def resume(settings: Resume):
+        return await launch(**settings.model_dump())
+
+    @admin.post("/api/participation")
+    async def participation(settings: Participation):
+        cluster.participation(settings)
+        return snapshot()
+
+    @admin.post("/api/promote")
+    async def promote(settings: Promote):
+        if lock.locked():
+            raise HTTPException(409, "Hay un entrenamiento en curso.")
+        cluster.promote(settings.run)
         return snapshot()
 
     @admin.post("/api/stop")
@@ -375,9 +646,18 @@ def create_app(engine, train: list[dict], token: str, runs: Path, *, timeout=60,
                 await cluster.task
         return snapshot()
 
+    def selected(query):
+        if query.task_id is not None and query.task_id != cluster.dataset.id:
+            raise HTTPException(409, "La tarea activa es otra.")
+        if query.candidate_run is not None:
+            if query.candidate_run != cluster.candidate_run:
+                raise HTTPException(409, "El candidato solicitado no está disponible.")
+            return cluster.candidate_run, cluster.candidate
+        return cluster.available_run, cluster.tuned
+
     @admin.post("/api/predict")
     async def predict(query: Predict):
-        run, tuned = cluster.available_run, cluster.tuned
+        run, tuned = selected(query)
         base = await engine.predict(engine.initial, query.text)
         adapted = await engine.predict(tuned, query.text) if tuned is not None else None
         return dict(base=base, tuned=adapted, available_run=run)
@@ -385,7 +665,7 @@ def create_app(engine, train: list[dict], token: str, runs: Path, *, timeout=60,
     @admin.post("/api/classify")
     async def classify(query: Classify):
         # The caller handles fallback. Never forward a user's text to a provider.
-        run, tuned = cluster.available_run, cluster.tuned
+        run, tuned = selected(query)
         if tuned is None:
             return dict(route="fallback", label=None, reason="no_adapter")
         result = await engine.predict(tuned, query.text)
@@ -426,7 +706,10 @@ def valid_size(request, limit):
 def worker_app(app):
     """Only expose the worker protocols on the VPN interface."""
     vpn = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
-    vpn.mount("/worker", app.state.workers)
+    async def remote_workers(scope, receive, send):
+        await app.state.workers(dict(scope, nexo_vpn=True), receive, send)
+
+    vpn.mount("/worker", remote_workers)
     if app.state.pipeline_vpn is not None:
         vpn.mount("/pipeline", app.state.pipeline_vpn)
     return vpn
