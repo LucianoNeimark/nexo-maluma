@@ -2,15 +2,21 @@
 import argparse
 import base64
 import getpass
+import hashlib
 import ipaddress
 import math
 import os
 import platform
 import re
+import secrets
+import stat
 import subprocess
 import sys
+import threading
 import time
 import uuid
+from contextlib import contextmanager
+from pathlib import Path
 from typing import Literal
 
 import httpx
@@ -24,6 +30,110 @@ PRIVATE_NETWORKS = tuple(map(ipaddress.ip_network, (
     "127.0.0.0/8", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16",
     "100.64.0.0/10", "::1/128", "fc00::/7",
 )))
+HEARTBEAT_SECONDS = 2.0
+
+
+def _write_private(path, data):
+    """Never truncate a user file or follow an existing symlink."""
+    fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+    try:
+        with os.fdopen(fd, "wb") as out:
+            out.write(data)
+            out.flush()
+            os.fsync(out.fileno())
+    except BaseException:
+        path.unlink(missing_ok=True)
+        raise
+
+
+class NodeCredentials:
+    """A credential identifies an installation across worker restarts.
+
+    Keep only verifiers on the coordinator. Read them on each request so that
+    revocation by a separate local CLI takes effect without a server restart.
+    """
+
+    def __init__(self, root: Path, token: str):
+        self.directory = Path(root) / ".node-credentials"
+        self.legacy = f"Bearer {token}".encode() if token else None
+        required = os.environ.get("NEXO_REQUIRE_NODE_KEYS", "0")
+        if required not in ("0", "1"):
+            raise ValueError("NEXO_REQUIRE_NODE_KEYS debe ser 0 o 1.")
+        self.required = required == "1"
+
+    def _record(self, identity):
+        if not re.fullmatch("[a-f0-9]{32}", identity):
+            raise ValueError("Identificador de nodo inválido.")
+        info = self.directory.lstat()
+        if (not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid()
+                or info.st_mode & 0o077):
+            raise ValueError("El directorio de credenciales debe ser privado y del usuario.")
+        return self.directory / identity
+
+    def issue(self, output: Path) -> str:
+        """Write the one-time handoff file and return only the public identity."""
+        self.directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+        identity = secrets.token_hex(16)
+        key = f"nexo_{identity}.{secrets.token_urlsafe(32)}".encode()
+        record = self._record(identity)
+        if self.directory.resolve() in output.resolve().parents:
+            raise ValueError("Guardá la clave fuera del registro de credenciales.")
+        _write_private(record, hashlib.sha256(key).digest())
+        try:
+            _write_private(output, key + b"\n")
+        except BaseException:
+            record.unlink(missing_ok=True)
+            raise
+        return identity
+
+    def revoke(self, identity: str) -> None:
+        self._record(identity).unlink()
+
+    def authenticate(self, authorization: str, *, vpn: bool = True) -> str | None:
+        if (self.legacy and not (vpn and self.required)
+                and secrets.compare_digest(authorization.encode(), self.legacy)):
+            return "legacy"
+        m = re.fullmatch(r"Bearer nexo_([a-f0-9]{32})\.[A-Za-z0-9_-]{43}", authorization)
+        if not m:
+            return None
+        identity = m[1]
+        try:
+            fd = os.open(self._record(identity), os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+            try:
+                info = os.fstat(fd)
+                if (not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid()
+                        or info.st_mode & 0o077):
+                    return None
+                expected = os.read(fd, 33)
+            finally:
+                os.close(fd)
+        except (OSError, ValueError):
+            return None
+        provided = hashlib.sha256(authorization[7:].encode()).digest()
+        return identity if secrets.compare_digest(expected, provided) else None
+
+
+def _credentials_cli(argv):
+    from .weights import ROOT
+
+    parser = argparse.ArgumentParser(prog="python -m nexo.worker credentials")
+    commands = parser.add_subparsers(dest="action", required=True)
+    issue = commands.add_parser("issue", help="Crear una clave para un equipo")
+    issue.add_argument("--output", type=Path, required=True, help="Archivo privado nuevo")
+    revoke = commands.add_parser("revoke", help="Revocar una clave por ID")
+    revoke.add_argument("id")
+    args = parser.parse_args(argv)
+    registry = NodeCredentials(Path(os.environ.get("NEXO_RUNS", ROOT / "runs")), "")
+    try:
+        if args.action == "issue":
+            print("Clave guardada. ID de nodo", registry.issue(args.output))
+        else:
+            registry.revoke(args.id)
+            print("Credencial revocada.")
+    except FileExistsError:
+        parser.error("El archivo ya existe. Usá una ruta nueva.")
+    except OSError:
+        parser.error("Verificá NEXO_RUNS, los permisos, la ruta y el ID de nodo.")
 
 
 def coordinator_url(value: str) -> str:
@@ -76,7 +186,36 @@ def console(event, message):
         print(message, flush=True)
 
 
-def train(model, payload: bytes, node_id: str, notify=console) -> dict:
+@contextmanager
+def _heartbeat(client, lease, stopping):
+    """Renew only a currently computing attempt. Old coordinators return 404."""
+    if client is None:
+        yield
+        return
+    finished = threading.Event()
+
+    def renew():
+        while not finished.wait(HEARTBEAT_SECONDS):
+            if stopping and stopping.is_set():
+                return
+            try:
+                with client.stream("POST", "/worker/heartbeat", json=lease,
+                                   timeout=1.5, follow_redirects=False) as response:
+                    if response.status_code not in (200, 204, 408, 429) and response.status_code < 500:
+                        return
+            except httpx.TransportError:
+                continue
+
+    thread = threading.Thread(target=renew, name="nexo-heartbeat", daemon=True)
+    thread.start()
+    try:
+        yield
+    finally:
+        finished.set()
+        thread.join()
+
+
+def train(model, payload: bytes, node_id: str, notify=console, *, client=None, stopping=None) -> dict:
     try:
         job = Job.model_validate_json(payload, strict=True)
         raw = base64.b64decode(job.adapter, validate=True)
@@ -90,7 +229,9 @@ def train(model, payload: bytes, node_id: str, notify=console) -> dict:
 
     notify("training", f"Ronda {job.round} · {len(job.rows)} ejemplos")
     started = time.monotonic()
-    updated, loss = model.train(weights, [r.model_dump() for r in job.rows], job.round)
+    lease = {"id": node_id, "run": job.run, "round": job.round}
+    with _heartbeat(client, lease, stopping):
+        updated, loss = model.train(weights, [r.model_dump() for r in job.rows], job.round)
     elapsed = time.monotonic() - started
     updated = np.asarray(updated, dtype="<f4")
     if (updated.shape != weights.shape or not np.isfinite(updated).all()
@@ -98,7 +239,7 @@ def train(model, payload: bytes, node_id: str, notify=console) -> dict:
         raise WorkerError("El entrenamiento produjo un resultado inválido.")
 
     return {
-        "id": node_id, "run": job.run, "round": job.round,
+        **lease,
         "adapter": base64.b64encode(updated.tobytes()).decode("ascii"),
         "loss": float(loss), "seconds": elapsed,
     }
@@ -160,7 +301,7 @@ def run(model, client, name, stopping=None, notify=console):
                 registered = True
             time.sleep(0.65)
             continue
-        result = train(model, payload, node["id"], notify)
+        result = train(model, payload, node["id"], notify, client=client, stopping=stopping)
         accepted = post(client, "/worker/result", result, 8192, stopping, network_event)
         if stopping and stopping.is_set():
             return
@@ -179,6 +320,8 @@ def connect(model, url, token, name, stopping=None, notify=console):
 
 
 def main():
+    if sys.argv[1:2] == ["credentials"]:
+        return _credentials_cli(sys.argv[2:])
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--url", type=coordinator_url, default="http://127.0.0.1:8765",
                         help="Dirección privada del coordinador en la VPN")
