@@ -36,8 +36,6 @@ for (let i = 0; i < 3; i++) {
 let state = null;
 let selection = null;
 let selectedMode = 'community';
-let sponsor = 'project';
-const accountNames = {project:'Proyecto', node1:'Nodo 1', node2:'Nodo 2', node3:'Nodo 3'};
 let pending = false;
 let pendingTest = false;
 let online = false;
@@ -89,7 +87,7 @@ function displaySession(vpn) {
   for (const input of modeInputs) input.disabled = !!vpn && input.value !== vpn;
   write('config-title', vpn ? 'Modalidad de la VPN' : 'Cómo querés entrenar');
   write('scope', vpn
-    ? 'Piloto por VPN. El coordinador ve los ajustes individuales. Los créditos son de prueba.'
+    ? 'Piloto por VPN. El coordinador ve los ajustes individuales.'
     : defaultScope);
   write('guide-mode', vpn
     ? 'La modalidad se fija al abrir el coordinador. Los tres nodos se conectan por VPN para aportar sus ajustes en cada ronda.'
@@ -102,7 +100,6 @@ function select(run) {
     actionError = '';
   }
   if (run) selectedMode = run.mode;
-  sponsor = !state?.vpn_mode && run?.mode === 'community' ? run.sponsor || 'project' : 'project';
   selection = run?.id || null;
   modeInputs.forEach(input => input.checked = input.value === selectedMode);
 }
@@ -116,19 +113,6 @@ function update(next, forceLatest = false) {
   if (initial) {
     selectedMode = next.vpn_mode || 'community';
     displaySession(next.vpn_mode);
-  }
-  const profiles = next.accounts || [];
-  const signature = profiles.map(a => a.id + ':' + a.balance).join(',');
-  if ($('sponsor').dataset.history !== signature) {
-    $('sponsor').dataset.history = signature;
-    $('sponsor').replaceChildren(...profiles.map(a => new Option(accountNames[a.id] + ' · ' + a.balance, a.id)));
-    $('accounts').replaceChildren();
-    for (const a of profiles) {
-      const k = document.createElement('dt'), v = document.createElement('dd');
-      k.textContent = accountNames[a.id];
-      v.textContent = a.balance + ' créditos';
-      $('accounts').append(k, v);
-    }
   }
   const runs = runList();
   if (next.active || initial || forceLatest) {
@@ -149,16 +133,14 @@ function renderNetwork(run, rounds) {
     (run ? run.data_source === 'local_files' : state?.require_local_data);
   write('network-kind', vpn ? '3 puestos por VPN' : '3 nodos en una Mac');
   write('data-kind', localData ? '3 lotes propios' : '160 ejemplos sintéticos');
-  const simulated = modes[selectedMode].names.map((name,i) => ({
-    name:selectedMode === 'community' && 'node'+(i+1) === sponsor ? accountNames.project : name
-  }));
+  const simulated = modes[selectedMode].names.map(name => ({name}));
   const visibleNodes = run?.nodes?.length === 3 ? run.nodes : simulated;
   $('map').dataset.state = status;
   $('status').dataset.state = status;
   write('status', !online ? 'Sin conexión' : statuses[status]);
   visibleNodes.forEach((node, i) => {
     const row = $('nodes').children[i];
-    row.querySelector('b').textContent = selectedMode === 'community' && node.account ? accountNames[node.account] : node.name;
+    row.querySelector('b').textContent = node.name || modes[selectedMode].names[i];
     row.querySelector('span').textContent = node.samples && !(localData && !node.round)
       ? node.samples + (node.samples === 1 ? ' ejemplo' : ' ejemplos')
       : {private:'Equipo interno', federated:'Datos locales', community:'Comunidad'}[selectedMode];
@@ -167,10 +149,6 @@ function renderNetwork(run, rounds) {
       detail.textContent = state.online?.[i] ? 'En línea' : 'Esperando';
     } else if (status === 'running') {
       detail.textContent = node.round ? 'Ronda ' + node.round : 'Preparando';
-    } else if (selectedMode === 'community') {
-      const estimate = !run;
-      const credits = estimate ? rounds : node.credits;
-      detail.textContent = credits + (credits === 1 ? ' crédito' : ' créditos') + (estimate ? (credits === 1 ? ' previsto' : ' previstos') : '');
     } else {
       detail.textContent = '';
     }
@@ -230,14 +208,12 @@ function renderReport(run, runs) {
     for (const file of ['patch', 'report', 'adapter']) {
       $(file).href = './api/runs/' + encodeURIComponent(run.id) + '/' + file;
     }
-    const summary = [];
     const last = run.history.at(-1);
-    if (Number.isInteger(last?.over_threshold) && Number.isInteger(last?.wrong_over_threshold)) {
-      summary.push('Con un umbral del 90 %, el modelo atendería ' + last.over_threshold + ' de ' + last.total +
-        ' consultas ficticias en local y se equivocaría en ' + last.wrong_over_threshold + '.');
-    }
-    if (run.mode === 'community') summary.push('Se descontaron ' + run.credits + ' créditos de prueba.');
-    message('stage-note', summary.join(' '));
+    const measured = Number.isInteger(last?.over_threshold) && Number.isInteger(last?.wrong_over_threshold);
+    message('stage-note', measured
+      ? 'Con un umbral del 90 %, el modelo atendería ' + last.over_threshold + ' de ' + last.total +
+        ' consultas ficticias en local y se equivocaría en ' + last.wrong_over_threshold + '.'
+      : '');
   } else {
     const notes = {
       running:'Cuando termine el entrenamiento, vas a poder comparar predicciones y descargar el parche.',
@@ -258,25 +234,15 @@ function render() {
   const active = !!state?.active;
   const locked = pending || active || !online;
   const rounds = getRounds();
-  const cost = selectedMode === 'community' ? 3 * rounds : 0;
-  const balance = state?.accounts?.find(a => a.id === sponsor)?.balance ?? state?.balance;
-  write('balance', balance ?? '—');
-  $('sponsor-row').hidden = selectedMode !== 'community' || !!state?.vpn_mode || !state?.accounts;
-  $('sponsor').value = sponsor;
-  $('sponsor').disabled = locked;
-  const insufficient = state && cost > balance;
   $('modes').disabled = locked;
   $('rounds').disabled = locked;
   $('minus').disabled = locked || !rounds || rounds === 1;
   $('plus').disabled = locked || !rounds || rounds === 12;
   $('start').hidden = active;
-  $('start').disabled = locked || insufficient || !rounds;
+  $('start').disabled = locked || !rounds;
   $('stop').hidden = !active;
   $('stop').disabled = pending || !online;
-  write('price-label', active ? 'Costo al terminar' : 'Costo estimado');
-  write('price', rounds ? cost + ' créditos' : '—');
-  const reason = !rounds ? 'Elegí entre 1 y 12 rondas.' : insufficient
-    ? 'El saldo de prueba no alcanza. Reducí las rondas o elegí otra modalidad.' : '';
+  const reason = rounds ? '' : 'Elegí entre 1 y 12 rondas.';
   message('warning', actionError || reason || run?.error);
   renderNetwork(run, rounds || 0);
   renderReport(run, runs);
@@ -325,14 +291,6 @@ $('modes').addEventListener('change', event => {
   select(runList().find(r => r.mode === selectedMode));
   render();
 });
-$('sponsor').addEventListener('change', () => {
-  const id = $('sponsor').value;
-  const limit = Math.floor(state.accounts.find(a => a.id === id).balance / 3);
-  select(null);
-  sponsor = id;
-  if (limit > 0) $('rounds').value = Math.min(limit, getRounds() || 8, 12);
-  render();
-});
 $('history').addEventListener('change', event => {
   const run = runList().find(r => r.id === event.target.value);
   if (!run) return;
@@ -349,7 +307,7 @@ $('plus').addEventListener('click', () => { $('rounds').stepUp(); adjust(); });
 $('rounds').addEventListener('input', adjust);
 $('start').addEventListener('click', () => {
   const rounds = getRounds();
-  if (rounds) action('start', {mode:selectedMode, sponsor, rounds, budget:selectedMode === 'community' ? rounds * 3 : 0});
+  if (rounds) action('start', {mode:selectedMode, rounds});
 });
 $('stop').addEventListener('click', () => action('stop', {}));
 

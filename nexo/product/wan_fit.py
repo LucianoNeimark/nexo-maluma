@@ -11,6 +11,7 @@ from nexo.pipeline.manifest import SEED
 from nexo.pipeline.profile import MVP, profile
 from nexo.pipeline.session import Pipeline
 from nexo.product.wan import Estimate
+from nexo.product.wan_pipeline import BundledPipeline
 
 
 def _parity(actual, reference, losses, reference_losses):
@@ -23,7 +24,7 @@ def _parity(actual, reference, losses, reference_losses):
     return dict(exact=not any(errors.values()), max_abs=errors, elements=int(a.size))
 
 
-async def _run(stages, cuts, hub, runs, task, steps, progress):
+async def _run(stages, cuts, hub, runs, task, steps, progress, *, bundled=False):
     nodes = [None if n == "B" else n for n in stages]
     detected = mode(nodes, hub.nodes() if hub else {})
     if detected is None:
@@ -36,7 +37,8 @@ async def _run(stages, cuts, hub, runs, task, steps, progress):
     history, losses = [], []
     train_s = commit_s = eval_s = 0.
     started = time.perf_counter()
-    async with Pipeline(cuts, nodes=nodes, hub=hub, replicas=runs / "pipeline-replica") as pipe:
+    pipeline = BundledPipeline if bundled else Pipeline
+    async with pipeline(cuts, nodes=nodes, hub=hub, replicas=runs / "pipeline-replica") as pipe:
         load_s = time.perf_counter() - started
         initial = pipe.transfer_bytes
         http = hub.transfer_bytes if hub else 0
@@ -69,7 +71,10 @@ async def _run(stages, cuts, hub, runs, task, steps, progress):
         stats = [dict(s, node=name) for s, name in zip(pipe.stats, stages)]
 
     verified = await asyncio.to_thread(checkpoint.load, folder, saved.key)
+    calls = getattr(hub, "training_calls", {}).get(pipe.run, {})
     result = dict(mode=detected, stages=list(stages), cuts=cuts, steps=steps,
+                  transport="bundled" if bundled else "standard", calls=calls,
+                  remote_calls=sum(sum(ops.values()) for ops in calls.values()),
                   task_sha256=task.digest, seed=SEED, losses=losses, stage_stats=stats,
                   wall_s=time.perf_counter() - started, train_s=train_s, commit_s=commit_s,
                   eval_s=eval_s, load_s=load_s, compute_s=sum(s["compute_s"] for s in stats),
@@ -81,7 +86,7 @@ async def _run(stages, cuts, hub, runs, task, steps, progress):
 
 
 async def fit(plan: Estimate, hub, root: Path, steps: int, *, baseline: bool = False,
-              progress=None) -> dict:
+              progress=None, bundled=False, benchmark=False) -> dict:
     """Use a dedicated hub. HTTP bodies, IPC and stage compute include eval, not setup.
 
     Throughput covers training and commit. Wall time includes loading and verification.
@@ -94,6 +99,8 @@ async def fit(plan: Estimate, hub, root: Path, steps: int, *, baseline: bool = F
             or plan.coordinator != "B" or not set(names) <= {"A", "B", "C"}
             or profile(cuts) != MVP):
         raise ValueError("Expected a Qwen 0.5B plan coordinated by B")
+    if (benchmark or bundled) and len(names) == 1:
+        raise ValueError("A network comparison needs remote stages")
     task = tasks.load(root, None)
     if len(task.train) != 160:
         raise ValueError("Expected 160 built-in training examples")
@@ -101,9 +108,29 @@ async def fit(plan: Estimate, hub, root: Path, steps: int, *, baseline: bool = F
     planned.mkdir(parents=True, exist_ok=False)
     if baseline:
         reference.mkdir(exist_ok=False)
+    transport = "bundled" if bundled else "standard"
+    if benchmark:
+        alternate = root / "alternate"
+        alternate.mkdir(exist_ok=False)
+        if progress:
+            progress("First run · " + ("standard" if bundled else "bundled"))
+        other, previous = await _run(names, cuts, hub, alternate, task, steps, progress,
+                                     bundled=not bundled)
+    if benchmark and progress:
+        progress(f"Planned run · {transport}")
     report, saved = await _run(names, cuts, hub if len(names) > 1 else None,
-                               planned, task, steps, progress)
-    report.update(baseline=None, parity=None)
+                               planned, task, steps, progress, bundled=bundled)
+    report.update(baseline=None, parity=None, benchmark=None)
+    if benchmark:
+        standard, grouped = (other, report) if bundled else (report, other)
+        old = standard["train_s"] + standard["commit_s"]
+        new = grouped["train_s"] + grouped["commit_s"]
+        report["benchmark"] = dict(
+            first=other["transport"], alternate=other, standard_s=old, bundled_s=new,
+            speedup=old / new, standard_calls=standard["remote_calls"],
+            bundled_calls=grouped["remote_calls"],
+            parity=_parity(saved, previous, report["losses"], other["losses"]))
+
     if baseline:
         ref, single = await _run(["B"], [0, 24], None, reference, task, steps, progress)
         report.update(baseline=ref, parity=_parity(saved, single, report["losses"], ref["losses"]))

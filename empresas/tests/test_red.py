@@ -3,22 +3,17 @@ import pytest
 import red
 
 
-def test_quote():
-    for mode in ("private", "federated"):
-        assert red.quote(mode, 8, 0, 0) == 0
-    assert red.quote("community", 8, 24, 24) == 24
-    for args in [("community", 8, 23, 24), ("community", 8, 24, 23),
-                 ("public", 1, 99, 99), ("private", 13, 0, 0)]:
-        with pytest.raises(ValueError):
-            red.quote(*args)
-
-
-def test_settle_once():
-    r = dict(id="abc", status="completed", credits=6, rounds=2, mode="community",
-             nodes=[dict(credits=2) for _ in range(3)])
-    assert red.ledger([r, r, {**r, "id":"def", "status":"stopped"}]) == 114
+def test_validate_history_keeps_identity_and_final_round_checks():
+    run = dict(id="abc", status="completed", rounds=2, mode="community",
+               nodes=[dict(round=2) for _ in red.SHARDS])
+    red.validate_history([run, run, {**run, "id":"def", "status":"stopped"}])
     with pytest.raises(ValueError):
-        red.ledger([{**r, "credits":7}])
+        red.validate_history([run, {**run, "status":"stopped"}])
+    for change in ({"id":""}, {"rounds":0}, {"rounds":13}, {"rounds":True},
+                   {"nodes":run["nodes"][:2]}, {"nodes":[{}, {}, {"round":1}]},
+                   {"nodes":[{}, {}, None]}):
+        with pytest.raises(ValueError):
+            red.validate_history([{**run, **change}])
 
 
 def test_only_explicit_fields():

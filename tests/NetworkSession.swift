@@ -1,4 +1,4 @@
-// swiftc -parse-as-library macos/Session.swift tests/NetworkSession.swift -o .build/network-test
+// swiftc -parse-as-library macos/{PowerSession,Session}.swift tests/NetworkSession.swift -o .build/network-test
 // Feed fixtures directly to the pipe reader's parser. Never launch a worker.
 import Foundation
 

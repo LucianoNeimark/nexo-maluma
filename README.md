@@ -1,17 +1,28 @@
 # Nexo
 
-Nexo conecta computadoras para entrenar un modelo en equipo. Podés identificar una llamada a IA en un repositorio, ajustar el modelo y llevarte un cambio de código reversible. También podés aportar tu Mac a un trabajo por invitación.
+Nexo conecta las Macs de tu equipo para ajustar Qwen. En el ejemplo, el modelo aprende a clasificar consultas de soporte sobre envíos, pagos, devoluciones y cuentas.
 
-## Probalo en una Mac
+## Entrená con el agente de Nexo
 
-Abrí **Nexo.command** en una Mac con Apple Silicon y Python 3.12. Si preferís usar la terminal, ejecutá `./nexo.sh demo`. La primera vez se descargan las dependencias y los pesos del modelo.
+Abrí [Nexo Equipo](https://nexo-rondas.vercel.app/equipo/) con el archivo privado de operador `nexo-equipo.txt`. Elegí una meta de aciertos y el máximo de rondas. Podés cerrar el panel. Nexo mantiene el pedido en la nube y reparte los ejemplos entre los nodos disponibles.
 
-1. **Train a model** abre el análisis del repositorio. Dejá seleccionado el ejemplo de soporte de Tienda Sur y pulsá **Scan code**.
-2. **Train with the community** abre el mismo proyecto en **Community**. Elegí tres rondas y pulsá **Start training**. Los tres nodos lógicos de esta Mac procesan los lotes ficticios y devuelven sus ajustes.
-3. **Compare predictions** permite probar una consulta. Descargá el adaptador, el informe y el parche para el ejemplo. La llamada al proveedor sigue disponible como respaldo.
-4. **Contribute compute** muestra los aportes. Al terminar esas tres rondas, cada nodo ganó tres créditos de prueba. Con **Use credits** puede pagar una ronda propia. En esta demo los créditos no tienen valor monetario.
+- **Invitá al equipo.** Generá el código de aporte y compartilo por privado con personas de confianza. Guardá el archivo de operador para vos.
+- **Aportá tu Mac.** Con el proyecto actualizado y preparado mediante `./nexo.sh setup`, abrí [Aportar-en-Nexo.command](examples/product/Aportar-en-Nexo.command), ingresá el código en la terminal y dejá esa ventana abierta. Este modo funciona sin VPN.
 
-Para un grupo de confianza, **Use my cluster** permite entrenar con los nodos del coordinador y evaluar una copia antes de activar el cambio. El piloto comunitario sigue limitado a ejemplos sintéticos. Al escanear otro repositorio, su código no se reparte entre los nodos.
+El agente guarda los ajustes y las métricas del conjunto sintético. Para calcular cada ronda necesita al menos una Mac. La [guía del agente](docs/agente-nexo.md) explica qué aprende, qué mide y qué queda en la nube.
+
+## Opción local
+
+En una Mac con Apple Silicon y Python 3.12, hacé doble clic en [Abrir Nexo Web.command](examples/product/cloud/Abrir%20Nexo%20Web.command) y dejá la terminal abierta. Desde [Nexo en Vercel](https://nexo-rondas.vercel.app/) controlás el coordinador local. La primera prueba usa tres nodos en esa misma Mac.
+
+- [Usar solo esta Mac](https://nexo-rondas.vercel.app/#entrenar) te guía para conectar el navegador con tu Mac. Pulsá **Entrenar**, elegí las rondas y confirmá con **Empezar a entrenar**. En esa misma ventana podés elegir **Usar mis propios datos**.
+- Para el kit privado por VPN, abrí [Aportar mi computadora](https://nexo-rondas.vercel.app/#aportar) y elegí **¿Usás el kit privado por VPN?**. Conectate a su VPN e ingresá la dirección privada y la clave en **Nexo Nodo**. La app muestra **Listo para entrenar** cuando espera trabajo y **Aporte recibido** cuando el coordinador confirma tu aporte.
+
+Para sumar otras Macs, abrí [Nexo Coordinador.command](Nexo%20Coordinador.command) en la VPN del grupo y usá el panel que abre. En **Invitar → Copiar invitación** obtenés un mensaje con la guía. Compartí `Nexo-Nodo.zip`, la IP y la clave de sesión por privado con las personas de confianza. Esperá a que aparezcan sus Macs en el gráfico antes de entrenar.
+
+En cada ronda, FedAvg reparte los ejemplos y combina los ajustes de los nodos. Si hay un informe de Nexo Lab, **Última prueba por capas** muestra por separado la latencia y las capas que se asignaron en esa prueba.
+
+Para usar el panel local, abrí **Nexo.command** o ejecutá `./nexo.sh demo`. El [piloto para equipos](http://127.0.0.1:8765/#comunidad) sigue en `/#comunidad`.
 
 [Cómo aportar una Mac y probar la red](empresas/README.md) · [Guion para la primera empresa](empresas/PILOTO.md) · [Análisis del repositorio](docs/producto.md) · [Entrenamiento por capas](docs/pipeline.md) · [MVP de las tres Mac](README-Nexo.md) · [Roadmap](ROADMAP.md) · [Guía para el equipo](docs/hackathon/README.md)
 

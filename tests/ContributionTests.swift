@@ -1,4 +1,4 @@
-// swiftc -parse-as-library macos/{Session,Contributions}.swift tests/ContributionTests.swift -o .build/ContributionTests
+// swiftc -parse-as-library macos/{PowerSession,Session,Contributions}.swift tests/ContributionTests.swift -o .build/ContributionTests
 // The live rows below are fixtures. No session, timer or worker is started.
 @main
 struct ContributionTests {

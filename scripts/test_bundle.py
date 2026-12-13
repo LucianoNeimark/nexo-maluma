@@ -48,7 +48,8 @@ def main():
         app = work/"Nexo Nodo.app"
         subprocess.run(["codesign", "--verify", "--deep", "--strict", str(app)], check=True)
         executable = work/"Smoke"
-        subprocess.run(["xcrun", "swiftc", "-parse-as-library", "macos/Session.swift",
+        subprocess.run(["xcrun", "swiftc", "-parse-as-library", "macos/PowerSession.swift",
+                        "macos/Session.swift",
                         "tests/Smoke.swift", "-o", str(executable)], cwd=ROOT, check=True)
         admin, workers = port(), port()
         assert admin != workers

@@ -27,7 +27,7 @@ async def serve(a):
     local = f"http://127.0.0.1:{a.port}"
     p = Platform(a.repo.absolute(), a.output, a.port, endpoint, a.vpn_mode, a.isolated,
                  require_local_data=a.require_local_data)
-    # A second local panel must not spend the same demo balance.
+    # Only one panel may write training reports to this directory at a time.
     lock = (p.home / ".sesion").open("a")
     try:
         fcntl.flock(lock.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)

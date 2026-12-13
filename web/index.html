@@ -1,10 +1,10 @@
 <!doctype html>
-<html lang="en">
+<html lang="es-AR">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#ffffff">
-  <title>Nexo · Distributed training</title>
+  <title>Nexo · Entrenamiento distribuido</title>
   <link rel="icon" href="/logo.svg">
   <link rel="preload" href="/geist.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="/geist-mono.woff2" as="font" type="font/woff2" crossorigin>
@@ -18,21 +18,17 @@
   <script type="module" src="/app.js"></script>
 </head>
 <body>
-  <a class="skip" href="#contenido">Skip to content</a>
+  <a class="skip" href="#contenido">Ir al contenido</a>
   <header>
     <div class="bar wrap">
       <a class="brand" href="#inicio" translate="no"><img src="/logo.svg" width="34" height="34" alt="">Nexo</a>
-      <nav aria-label="Main navigation">
-        <a href="#inicio">Overview</a>
-        <a id="product-link" href="#producto" hidden><i data-icon="Workflow"></i>Repository</a>
-        <a id="community-link" href="#comunidad" hidden><i data-icon="HandCoins"></i>Community</a>
-        <a href="#entrenamiento"><i data-icon="Network"></i>Cluster</a>
-        <a href="#probar"><i data-icon="FlaskConical"></i>Test</a>
-        <a href="#costos"><i data-icon="ChartNoAxesCombined"></i>Costs</a>
+      <nav aria-label="Principal">
+        <a href="#entrenamiento">Entrenar</a>
+        <button type="button" data-contribute>Aportar</button>
       </nav>
       <div class="topright">
-        <span class="connection" id="connection"><span class="dot"></span><span id="mode">Connecting…</span></span>
-        <button id="help" class="bare" aria-label="Open demo guide" title="Demo guide"><i data-icon="CircleHelp"></i></button>
+        <span class="connection" id="connection"><span class="dot"></span><span id="mode">Conectando…</span></span>
+        <button id="help" class="bare" aria-label="Cómo funciona Nexo" title="Cómo funciona Nexo"><i data-icon="CircleHelp"></i></button>
       </div>
     </div>
   </header>
@@ -41,35 +37,29 @@
     <section id="inicio" hidden>
       <div class="hero frame">
         <div class="pitch">
-          <div class="eyebrow"><i data-icon="Layers3"></i> Distributed fine-tuning</div>
-          <h1>One model.<br>Many nodes.</h1>
-          <p>Find an AI call in your code and train a model on connected Macs. Or lend your Mac to a project and earn demo credits.</p>
-          <div class="actions">
-            <a class="primary" href="#entrenamiento" id="home-start"><span>View cluster</span><i data-icon="ArrowRight"></i></a>
-            <a class="btn" href="#comunidad" data-community-view="contribute" id="home-contribute" hidden><i data-icon="Cpu"></i>Contribute compute</a>
-            <a class="btn" id="home-engines" href="#entrenamiento" hidden><i data-icon="Network"></i>View cluster</a>
-          </div>
+          <div class="eyebrow" lang="es"><i data-icon="Layers3"></i> Entrenamiento distribuido</div>
+          <h1 lang="es">Un modelo.<br>Varias Macs.</h1>
+          <div id="home-roles"></div>
         </div>
         <figure class="network-art">
           <canvas id="globe" width="560" height="560" role="img" aria-label="Illustration of a network connecting nodes around the world"></canvas>
-          <figcaption id="map-caption">Fig. 01 &nbsp;/&nbsp; Network illustration</figcaption>
+          <figcaption id="map-caption">Fig. 01 &nbsp;/&nbsp; Ilustración de la red</figcaption>
         </figure>
         <span class="cross end-top" aria-hidden="true"></span><span class="cross end-bottom" aria-hidden="true"></span>
       </div>
-      <a id="home-community-status" class="network-link" href="#comunidad" data-community-view="train" hidden><span></span><i data-icon="ArrowRight"></i></a>
       <section class="live-board frame" aria-labelledby="board-title">
         <div class="board-bar">
-          <h2 id="board-title"><i data-icon="Activity"></i> Cluster activity</h2>
+          <h2 id="board-title"><i data-icon="Activity"></i> Actividad</h2>
           <div class="board-tools">
-            <span id="board-mode" class="mono">Waiting for the coordinator</span>
-            <button class="btn" id="board-connect"><i data-icon="Plus"></i>Connect node</button>
+            <span id="board-mode" class="mono">Esperando al coordinador</span>
+            <button class="btn" id="board-connect"><i data-icon="Plus"></i>Invitar</button>
           </div>
         </div>
         <div class="board-layout">
           <div class="board-nav" role="group" aria-label="Filter activity">
-            <button data-log="nodes" aria-pressed="true"><i data-icon="Laptop"></i>Nodes <span id="log-nodes">0</span></button>
-            <button data-log="rounds" aria-pressed="false"><i data-icon="Layers3"></i>Rounds <span id="log-rounds">0</span></button>
-            <button data-log="version" aria-pressed="false"><i data-icon="Package"></i>Model</button>
+            <button data-log="nodes" aria-pressed="true"><i data-icon="Laptop"></i>Nodos <span id="log-nodes">0</span></button>
+            <button data-log="rounds" aria-pressed="false"><i data-icon="Layers3"></i>Rondas <span id="log-rounds">0</span></button>
+            <button data-log="version" aria-pressed="false"><i data-icon="Package"></i>Modelo</button>
           </div>
           <div id="board-feed" role="region" aria-label="Activity details" tabindex="0"></div>
         </div>
@@ -152,7 +142,7 @@
               </div>
             </section>
             <section class="panel pad" aria-labelledby="run-title">
-              <div class="split"><h2 id="run-title">Training run</h2><span class="pill" id="run-state">Idle</span></div>
+              <div class="split"><h2 id="run-title">Training run</h2><span class="pill" id="run-state">En espera</span></div>
               <div id="run-view"></div>
               <details class="test-costs">
                 <summary>Test costs (optional)</summary>
@@ -214,58 +204,60 @@
     <section id="entrenamiento" hidden>
       <div class="intro">
         <div>
-          <div class="titleline"><h1>Distributed training</h1><span id="status" role="status" class="pill">Idle</span></div>
-          <div class="subline"><span><i data-icon="Boxes"></i>Qwen2.5 0.5B Instruct</span><b>·</b><span>4-bit · LoRA</span><b>·</b><span><i data-icon="Database"></i>E-commerce support</span></div>
+          <div class="titleline"><h1>Entrenamiento</h1><span id="status" role="status" class="pill">En espera</span></div>
+          <div class="subline"><span><i data-icon="Boxes"></i>Qwen2.5 0.5B Instruct</span><b>·</b><span>4-bit · LoRA</span><b>·</b><span><i data-icon="Database"></i>Clasificación de consultas</span></div>
         </div>
         <div class="actions">
-          <a class="btn" id="download" href="/api/adapter" download hidden><i data-icon="Download"></i>Adapter</a>
-          <button id="configure" class="primary" disabled><i data-icon="Play"></i><span>Start training</span></button>
+          <a class="btn" id="try-model" href="#probar" hidden>Probar modelo</a>
+          <a class="btn" id="download" href="/api/adapter" download hidden><i data-icon="Download"></i>Descargar</a>
+          <button id="configure" class="primary" disabled><i data-icon="Play"></i><span>Entrenar</span></button>
         </div>
       </div>
       <div id="overview" class="panel metrics"></div>
       <div class="dual">
         <section class="panel topology">
-          <div class="phead"><h2>Network topology</h2><button id="join" class="subtle"><i data-icon="Plus"></i>Connect node</button></div>
+          <div class="phead"><h2>Trabajo por nodo</h2><button id="join" class="subtle"><i data-icon="Plus"></i>Invitar</button></div>
           <div id="map"></div>
-          <div class="mapfoot" id="mapfoot"></div>
+          <div class="mapfoot" id="mapfoot" role="status"></div>
         </section>
         <section class="panel chartpanel">
           <div class="phead">
-            <h2>Evaluation by round</h2>
-            <div class="switch" role="group" aria-label="Evaluation metric">
-              <button data-series="accuracy" aria-pressed="true">Accuracy</button>
-              <button data-series="loss" aria-pressed="false">Loss</button>
+            <h2>Por ronda</h2>
+            <div class="switch" role="group" aria-label="Métrica de evaluación">
+              <button data-series="accuracy" aria-pressed="true">Aciertos</button>
+              <button data-series="loss" aria-pressed="false">Pérdida</button>
             </div>
           </div>
           <div id="chart"></div>
           <div id="chartfoot"></div>
         </section>
       </div>
-      <section class="panel nodes">
-        <div class="phead"><h2>Training nodes</h2><span id="nodeSummary"></span></div>
+      <section id="distribution" aria-label="Prueba de distribución por capas" class="panel" hidden></section>
+      <details class="panel nodes">
+        <summary>Detalle de los nodos <span id="nodeSummary"></span></summary>
         <div class="scrolltable">
           <table>
-            <thead><tr><th>Node</th><th>Processor</th><th>Status</th><th>Examples per round</th><th>Round time</th><th>Local loss</th></tr></thead>
+            <thead><tr><th>Nodo</th><th>Procesador</th><th>Estado</th><th>Ejemplos</th><th>Tiempo por ronda</th><th>Pérdida local</th></tr></thead>
             <tbody id="roster"></tbody>
           </table>
         </div>
-      </section>
+      </details>
     </section>
     <section id="probar" hidden>
-      <div class="intro"><div><h1>Test model</h1><p>Compare the base model and your fine-tune on the same support ticket.</p></div></div>
+      <div class="intro"><div><h1>Probar modelo</h1><p>Compará cómo clasifican la misma consulta el modelo base y el que entrenaste.</p></div></div>
       <div class="pair">
         <form class="panel pad" id="predict">
-          <div class="split"><h2>Support ticket</h2><span id="char-count" class="measure"></span></div>
-          <label for="message">Customer message in Spanish</label>
-          <textarea name="text" id="message" required maxlength="300" autocomplete="off" rows="4" placeholder="Enter a shopping question…">Me cobraron el pedido por duplicado, ¿pueden revisar el débito?</textarea>
+          <div class="split"><h2>Consulta</h2><span id="char-count" class="measure"></span></div>
+          <label for="message">Mensaje en español</label>
+          <textarea name="text" id="message" required maxlength="300" autocomplete="off" rows="4" placeholder="Escribí una consulta…">Me cobraron el pedido por duplicado, ¿pueden revisar el débito?</textarea>
           <div class="choices" id="examples"></div>
-          <button class="primary" id="test" type="submit"><i data-icon="Play"></i><span>Classify message</span></button>
-          <p class="footnote"><i data-icon="ShieldCheck"></i>The coordinator processes this message locally.</p>
+          <button class="primary" id="test" type="submit"><i data-icon="Play"></i><span>Clasificar</span></button>
+          <p class="footnote"><i data-icon="ShieldCheck"></i>El coordinador procesa el mensaje en tu Mac.</p>
         </form>
         <section class="panel pad">
-          <h2>Model comparison</h2>
+          <h2>Resultados</h2>
           <div id="predictions" aria-live="polite"></div>
-          <p class="footnote">Scores are relative to the four categories. Even an unrelated message can get a high score.</p>
+          <p class="footnote">El modelo elige entre cuatro categorías, incluso si el mensaje trata de otro tema.</p>
         </section>
       </div>
     </section>
@@ -290,10 +282,10 @@
         <section class="panel pad"><h2>Monthly estimate</h2><div id="simulation" aria-live="polite"></div></section>
       </div>
     </section>
-    <footer><span><img alt="" width="16" height="16" src="/logo.svg">Nexo <span class="slash">/</span> Distributed training</span><button id="guide" class="subtle">How it works <i data-icon="ArrowUpRight"></i></button></footer>
+    <footer><span><img alt="" width="16" height="16" src="/logo.svg">Nexo <span class="slash">/</span> Entrenamiento distribuido</span><button id="guide" class="subtle">Cómo funciona <i data-icon="ArrowUpRight"></i></button></footer>
   </main>
   <dialog id="modal" aria-labelledby="modalTitle">
-    <div class="phead"><h2 id="modalTitle"></h2><button class="bare" aria-label="Close" id="close"><i data-icon="X"></i></button></div>
+    <div class="phead"><h2 id="modalTitle"></h2><button class="bare" aria-label="Cerrar" id="close"><i data-icon="X"></i></button></div>
     <div id="modalBody"></div>
   </dialog>
 </body>

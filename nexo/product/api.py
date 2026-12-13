@@ -9,7 +9,7 @@ from starlette.routing import Mount
 
 from nexo.weights import ROOT
 
-from . import datasets, economics, evaluation, planner
+from . import datasets, distribution, economics, evaluation, planner
 from .guard import local_app
 from .scan import scan_files
 from .source import inspect_source
@@ -52,6 +52,11 @@ def analyze(request: Source):
 
 def install(admin: FastAPI, *, runs: Path) -> None:
     app = local_app()
+    reports = distribution.Reports(ROOT / "runs", runs)
+
+    @app.get("/distribution")
+    def latest_distribution():
+        return {"measurement": reports.latest()}
 
     @app.post("/scan")
     def scan(source: Source):

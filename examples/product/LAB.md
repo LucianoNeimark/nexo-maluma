@@ -28,6 +28,56 @@ is disabled. For a complete epoch add `--steps 20`. For measurements alone add
 `--profile-only`. Calibration still computes a forward and backward pass without
 updating weights.
 
+## When a distant worker is required
+
+From the repo root run `./examples/product/Nexo-Distance.command`. This is a
+paired loopback test. It caps each of the three roles at eight layers and adds
+120 ms round-trip delay on the C link only. It uses the existing worker path,
+including the delay on polls and acknowledgments. It does not shape bandwidth,
+loss, jitter, or TCP congestion. The host still uses the same physical GPU as
+the worker processes. Keep the three participants in the test.
+
+To change the delay or run length, start with this command.
+
+```sh
+./examples/product/Nexo-Lab.command demo --rtt-ms 120 --max-layers 8 --no-compare --benchmark
+```
+
+The default `--transport auto` scores two schedules before training.
+`standard` overlaps microbatches. `bundled` sends the four existing microbatches
+together. The first stage receives one forward call and one backward call. The
+last stage has the targets and can execute both directions in a single call.
+It returns the original logits, losses and gradients. The middle stage stays
+on the coordinator. Each pair keeps its original padding and order, FP32
+transport, Adam update barrier and per-step checkpoint. The grouped schedule
+trades overlap for fewer waits. The bytes of activation and gradient tensors
+stay the same. A slow uplink can still dominate. Use the same revision across
+workers. If a peer only advertises v1, automatic mode keeps the standard path.
+
+`--benchmark` starts both runs from the same seed on the same selected cuts.
+The alternate schedule runs first and the selected one second. For a crossover
+test repeat with `--transport standard` and `--transport bundled` under the same
+eight-layer caps. With `--rtt-ms 0` you can check the effect on a fast link.
+Use `--benchmark` without `--auto` or `--profile-only`. The separate `--compare`
+flag requests a full reference on B. It is unnecessary for a paired test and
+requires enough memory for all 24 layers on B.
+
+B writes both outcomes to `report.json` under `training` and
+`training.benchmark.alternate`. The protocol ratio compares training plus
+checkpoint time and excludes calibration, startup, validation and shutdown.
+`remote_calls` counts completed remote stage commands during training and
+checkpointing. It excludes polls, acknowledgments, setup and evaluation.
+Check `training.benchmark.parity.exact` before using the timing result. The
+comparison checks every step's mean loss and the final B, m and v tensors.
+Any difference exits with status 2. Each training run keeps its own checkpoints.
+
+To repeat on three real Macs, B runs
+`./examples/product/Nexo-Lab.command host --max-layers 8 --benchmark`.
+Append `--max-layers 8` to **each** printed join command on A and C. The
+artificial delay is available only in the local demo. Physical mode always
+uses actual connections. Run `host --max-layers 8` without the benchmark
+flag to perform just the selected training run.
+
 ## Train across Macs
 
 Use three trusted Apple Silicon Macs. All must have the same code, matching
@@ -51,8 +101,8 @@ Enter it in the hidden prompts only. Do not put it in a command or room.
 The default host uses every requested worker. Add `--auto` on B to let it select
 a subset. B stays coordinator because these invitations give A and C access to B.
 To compare other coordinators, verify the other authorized routes and run a new
-session with the other Mac as B. The code does not change a VPN, provision
-servers or move a running checkpoint between cuts.
+session with the other Mac as B. Changing a VPN, deploying servers and migrating a running
+checkpoint are outside this command.
 
 The default calibration on each Mac measures a 24-layer prefix including embeddings.
 On smaller machines supply `--max-layers 8` on B and append it to both join commands.

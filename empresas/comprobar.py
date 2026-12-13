@@ -15,12 +15,10 @@ def check(host, rounds):
             return response.json()
 
         state = api("state")
-        if state["vpn_mode"] or state["active"] or state["balance"] < 3 * rounds:
-            raise RuntimeError("Usá un panel local libre con suficientes créditos de prueba.")
+        if state["vpn_mode"] or state["active"]:
+            raise RuntimeError("Usá un panel local libre.")
         for mode in ("private","federated","community"):
-            before = state["balance"]
-            cost = 3 * rounds if mode == "community" else 0
-            state = api("start", {"mode":mode,"rounds":rounds,"budget":cost})
+            state = api("start", {"mode":mode,"rounds":rounds})
             uid = state["active"]["id"]
             deadline = time.monotonic() + 300 * rounds
             while state["active"]:
@@ -30,10 +28,9 @@ def check(host, rounds):
                 state = api("state")
             run = state["runs"][0]
             assert run["id"] == uid and run["status"] == "completed", run["error"]
-            assert state["balance"] == before - cost
             assert len(run["history"]) == rounds + 1
             assert sum(n["samples"] for n in run["nodes"]) == 160
-            assert sum(n["credits"] for n in run["nodes"]) == cost
+            assert len(run["nodes"]) == 3
             assert all(n["round"] == rounds for n in run["nodes"])
             base = f"/api/runs/{uid}/"
             assert client.get(base+"report").json() == run
@@ -42,7 +39,7 @@ def check(host, rounds):
             pred = api("predict", {"id":uid,"text":"Me cobraron dos veces el mismo pedido."})
             assert pred["id"] == uid and pred["label"] in ("envios","pagos","cuenta","devoluciones")
             print(mode, run["history"][0]["correct"], "→", run["history"][-1]["correct"],
-                  "de 40 ·", run["seconds"], "s ·", cost, "créditos de prueba", flush=True)
+                  "de 40 ·", run["seconds"], "s", flush=True)
 
 
 if __name__ == "__main__":

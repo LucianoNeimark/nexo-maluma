@@ -229,7 +229,6 @@ export function updateProduct(s) {
   main = s
   isOnline = true
   caps = s.capabilities || {}
-  $("#product-link").hidden = !caps.product
   $("#product-legacy").hidden = !!caps.product
   $("#flow").hidden = !caps.product
   if(!caps.product || pending) return

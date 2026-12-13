@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="es-AR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>Nexo · Equipo</title>
+  <link rel="icon" href="/logo.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/equipo.css">
+  <script type="module" src="/equipo.js"></script>
+</head>
+<body>
+  <header><div class="wrap apart">
+    <a class="brand" href="/"><img src="/logo.svg" alt="" width="30" height="30">Nexo</a>
+    <div class="row"><a href="/">Volver a Nexo</a><button id="logout" hidden>Salir</button></div>
+  </div></header>
+  <main class="wrap">
+    <p id="message" role="alert" hidden></p>
+    <section id="access" aria-labelledby="title">
+      <div class="lead">
+        <div class="drawing" aria-hidden="true">
+          <svg viewBox="0 0 340 95" fill="none" stroke-width="1.6">
+            <defs>
+              <g id="mac" stroke="currentColor" stroke-linejoin="round">
+                <rect x="-15" y="-10" width="30" height="20" rx="3" fill="white"/>
+                <path d="M-15 10L-19 14H19L15 10Z" fill="white"/>
+              </g>
+            </defs>
+            <path d="M47 47H283M167 47C225 47 216 15 283 15M167 47C225 47 216 79 283 79"
+              stroke="#79acee" stroke-dasharray="4 4"/>
+            <use href="#mac" x="302" y="13"/><use href="#mac" x="302" y="45"/><use href="#mac" x="302" y="77"/>
+            <path stroke="currentColor" d="M3 40l18-9 18 9-18 9zM3 47l18 9 18-9M3 54l18 9 18-9"/>
+            <g stroke="#fff" fill="#0070f3"><circle cx="86" cy="47" r="4.5"/><circle cx="246" cy="47" r="4.5"/></g>
+            <rect x="140" y="22" width="51" height="51" rx="13" stroke="#d9e5f1" fill="white"/>
+            <image href="/logo.svg" x="151" y="33" width="29" height="29"/>
+          </svg>
+          <div class="apart"><span>Modelo</span><span>Nexo</span><span>Macs del equipo</span></div>
+        </div>
+        <h1 id="title">Nexo coordina el entrenamiento</h1>
+        <p>Cada Mac entrena una copia de Qwen con una parte de los mensajes. Nexo reúne los ajustes, aunque cierres esta pestaña.</p>
+        <small>El equipo usa un conjunto fijo de consultas sintéticas de soporte. El entrenamiento no lee archivos privados.</small>
+      </div>
+      <form class="box" id="access-form" autocomplete="off">
+        <h2>Abrí el panel de tu equipo</h2>
+        <p>Solo para quien coordina. Usá tu archivo privado <code>nexo-equipo.txt</code>.</p>
+        <label class="picker">
+          <input id="operator-file" type="file" accept=".txt,text/plain" aria-label="Seleccionar nexo-equipo.txt">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M12 15V3M6 9l6-6 6 6M4 14v6h16v-6"/></svg>
+          <span id="file-label">Elegir archivo privado</span>
+        </label>
+        <label for="operator-key">O pegá la clave de operador</label>
+        <input id="operator-key" type="password" autocomplete="off" spellcheck="false" autocapitalize="off" placeholder="nxo_…" maxlength="128">
+        <button class="primary wide" id="enter" disabled>Entrar al panel <span aria-hidden="true">→</span></button>
+        <small>La clave se usa en esta pestaña y se borra al salir. El archivo queda en tu dispositivo.</small>
+      </form>
+    </section>
+    <section id="team" hidden aria-labelledby="team-title">
+      <div class="apart heading">
+        <div><h1 id="team-title" tabindex="-1">Clasificación de soporte</h1>
+          <p>Qwen 0,5B · LoRA · 160 mensajes sintéticos para entrenar y 40 para evaluar.</p>
+          <details class="dataset">
+            <summary>¿Qué datos usa el equipo?</summary>
+            <p>Las Macs usan las mismas consultas de soporte incluidas en Nexo, sobre envíos, pagos, devoluciones y cuentas. Antes de trabajar, cada nodo verifica el contenido y el orden de los mensajes mediante una huella SHA-256. El entrenamiento no lee archivos privados.</p>
+          </details>
+        </div>
+        <div class="refresh"><button id="refresh">Actualizar</button><small id="sync" role="status"></small></div>
+      </div>
+      <section class="agent" aria-labelledby="agent-title">
+        <div class="row"><img src="/logo.svg" width="23" height="23" alt=""><h2 id="agent-title">Agente Nexo</h2></div>
+        <div aria-live="polite"><b id="decision"></b><p id="why"></p><p id="recovery" hidden></p></div>
+        <details id="decisions" hidden><summary>Decisiones anteriores</summary><ol id="log"></ol></details>
+        <section id="forecast" aria-labelledby="forecast-title" hidden>
+          <div>
+            <b id="forecast-title"></b>
+            <span id="interrupted" hidden>Interrumpida</span>
+            <p id="choice"></p>
+            <small>Desde el reparto hasta recibir los ajustes, sin contar la evaluación.</small>
+          </div>
+          <div class="times">
+            <span>Estimado</span><meter id="expected-bar" aria-hidden="true"></meter><b id="expected"></b>
+            <span>Observado</span><meter id="actual-bar" aria-hidden="true"></meter><b id="actual"></b>
+          </div>
+          <details id="forecast-details">
+            <summary>Comparar repartos</summary>
+            <div id="allocation" aria-hidden="true" hidden></div>
+            <p id="comparison"></p>
+          </details>
+        </section>
+      </section>
+      <details id="validation">
+        <summary>Ver prueba privada</summary>
+        <div class="validation-body">
+          <div class="apart">
+            <div>
+              <b id="validation-status" role="status"></b>
+              <small>La prueba usa dos procesos en una Mac y guarda sus resultados aparte del entrenamiento del equipo.</small>
+            </div>
+            <button type="button" id="validation-refresh">Actualizar prueba</button>
+          </div>
+          <ol id="validation-history" aria-label="Aciertos de la prueba privada por ronda" hidden></ol>
+          <p id="validation-recovery"></p>
+          <p id="validation-guide" hidden>Abrí <code>Probar-Nexo.command</code> en <code>examples/product</code> y confirmá con <b>Probar Nexo</b>. En la segunda ronda se corta un proceso para que el otro recupere su lote. Al terminar, elegí <b>Actualizar prueba</b>.</p>
+        </div>
+      </details>
+      <div class="grid">
+        <section class="box training">
+          <div class="apart"><h2>Entrenamiento</h2><span id="status" role="status"></span></div>
+          <div class="apart"><b id="round"></b><span id="parts"></span></div>
+          <progress id="progress" hidden aria-label="Avance de la ronda"></progress>
+          <p id="info"></p>
+          <p id="reassign"></p>
+          <div id="network" hidden></div>
+          <form id="run-form">
+            <div class="config">
+              <label for="target">Objetivo de aciertos</label>
+              <div class="row"><input type="number" id="target" min="0" max="40" step="1" value="36" required aria-describedby="target-guide"><span>de 40</span></div>
+              <label for="rounds">Rondas máximas</label>
+              <select id="rounds">
+              <option>1</option><option selected>2</option><option>3</option><option>4</option>
+              <option>5</option><option>6</option><option>7</option><option>8</option>
+              </select>
+            </div>
+            <small id="target-guide">Al alcanzar el objetivo, Nexo se detiene. Usá 0 para completar todas las rondas.</small>
+            <label class="passes" for="optimize"><input id="optimize" type="checkbox">Más pasos locales en equipos grandes</label>
+            <small>Desde 10 nodos compatibles, cada Mac puede recorrer el lote 2 o 5 veces y enviar un solo ajuste. Usa más cómputo.</small>
+            <small id="replace" hidden>Al volver a entrenar se reemplaza el ajuste anterior. Descargalo antes si querés conservarlo.</small>
+            <button type="submit" id="start" class="primary wide">Entrenar</button>
+          </form>
+          <button id="stop" class="wide" hidden>Detener entrenamiento</button>
+        </section>
+        <section class="box results">
+          <div class="apart"><h2>Aciertos por ronda</h2><strong id="score"></strong></div>
+          <div id="chart"></div>
+          <p id="score-note"></p>
+          <button id="download" class="wide" hidden>Descargar ajuste LoRA</button>
+        </section>
+        <section class="box group">
+          <div class="apart"><h2>Nodos del equipo</h2><span id="online"></span></div>
+          <p id="verification"></p>
+          <p id="contributions"></p>
+          <div id="nodes" role="list" aria-label="Rendimiento por nodo"></div>
+          <p id="waiting" hidden></p>
+        </section>
+        <section class="box invitation">
+          <div class="invite-setup">
+            <div class="apart"><h2>Invitá a tu equipo</h2><button id="revoke" hidden>Revocar</button></div>
+            <p id="expiry">Compartí solo el código de aporte, siempre por privado.</p>
+            <p>Compartí <a href="/unirse/">la guía para sumarse</a> y el código por privado. Cada persona puede <a href="/descargar/mac">descargar Nexo</a> y pegarlo en la app sin VPN.</p>
+          </div>
+          <div class="invite-action">
+            <div id="issued" class="row" hidden>
+              <input id="invite-code" aria-label="Código de aporte" type="password" autocomplete="off" readonly>
+              <button id="copy-invite" class="primary">Copiar código</button>
+            </div>
+            <button id="invite" class="primary wide">Generar código de aporte</button>
+            <p id="copy-status" role="status"></p>
+          </div>
+        </section>
+      </div>
+      <footer>Las Macs hacen los cálculos. Podés cerrar el panel y volver a entrar con tu clave para ver el avance.</footer>
+    </section>
+  </main>
+</body>
+</html>

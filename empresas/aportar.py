@@ -54,7 +54,6 @@ def main():
     print(f"Tu Mac usará los pesos locales de Qwen y {red.SHARDS[slot]} consultas ficticias.")
     print("Recibirá el ajuste del modelo y devolverá los parámetros actualizados, el puesto,")
     print("la identificación de la corrida, la ronda y la cantidad de ejemplos. El texto queda acá.")
-    print("Si la corrida se completa, tu puesto recibe un crédito de prueba por ronda, sin valor monetario.")
     if input("\n¿Confirmás el coordinador, el puesto y este aporte? [s/N] ").strip().lower() not in ("s", "sí", "si"):
         print("Cancelado. No te conectaste al coordinador.")
         return

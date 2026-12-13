@@ -55,7 +55,7 @@ def scenario(browser, permission, local, host="http://127.0.0.1:8876"):
     device = page.get_by_role("button", name="Use device location")
     expect(page.locator('[data-node="2"]')).to_contain_text("Device area")
     expect(page.locator('[data-node="3"]')).to_contain_text("Near Tokyo, Japan")
-    expect(page.locator('[data-node="4"]')).to_contain_text("Set location")
+    expect(page.locator('[data-node="4"]')).to_contain_text("Elegir ubicación")
     eligible = local and host.startswith("http://127.")
     if not eligible or permission != "granted":
         expect(row).to_contain_text("Tokyo, Japan")

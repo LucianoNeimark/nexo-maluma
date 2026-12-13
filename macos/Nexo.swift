@@ -91,12 +91,12 @@ private struct NodeView: View {
             if mode == .lab {
                 LabPage().frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
-                VStack(alignment: .leading, spacing: 14) {
+                VStack(alignment: .leading, spacing: 11) {
                     heading
                     hero
                     if mode == .live && nodes.isEmpty { waiting } else { roster }
                     footer
-                }.padding(.horizontal, 24).padding(.vertical, 18)
+                }.padding(.horizontal, 24).padding(.vertical, 15)
             }
         }
         .font(.system(size: 13)).foregroundStyle(ink)
@@ -199,7 +199,7 @@ private struct NodeView: View {
                         action:{selected=$0})
                 .frame(maxWidth:460,maxHeight:.infinity)
         }.padding(.leading,26).padding(.trailing,14).padding(.vertical,12)
-        .frame(maxWidth:.infinity).frame(height:184)
+        .frame(maxWidth:.infinity).frame(height:174)
         .foregroundStyle(.white)
         .background(LinearGradient(colors:[ink,Color(red:0.06,green:0.235,blue:0.23)],
                                    startPoint:.leading,endPoint:.trailing),in:RoundedRectangle(cornerRadius:18))
@@ -216,7 +216,8 @@ private struct NodeView: View {
     }
     private var waiting: some View {
         VStack(spacing:13) {
-            if session.running && !session.phase.connected { ProgressView().controlSize(.small) }
+            if session.phase == .paused { Image(systemName: "pause.circle").font(.largeTitle) }
+            else if session.running && !session.phase.connected { ProgressView().controlSize(.small) }
             Text(session.running ? session.phase.title : session.phase == .error ? "Revisá la conexión" : "Conectá esta Mac al equipo")
                 .font(.system(size:20,weight:.semibold))
             Text(session.message.isEmpty ? "Necesitás la IP privada y la clave del coordinador de Nexo." : session.message)
@@ -240,7 +241,7 @@ private struct NodeView: View {
                 Spacer()
                 if demo, let node = chosen {
                     Text(node.title).fontWeight(.medium).foregroundStyle(muted)
-                    Button(node.online ? "Simular salida" : "Reconectar") { preview.flip(node.id) }
+                    Button(node.online ? "Simular salida" : "Simular regreso") { preview.flip(node.id) }
                 } else {
                     Text(past ? "24 pasos completados" : "Ejemplos aceptados en esta ronda")
                         .font(.system(size:12)).foregroundStyle(muted)
@@ -248,9 +249,9 @@ private struct NodeView: View {
             }.frame(height:42).padding(.horizontal,18)
             HStack(spacing:12) {
                 col(past ? "Equipo" : "Nodo",146)
-                col(past ? "Capas" : "Estado",102)
-                Text(past ? "Parte del modelo" : "Parte de la ronda").frame(maxWidth:.infinity,alignment:.leading)
-                col(past ? "Cantidad" : "Ejemplos",75,.trailing)
+                col(past ? "Tramo" : "Estado",102)
+                Text(past ? "Porcentaje de capas" : "Parte de la ronda").frame(maxWidth:.infinity,alignment:.leading)
+                col(past ? "N.º de capas" : "Ejemplos",75,.trailing)
                 col(past ? "Pesos" : "Cómputo",90,.trailing)
                 col(past ? "Pico MLX" : "Ejemplos/s",86,.trailing)
             }.font(.system(size:12,weight:.medium)).foregroundStyle(muted)
@@ -306,9 +307,9 @@ private struct NodeView: View {
                 col("\(item.work)",75,.trailing).fontWeight(.semibold)
                 col(past ? item.weights : item.seconds>0 ? decimal(item.seconds,2)+" s" : "—",90,.trailing)
                 col(past ? item.peak : item.rate.map { decimal($0) } ?? "—",86,.trailing)
-            }.monospacedDigit().padding(.horizontal,18).frame(height:past ? 53:47)
+            }.monospacedDigit().padding(.horizontal,18).frame(height:past ? 49:39)
                 .background(highlight == item.id ? color.opacity(0.07) : Color.white)
-                .overlay(alignment:.bottom) {Divider().opacity(0.65)}
+                .overlay(alignment:.bottom) { line.opacity(0.70).frame(height:0.5) }
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain).accessibilityAddTraits(highlight == item.id ? .isSelected:[])
@@ -317,13 +318,13 @@ private struct NodeView: View {
         HStack(spacing:8) {
             Image(systemName:"info.circle").foregroundStyle(green)
             if past {
-                Text("Las tres Mac procesaron 10 entradas cada una. La parte del modelo mide capas, no uso de GPU.")
+                Text("Cada Mac procesó 10 entradas. Los porcentajes indican la proporción de capas. El ajuste LoRA se hizo en las capas 44–47.")
             } else if demo {
-                Text("Cada nodo suma ejemplos ficticios. Al salir conserva su aporte y deja de sumar.")
+                Text(nodes.count > 4 ? "El tamaño de cada punto indica su velocidad. Elegí un nodo para simular su salida o regreso." : "Elegí un nodo para simular su salida o regreso. Conserva su aporte al salir.")
             } else if session.running {
                 Text(session.message).lineLimit(1)
                 Spacer()
-                Text("Última ronda · tiempo acumulado por nodo").lineLimit(1)
+                Text("Tiempo informado por nodo · ronda actual").lineLimit(1)
             } else {
                 Text("Solo redes de confianza por VPN. Hasta ocho nodos de clasificación por coordinador.")
             }
@@ -364,6 +365,7 @@ private struct NetworkPlot: View {
         GeometryReader { geo in
             let center=CGPoint(x:geo.size.width/2,y:geo.size.height/2)
             let small = nodes.count > 16
+            let fastest = nodes.compactMap(\.rate).max() ?? 1
             ZStack {
                 TimelineView(.animation(minimumInterval:1.0/24.0,paused:!moving)) { time in
                     Canvas { ctx,size in
@@ -378,7 +380,7 @@ private struct NetworkPlot: View {
                             path.move(to:end); path.addLine(to:center)
                             let active=node.id==selected
                             let color=past ? accents[i] : mint
-                            ctx.stroke(path,with:.color(color.opacity(active ? 0.98 : node.online ? 0.35:0.11)),
+                            ctx.stroke(path,with:.color(color.opacity(!node.online ? 0.25 : active ? 0.98 : past ? 0.78 : 0.35)),
                                        style:StrokeStyle(lineWidth:active ? 2:1,dash:node.online ? []:[3,5]))
                             if moving && node.status=="training" {
                                 let t=(time.date.timeIntervalSinceReferenceDate*0.56+Double(i)*0.21).truncatingRemainder(dividingBy:1)
@@ -390,6 +392,8 @@ private struct NetworkPlot: View {
                 }.allowsHitTesting(false)
                 ForEach(Array(nodes.enumerated()),id:\.element.id) { i, node in
                     let active = node.id==selected
+                    let relative = node.online ? (node.rate ?? fastest * 0.35) / fastest : 0.0
+                    let diameter: CGFloat = small ? 5 + relative * 6 : 9 + relative * 9
                     Button { action(node.id) } label: {
                         if nodes.count<=4 {
                             VStack(spacing:2) {
@@ -400,7 +404,7 @@ private struct NetworkPlot: View {
                                 .background(active ? mint : Color(red:0.13,green:0.32,blue:0.32),in:RoundedRectangle(cornerRadius:10))
                         } else {
                             Circle().fill(node.online ? active ? Color.white : mint : muted)
-                                .frame(width:small ? 9:14,height:small ? 9:14)
+                                .frame(width:diameter,height:diameter)
                                 .overlay(Circle().stroke(active ? mint : Color.clear,lineWidth:2).padding(-3))
                                 .frame(width:small ? 16:24,height:small ? 16:24)
                                 .contentShape(Circle())
@@ -426,6 +430,7 @@ private struct ConnectionView: View {
     let didStart: () -> Void
     @State private var key = ""
     @State private var shareLocation = false
+    @State private var keepAwake = false
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -451,12 +456,14 @@ private struct ConnectionView: View {
                 Text("Si activás esta opción, el coordinador verá la ciudad de referencia de tu huso horario. Con permiso de macOS, se actualizará una vez a tu zona redondeada a 0,1°.")
                     .font(.caption).foregroundStyle(muted).fixedSize(horizontal: false, vertical: true)
             }
+            PowerToggle(enabled: $keepAwake)
             Divider()
             HStack {
                 Spacer()
                 Button("Cancelar") { dismiss() }.keyboardShortcut(.cancelAction)
                 Button("Conectar") {
-                    session.start(ip: address, token: key, shareLocation: shareLocation)
+                    session.start(ip: address, token: key, shareLocation: shareLocation, keepAwake: keepAwake)
+                    keepAwake = false
                     key = ""
                     shareLocation = false
                     didStart()

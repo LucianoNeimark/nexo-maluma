@@ -43,13 +43,14 @@ def test_admin_local_lifecycle(tmp_path):
         app, _ = demo.apps(p)
         async with app.router.lifespan_context(app), httpx.AsyncClient(
                 transport=httpx.ASGITransport(app=app), base_url=LOCAL) as client:
-            job = {"mode":"community", "rounds":2, "budget":6}
+            job = {"mode":"community", "rounds":2}
             assert (await client.post("/api/start", json=job)).status_code == 403
             assert (await client.get("/api/state", headers={"host": "otro"})).status_code == 403
             assert (await client.post("/api/start", json=job,
                                       headers={**HEADERS,"Origin":"https://otro"})).status_code == 403
             client.headers.update(HEADERS)
-            assert (await client.post("/api/start", json={**job,"budget":5})).status_code == 422
+            for bad in ({"mode":"public"}, {"rounds":0}, {"rounds":13}, {"rounds":True}):
+                assert (await client.post("/api/start", json={**job, **bad})).status_code == 422
             bad = await client.post("/api/start", json={**job,"rows":"no devolver"})
             assert bad.status_code == 422 and "no devolver" not in bad.text
             for mode in red.NAMES:
@@ -57,6 +58,10 @@ def test_admin_local_lifecycle(tmp_path):
                 await p.task
                 run = p.runs[0]
                 assert run["status"] == "completed" and len(run["history"]) == 3
+                assert {"budget", "sponsor", "credits"}.isdisjoint(run)
+                assert len(run["nodes"]) == 3 and all(
+                    {"account", "credits"}.isdisjoint(node) and node["round"] == 2 for node in run["nodes"]
+                )
                 uid = run["id"]
                 for file in ("report", "adapter", "patch"):
                     result = await client.get(f"/api/runs/{uid}/{file}")
@@ -65,8 +70,8 @@ def test_admin_local_lifecycle(tmp_path):
                 assert (await client.post("/api/predict", json=query)).json()["label"] == "pagos"
                 p.adapter(uid).write_bytes(b"changed")
                 assert (await client.post("/api/predict", json=query)).status_code == 409
-            assert p.state()["balance"] == 114
-            assert build(tmp_path).state()["balance"] == 114
+            assert "balance" not in p.state() and "accounts" not in p.state()
+            assert build(tmp_path).state()["runs"] == p.state()["runs"]
     asyncio.run(scenario())
 
 
@@ -82,7 +87,7 @@ def test_federation_slots_replay_stop_and_no_raw_rows(tmp_path):
             for bad in ({}, {"local_data":True,"slot":2}, {"local_data":True,"mode":"private"}):
                 r = await node.post("/worker/poll", headers=auth[0], json=bad)
                 assert r.status_code == 422 and not any(p.state()["online"])
-            req = demo.Start(mode="federated", rounds=1, budget=0)
+            req = demo.Start(mode="federated", rounds=1)
             p.start(req)
             while not p.pending:
                 await asyncio.sleep(0.01)
@@ -101,5 +106,5 @@ def test_federation_slots_replay_stop_and_no_raw_rows(tmp_path):
             p.start(req)
             p.cancel()
             await p.task
-            assert p.runs[0]["status"] == "stopped" and p.state()["balance"] == 120
+            assert p.runs[0]["status"] == "stopped" and "credits" not in p.runs[0]
     asyncio.run(scenario())

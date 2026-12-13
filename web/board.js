@@ -1,9 +1,9 @@
-import {esc, icon, online, pct, num} from "./report.js"
+import {esc, icon, online, porcentaje as pct, numero as num, nodeName} from "./report.js"
 import {canLocate, estimatedPlace, locateDevice, pickCity, placeName, placeSource} from "./places.js"
 
 const byId = id => document.getElementById(id)
 const filters = document.querySelectorAll("[data-log]")
-const display = {training:"Training", evaluating:"Evaluating", ready:"Idle", done:"Update received", offline:"Offline", completed:"Complete", failed:"Failed", stopped:"Stopped", idle:"Idle"}
+const display = {training:"Entrenando", evaluating:"Evaluando", ready:"Listo", done:"Ajuste recibido", offline:"Sin conexión", completed:"Completado", failed:"Error", stopped:"Detenido", idle:"Listo"}
 let state, selected = "nodes", signature
 
 // Only manual choices persist in this tab. Local workers share the same machine.
@@ -70,7 +70,7 @@ function showPlaces(force = false) {
   if (!force && lastPoints === signature) return
   lastPoints = signature
   const first = points[0]
-  byId("map-caption").textContent = first ? [placeSource(first),first.country].filter(Boolean).join("  /  ") : "Fig. 01  /  Network illustration"
+  byId("map-caption").textContent = first ? [placeSource(first),first.country].filter(Boolean).join("  /  ") : "Fig. 01  /  Ilustración de la red"
   art.setAttribute("aria-label",first ? "Node locations: " +
     points.map(p=>placeSource(p)+" · "+placeName(p)+" ×"+p.total).join(". ") :
     "Illustration of a network connecting nodes around the world")
@@ -83,17 +83,17 @@ function showPlaces(force = false) {
 
 function nodeRow(n) {
   const place = placeFor(n)
-  const title = place ? placeName(place) : "Set location"
+  const title = place ? placeName(place) : "Elegir ubicación"
   const detail = place?.source ? placeSource(place) : ""
   const full = detail ? detail+" · "+title : title
   const label = place ? "Show " + full + " on the globe" : "Set location for " + n.name
-  return '<div class="log-row log-node"><span class="log-title">'+icon("Cpu")+esc(n.name)+'</span>'+
-    '<span class="log-detail">'+esc(n.chip || "Unknown processor")+'</span>'+
+  return '<div class="log-row log-node"><span class="log-title">'+icon("Cpu")+esc(nodeName(n))+'</span>'+
+    '<span class="log-detail">'+esc(n.chip || "Procesador desconocido")+'</span>'+
     '<div class="log-location" data-node="'+esc(n.id)+'"><button data-place="'+(place?"focus":"set")+
     '" aria-label="'+esc(label)+'" title="'+esc(full)+'">'+pin+'<span>'+esc(title)+
     (detail ? '<small>'+esc(detail)+'</small>' : '')+'</span></button>'+
-    (place ? '<button data-place="set" aria-label="Edit location for '+esc(n.name)+'" title="Edit location">'+icon("Settings2")+'</button>' : "")+
-    '</div><span class="log-value">'+indicator(n.status)+esc(display[n.status] || "Idle")+'</span></div>'
+    (place ? '<button data-place="set" aria-label="Edit location for '+esc(nodeName(n))+'" title="Edit location">'+icon("Settings2")+'</button>' : "")+
+    '</div><span class="log-value">'+indicator(n.status)+esc(display[n.status] || "Listo")+'</span></div>'
 }
 
 byId("board-feed").addEventListener("click", event => {
@@ -148,18 +148,18 @@ function draw() {
     rows = [...(s.workers || [])].sort((a,b)=>a.name.localeCompare(b.name)).map(nodeRow)
   } else if (selected === "rounds") {
     rows = [...(s.history || [])].reverse().map(h=>line("Layers3",
-      h.round === 0 ? "Base model" : "Round "+h.round,
-      h.loss==null ? "No loss data" : "Loss "+num(h.loss,3),
-      h.accuracy==null ? "—" : pct(h.accuracy)+" accuracy"))
+      h.round === 0 ? "Modelo base" : "Ronda "+h.round,
+      h.loss==null ? "Sin datos de pérdida" : "Pérdida "+num(h.loss,3),
+      h.accuracy==null ? "—" : pct(h.accuracy)+" de aciertos"))
   } else {
-    rows = [line("Package", "Qwen2.5 0.5B", "LoRA · 4-bit", display[s.status] || "Idle")]
-    if (s.available_run) rows.push(line("Check", "Available adapter", s.available_run.slice(0,12), "Local"))
+    rows = [line("Package", "Qwen2.5 0.5B", "LoRA · 4-bit", display[s.status] || "Listo")]
+    if (s.available_run) rows.push(line("Check", "Adaptador disponible", s.available_run.slice(0,12), "Local"))
     if (s.candidate_run && s.candidate_run !== s.available_run)
-      rows.push(line("FlaskConical", "Candidate", s.candidate_run.slice(0,12), "Inactive"))
-    if (s.checkpoint) rows.push(line("Database","Checkpoint","Round "+s.checkpoint.round,
-      s.checkpoint.resumable ? "Resumable" : "Saved"))
+      rows.push(line("FlaskConical", "Candidato", s.candidate_run.slice(0,12), "Inactivo"))
+    if (s.checkpoint) rows.push(line("Database","Checkpoint", "Ronda "+s.checkpoint.round,
+      s.checkpoint.resumable ? "Se puede retomar" : "Guardado"))
   }
-  const missing = selected==="nodes" ? "Waiting for the first node to connect." : "Metrics will appear when training starts."
+  const missing = selected==="nodes" ? "Esperando el primer nodo." : "Las métricas aparecen al empezar a entrenar."
   byId("board-feed").innerHTML = rows.join("") || '<p class="log-empty">'+missing+'</p>'
 }
 
@@ -174,7 +174,7 @@ export function unavailable() {
   state = null
   showPlaces()
   signature = undefined
-  byId("board-mode").textContent = "Disconnected"
+  byId("board-mode").textContent = "Sin conexión"
   byId("board-feed").textContent = ""
   byId("log-nodes").textContent = byId("log-rounds").textContent = "—"
 }
@@ -187,12 +187,8 @@ export function updateBoard(s) {
   state = {...s, workers:[...(s.workers || [])]}
   showPlaces()
   locateIfAllowed()
-  const product = !!s.capabilities?.product
-  byId("home-start").href = product ? "#producto" : "#entrenamiento"
-  byId("home-start").querySelector("span").textContent = product ? (s.capabilities?.business ? "Train a model" : "Scan a repo") : "View cluster"
-  byId("home-engines").hidden = !product
   const count = online({workers:s.workers || []}).length
-  byId("board-mode").textContent = s.mode === "vpn" ? "VPN enabled" : "1 machine · Local nodes"
+  byId("board-mode").textContent = s.mode === "vpn" ? "Red privada" : "Una Mac · Nodos locales"
   byId("log-nodes").textContent = count
   byId("log-rounds").textContent = (s.history || []).filter(h=>h.round>0).length
   draw()

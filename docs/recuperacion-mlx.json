@@ -1,0 +1,365 @@
+{
+  "validation": true,
+  "rounds": 8,
+  "status": "completed",
+  "history": [
+    {
+      "round": 0,
+      "correct": 13,
+      "total": 40,
+      "loss": 1.4058743238449096
+    },
+    {
+      "round": 1,
+      "correct": 24,
+      "total": 40,
+      "loss": 1.2665374517440795,
+      "samples": 160,
+      "parts": 2,
+      "attempts": 2,
+      "reassigned": 0,
+      "recoverySeconds": 0,
+      "trainSeconds": 7.436,
+      "measurements": [
+        {
+          "slot": 3,
+          "count": 80,
+          "compute": 4.1143737499951385,
+          "total": 6.956,
+          "cached": false,
+          "peers": 2,
+          "extra": false
+        },
+        {
+          "slot": 4,
+          "count": 80,
+          "compute": 5.916500457999064,
+          "total": 7.436,
+          "cached": false,
+          "peers": 2,
+          "extra": false
+        }
+      ],
+      "sizes": [
+        80,
+        80
+      ]
+    },
+    {
+      "round": 2,
+      "correct": 30,
+      "total": 40,
+      "loss": 0.712611448764801,
+      "samples": 160,
+      "parts": 2,
+      "attempts": 3,
+      "reassigned": 1,
+      "recoverySeconds": 16.613,
+      "trainSeconds": 26.7,
+      "measurements": [
+        {
+          "slot": 3,
+          "count": 80,
+          "compute": 1.9788711669971235,
+          "total": 8.143,
+          "cached": true,
+          "peers": 2,
+          "extra": false
+        },
+        {
+          "slot": 3,
+          "count": 80,
+          "compute": 3.7434107919980306,
+          "total": 9.435,
+          "cached": false,
+          "peers": 1,
+          "extra": true
+        }
+      ],
+      "sizes": [
+        80,
+        80
+      ]
+    },
+    {
+      "round": 3,
+      "correct": 33,
+      "total": 40,
+      "loss": 0.4202181756496429,
+      "samples": 160,
+      "parts": 1,
+      "attempts": 1,
+      "reassigned": 0,
+      "recoverySeconds": 0,
+      "trainSeconds": 9.756,
+      "measurements": [
+        {
+          "slot": 3,
+          "count": 160,
+          "compute": 7.532672000001185,
+          "total": 9.756,
+          "cached": false,
+          "peers": 1,
+          "extra": false
+        }
+      ],
+      "sizes": [
+        160
+      ]
+    },
+    {
+      "round": 4,
+      "correct": 37,
+      "total": 40,
+      "loss": 0.4571384906768799,
+      "samples": 160,
+      "parts": 1,
+      "attempts": 1,
+      "reassigned": 0,
+      "recoverySeconds": 0,
+      "trainSeconds": 11.603,
+      "measurements": [
+        {
+          "slot": 3,
+          "count": 160,
+          "compute": 8.071021542011295,
+          "total": 11.603,
+          "cached": false,
+          "peers": 1,
+          "extra": false
+        }
+      ],
+      "sizes": [
+        160
+      ]
+    },
+    {
+      "round": 5,
+      "correct": 27,
+      "total": 40,
+      "loss": 0.9182671666145324,
+      "samples": 160,
+      "parts": 1,
+      "attempts": 1,
+      "reassigned": 0,
+      "recoverySeconds": 0,
+      "trainSeconds": 9.141,
+      "measurements": [
+        {
+          "slot": 3,
+          "count": 160,
+          "compute": 4.230061166017549,
+          "total": 9.141,
+          "cached": false,
+          "peers": 1,
+          "extra": false
+        }
+      ],
+      "sizes": [
+        160
+      ]
+    },
+    {
+      "round": 6,
+      "correct": 35,
+      "total": 40,
+      "loss": 0.3993546962738037,
+      "samples": 160,
+      "parts": 1,
+      "attempts": 1,
+      "reassigned": 0,
+      "recoverySeconds": 0,
+      "trainSeconds": 6.261,
+      "measurements": [
+        {
+          "slot": 3,
+          "count": 160,
+          "compute": 4.017903833009768,
+          "total": 6.261,
+          "cached": false,
+          "peers": 1,
+          "extra": false
+        }
+      ],
+      "sizes": [
+        160
+      ]
+    },
+    {
+      "round": 7,
+      "correct": 35,
+      "total": 40,
+      "loss": 0.48374342918395996,
+      "samples": 160,
+      "parts": 1,
+      "attempts": 1,
+      "reassigned": 0,
+      "recoverySeconds": 0,
+      "trainSeconds": 8.183,
+      "measurements": [
+        {
+          "slot": 3,
+          "count": 160,
+          "compute": 4.304843250021804,
+          "total": 8.183,
+          "cached": false,
+          "peers": 1,
+          "extra": false
+        }
+      ],
+      "sizes": [
+        160
+      ]
+    },
+    {
+      "round": 8,
+      "correct": 35,
+      "total": 40,
+      "loss": 0.487736913561821,
+      "samples": 160,
+      "parts": 1,
+      "attempts": 1,
+      "reassigned": 0,
+      "recoverySeconds": 0,
+      "trainSeconds": 7.444,
+      "measurements": [
+        {
+          "slot": 3,
+          "count": 160,
+          "compute": 3.81388150001294,
+          "total": 7.444,
+          "cached": false,
+          "peers": 1,
+          "extra": false
+        }
+      ],
+      "sizes": [
+        160
+      ]
+    }
+  ],
+  "forecasts": [
+    {
+      "expected": 7.436,
+      "equal": 7.436,
+      "candidates": 19,
+      "actual": 26.7,
+      "sizes": [
+        80,
+        80
+      ],
+      "interrupted": true,
+      "round": 2,
+      "slots": [
+        3,
+        4
+      ]
+    },
+    {
+      "expected": 11.98969912549993,
+      "equal": 11.98969912549993,
+      "candidates": 1,
+      "actual": 9.756,
+      "sizes": [
+        160
+      ],
+      "interrupted": false,
+      "round": 3,
+      "slots": [
+        3
+      ]
+    },
+    {
+      "expected": 10.76357187534085,
+      "equal": 10.76357187534085,
+      "candidates": 1,
+      "actual": 11.603,
+      "sizes": [
+        160
+      ],
+      "interrupted": false,
+      "round": 4,
+      "slots": [
+        3
+      ]
+    },
+    {
+      "expected": 11.133516062579682,
+      "equal": 11.133516062579682,
+      "candidates": 1,
+      "actual": 9.141,
+      "sizes": [
+        160
+      ],
+      "interrupted": false,
+      "round": 5,
+      "slots": [
+        3
+      ]
+    },
+    {
+      "expected": 11.63858402648929,
+      "equal": 11.63858402648929,
+      "candidates": 1,
+      "actual": 6.261,
+      "sizes": [
+        160
+      ],
+      "interrupted": false,
+      "round": 6,
+      "slots": [
+        3
+      ]
+    },
+    {
+      "expected": 7.336211405626672,
+      "equal": 7.336211405626672,
+      "candidates": 1,
+      "actual": 8.183,
+      "sizes": [
+        160
+      ],
+      "interrupted": false,
+      "round": 7,
+      "slots": [
+        3
+      ]
+    },
+    {
+      "expected": 7.518873183303466,
+      "equal": 7.518873183303466,
+      "candidates": 1,
+      "actual": 7.444,
+      "sizes": [
+        160
+      ],
+      "interrupted": false,
+      "round": 8,
+      "slots": [
+        3
+      ]
+    }
+  ],
+  "disconnect": {
+    "signal": "SIGKILL",
+    "round": 2,
+    "lost_samples": 80,
+    "survivor_batches": [
+      80,
+      80
+    ],
+    "disconnect_to_reassignment_s": 18.8642
+  },
+  "reference": {
+    "rounds": 8,
+    "max_loss_difference": 0.0,
+    "identical_weights": true
+  },
+  "bestRound": 4,
+  "adapter_sha256": "3ed275ad77cbf0d85c97373921c30b7e0c70ae09c1d6a02da2a5a6a428625fc1",
+  "local_eval": {
+    "correct": 37,
+    "total": 40,
+    "loss": 0.4571384906768799
+  }
+}

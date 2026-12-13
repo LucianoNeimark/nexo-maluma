@@ -31,7 +31,7 @@ chmod 755 "$resources/runtime"
 
 xcrun swift macos/Icon.swift "$stage/Nexo.iconset"
 iconutil --convert icns "$stage/Nexo.iconset" --output "$resources/Nexo.icns"
-xcrun swiftc -O -target arm64-apple-macosx14.0 -parse-as-library macos/{Session,Contributions,Nexo}.swift \
+xcrun swiftc -O -target arm64-apple-macosx14.0 -parse-as-library macos/{PowerSession,Session,Contributions,Nexo}.swift \
     -o "$app/Contents/MacOS/NexoNodo"
 # A local ad-hoc signature is not a Developer ID or notarization.
 codesign --force --sign - --timestamp=none "$app"

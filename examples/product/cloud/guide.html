@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="es-AR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#ffffff">
+  <meta name="description" content="Descargá Nexo para Mac y aprendé a entrenar en equipo por rondas o por capas.">
+  <title>@@TITLE@@ · Nexo</title>
+  <link rel="icon" href="/logo.svg">
+  <link rel="preload" as="font" href="/geist.woff2" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/guide.css">
+  <script src="/guide.js" defer></script>
+</head>
+<body class="@@ROLE@@">
+  <header>
+    <a class="brand" href="/" aria-label="Inicio de Nexo">
+      <img src="/logo.svg" alt="" width="25" height="25">Nexo
+    </a>
+    <nav aria-label="Elegí tu rol">
+      <a href="/unirse/" @@GUEST@@>Aportar</a>
+      <a href="/coordinar/" @@HOST@@>Coordinar</a>
+    </nav>
+    <a class="back" href="/">
+      <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M16 10H4m5-5-5 5 5 5"/></svg>Volver al inicio
+    </a>
+  </header>
+  <main>
+    <section class="intro">
+      <div class="eyebrow">Nexo para Mac</div>
+      <h1>@@HEADING@@</h1>
+      <p>@@IDEA@@</p>
+      <a class="action" href="/descargar/mac">Descargar para Mac <svg aria-hidden="true" width="18" height="18" viewBox="0 0 20 20"><path d="M10 2v11m-4-4 4 4 4-4M3 13v4h14v-4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
+      <div class="requirements">Un solo ZIP para coordinar o sumarte.<br>Apple Silicon · macOS 14 o posterior</div>
+      <p class="signature">Firma local, sin notarización de Apple. Si macOS bloquea la apertura, no saltees el bloqueo.</p>
+      <details class="package-info">
+        <summary>¿Cómo verifico la descarga?</summary>
+        @@PACKAGE@@
+      </details>
+      <figure>
+        <svg class="diagram" viewBox="0 0 420 139" role="img" aria-label="Las Macs intercambian datos con la coordinadora. Tu Mac aparece en azul.">
+          <defs>
+            <g id="mac" stroke="currentColor" stroke-linejoin="round">
+              <rect x="-37" y="-28" width="74" height="51" rx="4" fill="white" stroke-width="1.6"/>
+              <rect x="-33" y="-24" width="66" height="43" rx="1.4" fill="currentColor" fill-opacity=".035" stroke-opacity=".48"/>
+              <path d="M-44 23H44L41 27Q40 28 36 28H-36Q-40 28-41 27Z" fill="white" stroke-width="1.5"/>
+              <path d="M-9 23l1 2H8l1-2" fill="none"/>
+            </g>
+            <g id="chip" stroke="currentColor" fill="none" stroke-width="1.4" stroke-linecap="round">
+              <rect x="-9" y="-11" width="18" height="18" rx="2"/><rect x="-4.5" y="-6.5" width="9" height="9" rx="1"/>
+              <path d="M-5-14v3m5-3v3m5-3v3M-5 7v3m5-3v3m5-3v3M-12-7h3m-3 5h3m-3 5h3M9-7h3m-3 5h3m-3 5h3"/>
+            </g>
+          </defs>
+          <g class="wires">
+            <path d="M94 69H133Q141 69 141 61V53Q141 45 149 45H170"/>
+            <path d="M326 69H287Q279 69 279 61V53Q279 45 271 45H250"/>
+            <path d="M90 80H148Q157 80 157 71V66H170M330 80H272Q263 80 263 71V66H250"/>
+          </g>
+          <g fill="#0055ff"><rect x="115" y="66.5" width="5" height="5" rx="1"/><rect x="294" y="77.5" width="5" height="5" rx="1"/></g>
+          <g class="machine left" transform="translate(54 72)">
+            <use href="#mac"/><use href="#chip"/>
+            <text class="guest-only" y="51">Tu Mac</text><text class="host-only" y="51">Participante</text>
+          </g>
+          <g class="machine center" transform="translate(210 50) scale(1.12)">
+            <use href="#mac"/>
+            <path d="M0-14 13-7 0 0-13-7ZM-13-2 0 5 13-2M-13 3 0 10 13 3" stroke="currentColor" stroke-width="1.5" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
+            <text class="guest-only" y="49">Coordinadora</text><text class="host-only" y="49">Tu Mac</text>
+          </g>
+          <g class="machine" transform="translate(366 72)">
+            <use href="#mac"/><use href="#chip"/><text y="51">Participante</text>
+          </g>
+        </svg>
+        <figcaption>En el entrenamiento por capas, las Macs comparten y verifican el adaptador final. Participá solo con personas de confianza.</figcaption>
+      </figure>
+    </section>
+    <section class="steps" aria-label="Instrucciones">
+      @@STEPS@@
+    </section>
+  </main>
+  <footer>
+    <span>Mantené privado el código de invitación.</span>
+    <button type="button" data-copy="link" class="copy">Copiar guía para aportar</button>
+  </footer>
+  <div id="notice" role="status" hidden></div>
+  <dialog aria-labelledby="fallback-title">
+    <button class="close" type="button" aria-label="Cerrar">×</button>
+    <h2 id="fallback-title">Copiá este texto</h2>
+    <pre tabindex="0"></pre>
+  </dialog>
+</body>
+</html>
