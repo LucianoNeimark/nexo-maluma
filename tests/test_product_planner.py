@@ -167,3 +167,100 @@ def test_malformed_history_never_overwrites_file(tmp_path):
         result = call(client, "plan").json()
         assert not result["saved"] and result["engine"] == "fedavg"
         assert path.read_text() == "broken"
+
+
+def test_rounds_learn_only_from_stable_completed_play(tmp_path, monkeypatch):
+    from nexo.product import transitions
+
+    app = panel(tmp_path)
+    group = Group(app, tmp_path)
+    main = dict(app.state.main, revision="v1", task_id="private-task", rounds=2)
+    current = {}
+    monkeypatch.setattr(transitions, "profile", lambda *args: "a" * 64)
+    monkeypatch.setattr(transitions, "read_checkpoint", lambda *args: current.copy())
+    monkeypatch.setattr(planner, "POLL_SECONDS", 0)
+    forecasts = []
+
+    async def run(uid, case):
+        state = dict(main, run=uid)
+        job = dict(engine="fedavg", task_id=main["task_id"], run=uid, retried=False)
+        group.last = job
+        steps = iter([1, 1, 2])
+
+        async def exchange(*args):
+            step = next(steps)
+            if step == 2:
+                forecasts.append((job.get("dynamics") or {}).get("next"))
+            history = [dict(round=0, correct=13, total=40)]
+            for i in range(1, step+1):
+                attempts = 2 if case == "retry" else 1
+                history.append(dict(round=i, samples=160, total=40, correct=15+i,
+                                    contributions=[dict(worker="private", attempts=attempts)]))
+            current.update(state, round=step, history=history, elapsed=step*3)
+            if case == "other":
+                current["task_id"] = "other"
+            result = dict(state, status="completed" if step == 2 else "training",
+                          round=step, checkpoint=dict(round=step, id="mock"))
+            if case == "drop":
+                result["workers"] = []
+            if case == "gap":
+                result["checkpoint"]["round"] = 2
+            return result
+
+        monkeypatch.setattr(planner, "exchange", exchange)
+        await group.follow(job, monitor=transitions.Monitor(tmp_path, state))
+
+    async def scenario():
+        for case in ("retry", "other", "drop", "gap"):
+            await run(case, case)
+            assert not group.traces.rows
+        for uid in ("one", "two", "three"):
+            await run(uid, "ok")
+        assert all(p is None for p in forecasts[:-1])
+        assert forecasts[-1]["round"] == 2 and forecasts[-1]["correct"] == 17
+        assert group.last["dynamics"] == dict(
+            next=None, scored=1, seconds_mae=0, pace_mae=0, correct_mae=0,
+            steps=[dict(round=2, before=16, total=40, seen=2, correct=17, seconds=3,
+                        actual=17, actual_seconds=3)])
+        assert len(planner.RoundMemory(tmp_path).rows) == 3
+        raw = group.traces.path.read_text()
+        assert all(s not in raw for s in ("private", "personal", "task_id", "one", "three"))
+
+    asyncio.run(scenario())
+
+
+def test_forecast_is_read_only_and_survives_damaged_history(tmp_path):
+    path = tmp_path / ".nexo-dynamics.json"
+    path.write_text('[{"run":"invalid"}]')
+    app = panel(tmp_path)
+    with local(app) as client:
+        assert call(client, "forecast").json() == {"run": None, "dynamics": None}
+        assert call(client, "plan").json()["engine"] == "fedavg"
+        assert not call(client, "plan").json()["saved"]
+        assert path.read_text() == '[{"run":"invalid"}]'
+        assert app.state.log == []
+
+
+def test_projection_profile_uses_bound_manifest_without_examples(tmp_path):
+    import hashlib
+    import json
+
+    from nexo.product.transitions import profile
+    from nexo.tasks import _fingerprint
+
+    def key(uid, train="x", validation="y", test="z", change=False):
+        task_id = uid * 32
+        folder = tmp_path / "tasks" / task_id
+        folder.mkdir(parents=True)
+        raw = json.dumps(dict(task_id=task_id, sha256={
+            "train.jsonl": train, "eval.jsonl": validation, "test.jsonl": test})).encode()
+        (folder / "task.json").write_bytes(raw + (b" " if change else b""))
+        meta = dict(fingerprint=_fingerprint(hashlib.sha256(raw).hexdigest()), partition_indices=[[0]])
+        return profile(tmp_path, meta, dict(task_id=task_id, rounds=3, samples=1, workers=[]))
+
+    reference = key("a")
+    assert key("b", test="different") == reference
+    assert key("c", validation="different") != reference
+    assert key("d", train="different") != reference
+    with pytest.raises(ValueError):
+        key("e", change=True)

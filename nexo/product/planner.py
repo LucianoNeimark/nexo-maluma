@@ -10,10 +10,11 @@ import httpx
 from fastapi import APIRouter, HTTPException
 from pydantic import Field
 
-from . import parity
+from . import dynamics, parity
 from .datasets import Payload, load_split
 from .evaluation import _client
 from .replacement import API
+from .transitions import Monitor
 from .world import ACTIVE, observation, plan, positive, workers
 
 POLL_SECONDS = .6
@@ -32,21 +33,27 @@ class Play(Preview):
 class Memory:
     """One group per runs directory. No texts, identifiers, names or addresses."""
 
+    filename = ".nexo-timings.json"
+
+    @staticmethod
+    def valid(row):
+        return (isinstance(row, dict) and set(row) == {"run", "key", "elapsed"}
+                and positive(row["elapsed"]) and all(
+                    isinstance(row[k], str) and len(row[k]) == 64
+                    and all(c in "0123456789abcdef" for c in row[k]) for k in ("run", "key")))
+
     def __init__(self, runs: Path):
-        self.path = runs / ".nexo-timings.json"
+        self.path = runs / self.filename
         self.rows = {}
         self.writable = True
         try:
-            if self.path.is_symlink() or self.path.stat().st_size > 100_000:
+            if self.path.is_symlink() or self.path.stat().st_size > 256_000:
                 raise ValueError
             values = json.loads(self.path.read_text(encoding="utf8"))
             if not isinstance(values, list):
                 raise ValueError
             for row in values[-256:]:
-                if (not isinstance(row, dict) or set(row) != {"run", "key", "elapsed"}
-                        or not positive(row["elapsed"]) or not all(
-                            isinstance(row[k], str) and len(row[k]) == 64
-                            and all(c in "0123456789abcdef" for c in row[k]) for k in ("run", "key"))):
+                if not self.valid(row):
                     raise ValueError
                 self.rows[row["run"]] = row
         except FileNotFoundError:
@@ -56,8 +63,10 @@ class Memory:
             self.writable = False
 
     def learn(self, engine, state):
-        row = observation(engine, state)
-        if not row or row["run"] in self.rows:
+        self.record(observation(engine, state))
+
+    def record(self, row):
+        if not self.valid(row) or row["run"] in self.rows:
             return
         self.rows[row["run"]] = row
         if len(self.rows) > 256:
@@ -75,6 +84,11 @@ class Memory:
             self.writable = False
             if temp:
                 temp.unlink(missing_ok=True)
+
+
+class RoundMemory(Memory):
+    filename = ".nexo-dynamics.json"
+    valid = staticmethod(dynamics.valid)
 
 
 async def exchange(client, engine, route="state", body=None):
@@ -99,6 +113,7 @@ class Group:
     def __init__(self, admin, runs):
         self.admin, self.runs = admin, runs
         self.memory = Memory(runs)
+        self.traces = RoundMemory(runs)
         self.gate = asyncio.Lock()
         self.proof = None
         self.watch = None
@@ -139,7 +154,7 @@ class Group:
         choice["local_check"] = self.proof if layout and other.get("local_check") else None
         choice["can_verify"] = bool(layout and not choice["local_check"] and not self.training_busy()
                                     and getattr(self.admin.state, "training_lock", None) is not None)
-        choice["saved"] = self.memory.writable
+        choice["saved"] = self.memory.writable and self.traces.writable
         return choice, (main, other)
 
     def retry_checkpoint(self, job, state):
@@ -151,7 +166,7 @@ class Group:
             return cp.get("id")
         return None
 
-    async def follow(self, job, start_time=None, size=None):
+    async def follow(self, job, start_time=None, size=None, monitor=None):
         # A stale monitor must never resume someone else's job or an explicit stop.
         engine = job["engine"]
         try:
@@ -161,6 +176,19 @@ class Group:
                     state = await exchange(client, engine)
                     if (state.get("run"), state.get("task_id")) != (job["run"], job["task_id"]):
                         return
+                    if monitor:
+                        try:
+                            await asyncio.to_thread(monitor.observe, state, list(self.traces.rows.values()))
+                            if self.last is not job:
+                                return
+                            job["dynamics"] = monitor.report()
+                            if (state["status"] == "completed" and monitor.row
+                                    and len(monitor.row["elapsed"]) == state["rounds"]):
+                                self.traces.record(monitor.row)
+                        except (ImportError, AttributeError, LookupError, TypeError, ValueError, OSError, RecursionError):
+                            # Optional telemetry must never disrupt recovery or the user's run.
+                            monitor = None
+                            job["dynamics"] = None
                     if state["status"] in ACTIVE:
                         continue
                     if engine == "pipeline" and start_time is not None and size:
@@ -204,7 +232,14 @@ class Group:
                 self.watch.cancel()
             self.last = dict(engine=engine, run=state["run"], task_id=request.task_id,
                              retried=False, interrupted=False)
-            self.watch = asyncio.create_task(self.follow(self.last, start_time, choice["samples"]))
+            monitor = None
+            if (engine == "fedavg" and state.get("mode") == "local"
+                    and (states[0].get("capabilities") or {}).get("resume")):
+                try:
+                    monitor = Monitor(self.runs, state)
+                except (AttributeError, TypeError):
+                    pass  # A malformed worker cannot undo a confirmed start.
+            self.watch = asyncio.create_task(self.follow(self.last, start_time, choice["samples"], monitor))
             return {"plan": choice, "state": state}
 
 
@@ -217,6 +252,11 @@ def router(admin, runs):
         async with _client(admin) as client:
             choice, _ = await group.decide(request, client)
         return dict(choice, last=group.last)
+
+    @routes.post("/forecast")
+    async def forecast(request: Payload):
+        job = group.last or {}
+        return dict(run=job.get("run"), dynamics=job.get("dynamics"))
 
     @routes.post("/verify-pipeline")
     async def verify_pipeline(request: Payload):
