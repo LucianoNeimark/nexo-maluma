@@ -245,3 +245,23 @@ unset NEXO_SPLIT_CUTS
 El bucle anterior usa zsh. Asigná el valor numérico medido a `NEXO_SPLIT_BUDGET_MIB` antes de arrancar. Usá las tres terminales de la tabla VPN, conservando `NEXO_SPLIT_14B` y el presupuesto en cada Mac, con `NEXO_RUNS=runs/ensayo-14b` en B y directorios de réplica exclusivos. Cada nodo comprueba las huellas LFS de sus archivos antes de cargar. No se admite la referencia monolítica de 14B en este modo.
 
 Ejecutá cinco épocas con `start`, interrumpí durante la cuarta, reanudá y verificá el paso 100. Guardá los estados antes y después del relevo, los picos de cada etapa, bytes, espera, tokens/s, aciertos y consultas con varios umbrales. Controlá la presión de memoria durante todo el ensayo y detenelo si crece fuera del presupuesto. El benchmark comparativo de una a tres etapas usa exclusivamente el 0.5B. Para volver a él, quitá `NEXO_SPLIT_14B` y `NEXO_SPLIT_BUDGET_MIB` de todas las terminales.
+
+## Buscar oportunidades desde Terminal
+
+Desde la raíz de Nexo con el entorno preparado, ejecutá el primer comando para probar la muestra. Reemplazá la ruta en los siguientes por un clon Git autorizado.
+
+```sh
+.venv/bin/python -m scripts.split_scan --sample
+.venv/bin/python -m scripts.split_scan /ruta/al/clon --ref HEAD
+.venv/bin/python -m scripts.split_scan /ruta/al/clon --json
+.venv/bin/python -m scripts.split_scan /ruta/al/clon --usage-template > mes.json
+.venv/bin/python -m scripts.split_scan /ruta/al/clon --usage mes.json
+```
+
+El escáner usa los contratos de `POST /api/product/scan` y `/api/product/estimate` en memoria. El modo local lee el commit, ignora cambios pendientes y evita ejecutar el proyecto o iniciar un servidor. No requiere GPU. La opción explícita `--github dueño/repo --ref rama` usa la conexión y los permisos de lectura de GitHub CLI.
+
+La revisión `751a869` de Nexo dio dos llamadas a OpenAI en ejemplos de soporte, entre 159 archivos analizados. El escáner informó 15 omisiones. Lee Python y TypeScript, con un límite de 160 archivos locales o 80 de GitHub, 128 KiB por archivo y 4 MiB en total. Puede perder llamadas HTTP directas y código dinámico. Los hallazgos son ubicaciones de código. Su número no indica cuántas consultas se reciben por mes.
+
+La salida propone ensayar en sombra el clasificador de soporte de cuatro etiquetas si la evidencia es alta. Deja las llamadas generativas y los modelos dinámicos para revisión. En cada grupo ordena primero las proyecciones cuantificables por ahorro mensual descendente. Nunca cambia el enrutamiento del proyecto.
+
+Para estimar costos editá la plantilla con el mes AAAA-MM y conservá el SHA y los IDs de las llamadas medidas. Quitá las filas sin información. Poné `authorized` en `true` solo si tenés autorización, completá `source` con el origen agregado, `calls` con las consultas del mes, `billed_usd` con el gasto medido, la latencia p95 y los errores. En el escenario proyectado, indicá la fracción local entre 0 y 1, los costos mensuales de inferencia, operación y correcciones, el costo del entrenamiento, meses de amortización y errores previstos. El ahorro proyectado descuenta el gasto residual del proveedor y esos costos. Los valores ausentes quedan sin estimar. No guardes esa telemetría en Git.
