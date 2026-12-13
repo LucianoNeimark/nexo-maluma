@@ -21,9 +21,75 @@ enum Phase: String {
     var connected: Bool { self == .ready || self == .training || self == .sent }
 }
 
+/// Telemetry uses anonymous slots. Neither names nor coordinates are decoded.
+struct NetworkNode: Identifiable, Decodable, Equatable {
+    let slot: Int
+    let mine: Bool
+    let status: String
+    let samples: Int
+    let seconds: Double
+    var id: Int { slot }
+}
+
+struct NetworkSnapshot: Decodable, Equatable {
+    let phase: String
+    let round: Int
+    let rounds: Int
+    let nodes: [NetworkNode]
+}
+
+// Keep memberwise initializers available for previews and offline fixtures.
+extension NetworkNode {
+    private enum Keys: String, CodingKey { case slot, mine, status, samples, seconds }
+
+    init(from decoder: Decoder) throws {
+        let fields = try decoder.container(keyedBy: Keys.self)
+        slot = try fields.decode(Int.self, forKey: .slot)
+        mine = try fields.decode(Bool.self, forKey: .mine)
+        status = try fields.decode(String.self, forKey: .status)
+        samples = try fields.decode(Int.self, forKey: .samples)
+        seconds = try fields.decode(Double.self, forKey: .seconds)
+        guard (1...8).contains(slot), ["ready", "training", "done", "offline"].contains(status),
+              (0...1_000_000).contains(samples), seconds.isFinite, (0...604_800).contains(seconds) else {
+            throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath,
+                                                    debugDescription: "Nodo fuera del protocolo."))
+        }
+    }
+}
+
+extension NetworkSnapshot {
+    private enum Keys: String, CodingKey { case phase, round, rounds, nodes }
+
+    init(from decoder: Decoder) throws {
+        let fields = try decoder.container(keyedBy: Keys.self)
+        phase = try fields.decode(String.self, forKey: .phase)
+        round = try fields.decode(Int.self, forKey: .round)
+        rounds = try fields.decode(Int.self, forKey: .rounds)
+        nodes = try fields.decode([NetworkNode].self, forKey: .nodes)
+        guard ["idle", "training", "evaluating", "completed", "stopped", "failed"].contains(phase),
+              (1...12).contains(rounds), (0...rounds).contains(round),
+              (1...8).contains(nodes.count), Set(nodes.map(\.slot)).count == nodes.count,
+              nodes.filter(\.mine).count == 1 else {
+            throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath,
+                                                    debugDescription: "Vista de red inválida."))
+        }
+    }
+}
+
 private struct Event: Decodable {
     let event: String
     let message: String
+    let snapshot: NetworkSnapshot?
+
+    private enum Keys: String, CodingKey { case event, message, snapshot }
+
+    init(from decoder: Decoder) throws {
+        let fields = try decoder.container(keyedBy: Keys.self)
+        event = try fields.decode(String.self, forKey: .event)
+        message = try fields.decode(String.self, forKey: .message)
+        snapshot = event == "network" && message.isEmpty
+            ? try fields.decode(NetworkSnapshot.self, forKey: .snapshot) : nil
+    }
 }
 
 /// One click starts exactly one supervised worker. The credential travels via
@@ -33,6 +99,8 @@ final class Session: NSObject, ObservableObject, @preconcurrency CLLocationManag
     @Published private(set) var phase: Phase = .idle
     @Published private(set) var message = ""
     @Published private(set) var running = false
+    @Published private(set) var snapshot: NetworkSnapshot?
+    @Published private(set) var snapshotAt: Date?
     let nodeName = "Mac-" + UUID().uuidString.prefix(6)
     private var process: Process?
     private var input: FileHandle?
@@ -96,14 +164,8 @@ final class Session: NSObject, ObservableObject, @preconcurrency CLLocationManag
             do {
                 for try await line in reader.bytes.lines {
                     guard let self, self.process === child else { return }
-                    guard let update = try? JSONDecoder().decode(Event.self, from: Data(line.utf8)),
-                          let phase = Phase(rawValue: update.event) else { continue }
-                    if phase == .error {
-                        self.fail(update.message)
-                        return
-                    }
-                    self.phase = phase
-                    self.message = update.message
+                    guard let phase = self.consume(line) else { continue }
+                    if phase == .error { return }
                     // Only after the worker has authenticated and read the first line.
                     if pendingArea && phase.connected {
                         pendingArea = false
@@ -116,7 +178,36 @@ final class Session: NSObject, ObservableObject, @preconcurrency CLLocationManag
         }
     }
 
+    /// A snapshot may arrive just before ready. Only a local phase event can
+    /// change connection state or cause the caller to request a location.
+    @discardableResult
+    func consume(_ line: String) -> Phase? {
+        guard line.utf8.count <= 8192,
+              let update = try? JSONDecoder().decode(Event.self, from: Data(line.utf8)) else { return nil }
+        if let network = update.snapshot {
+            guard phase != .idle, phase != .error else { return nil }
+            snapshot = network
+            snapshotAt = Date()
+            return nil
+        }
+        guard let next = Phase(rawValue: update.event) else { return nil }
+        if next == .error {
+            fail(update.message)
+            return next
+        }
+        if !next.connected { clearNetwork() }
+        phase = next
+        message = update.message
+        return next
+    }
+
+    private func clearNetwork() {
+        snapshot = nil
+        snapshotAt = nil
+    }
+
     func stop() {
+        clearNetwork()
         cancelArea()
         let child = process
         process = nil

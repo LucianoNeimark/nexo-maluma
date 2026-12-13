@@ -16,13 +16,13 @@ func image(_ pixels: Int) -> Data {
     shadow.shadowBlurRadius = 37
     shadow.shadowColor = NSColor.black.withAlphaComponent(0.24)
     shadow.set()
-    NSColor.systemPurple.setFill()
+    NSColor.systemTeal.setFill()
     tile.fill()
     NSGraphicsContext.restoreGraphicsState()
     let gradient = NSGradient(colors: [
-        NSColor(srgbRed: 0.62, green: 0.44, blue: 1, alpha: 1),
-        NSColor(srgbRed: 0.41, green: 0.24, blue: 0.93, alpha: 1),
-        NSColor(srgbRed: 0.27, green: 0.11, blue: 0.74, alpha: 1)
+        NSColor(srgbRed: 0.04, green: 0.63, blue: 0.47, alpha: 1),
+        NSColor(srgbRed: 0.02, green: 0.39, blue: 0.32, alpha: 1),
+        NSColor(srgbRed: 0.05, green: 0.18, blue: 0.20, alpha: 1)
     ])!
     gradient.draw(in: tile, angle: -63)
     NSColor.white.withAlphaComponent(0.29).setStroke()
@@ -35,7 +35,7 @@ func image(_ pixels: Int) -> Data {
             canvas.translateBy(x: 40, y: 40)
             canvas.rotate(by: .pi)
         }
-        let ink = side == 0 ? NSColor.white : NSColor(srgbRed: 0.87, green: 0.84, blue: 1, alpha: 1)
+        let ink = side == 0 ? NSColor.white : NSColor(srgbRed: 0.56, green: 0.95, blue: 0.78, alpha: 1)
         ink.set()
         let path = NSBezierPath()
         path.move(to: .init(x: 5, y: 27))

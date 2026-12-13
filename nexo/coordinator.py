@@ -27,7 +27,8 @@ from .weights import MODEL, REVISION, ROOT
 from .tasks import SPLIT_SEED, load_task
 from .scheduler import Round, plan, partition_indices, split_rows
 from .checkpoints import Checkpoints
-from .worker import NodeCredentials
+from .worker import (CONTRIBUTIONS_HEADER, MAX_CONTRIBUTIONS_BYTES,
+                     ContributionSnapshot, NodeCredentials)
 from .node_location import detect_zone, zone_location
 from .region import device_area
 
@@ -99,6 +100,7 @@ class Node:
     loss: float | None = None
     local: bool = False
     location: dict | None = None
+    slot: int = 0
 
     def online(self):
         return time.monotonic() - self.seen < IDLE_TTL
@@ -314,16 +316,38 @@ class Coordinator:
         return sorted((uid for uid, node in self.nodes.items() if node.enabled and node.online()),
                       key=lambda uid: (self.nodes[uid].principal, self.nodes[uid].chip, uid))
 
+    def _node_status(self, uid, node):
+        lease = self.work.inflight.get(uid) if self.work else None
+        if lease and lease.delivered:
+            return "training"
+        if not node.enabled or not node.online():
+            return "offline"
+        return "done" if node.loss is not None else "ready"
+
+    def _contributions(self, viewer):
+        # No names, durable identities, model inputs or network details leave here.
+        # Before the first round the previous run's counters may still be present.
+        nodes = []
+        for uid, node in self.nodes.items():
+            status = self._node_status(uid, node)
+            if self.round == 0 and status == "done":
+                status = "ready"
+            nodes.append(dict(slot=node.slot, mine=uid == viewer, status=status,
+                              samples=node.samples if self.round else 0,
+                              seconds=node.seconds if self.round else 0))
+        try:
+            value = ContributionSnapshot(phase=self.status, round=self.round, rounds=self.rounds,
+                                         nodes=nodes).model_dump_json()
+        except (ValueError, OverflowError):
+            return None
+        if len(value) <= MAX_CONTRIBUTIONS_BYTES and value.isascii() and value.isprintable():
+            return value
+        return None
+
     def state(self):
         workers = []
         for uid, node in self.nodes.items():
-            lease = self.work.inflight.get(uid) if self.work else None
-            if lease and lease.delivered:
-                status = "training"
-            elif not node.enabled or not node.online():
-                status = "offline"
-            else:
-                status = "done" if node.loss is not None else "ready"
+            status = self._node_status(uid, node)
             workers.append(dict(id=uid, name=node.name, chip=node.chip, status=status,
                                 local=node.local, location=node.location,
                                 enabled=node.enabled, device_id=None if node.principal == "legacy" else node.principal,
@@ -352,7 +376,10 @@ class Coordinator:
             self.prune()
             if len(self.nodes) >= MAX_NODES:
                 raise HTTPException(409, "El clúster admite hasta ocho nodos.")
-            self.nodes[info.id] = Node(info.name, info.chip, now, principal)
+            # Keep the number until pruning, without renumbering other connections.
+            occupied = {node.slot for node in self.nodes.values()}
+            slot = next(i for i in range(1, MAX_NODES + 1) if i not in occupied)
+            self.nodes[info.id] = Node(info.name, info.chip, now, principal, slot=slot)
         node = self.nodes[info.id]
         if node.principal != principal:
             raise HTTPException(403, "El identificador ya pertenece a otra credencial.")
@@ -621,13 +648,20 @@ def create_app(engine, train: list[dict], token: str, runs: Path, *, timeout=60,
         return JSONResponse({"detail": "Parámetros inválidos."}, 422)
 
     @workers.post("/poll")
-    async def poll(info: Poll, request: Request):
+    async def poll(info: Poll, request: Request, response: Response):
         local = not request.scope.get("nexo_vpn", False)
         location = cluster.local_place if local else (
             device_area(request.headers.get("x-nexo-area"))
             or zone_location(request.headers.get("x-nexo-timezone"))
         )
-        return cluster.poll(info, request.state.principal, local=local, location=location)
+        reply = cluster.poll(info, request.state.principal, local=local, location=location)
+        if request.headers.getlist(CONTRIBUTIONS_HEADER) == ["1"]:
+            value = cluster._contributions(info.id)
+            if value is not None:
+                # Idle polls return an explicit 204; job dicts use FastAPI's response.
+                target = reply if isinstance(reply, Response) else response
+                target.headers[CONTRIBUTIONS_HEADER] = value
+        return reply
 
     @workers.post("/heartbeat")
     async def heartbeat(msg: Heartbeat, request: Request):

@@ -87,6 +87,11 @@ def emit(event, message):
     print(json.dumps({"event": event, "message": message}), flush=True)
 
 
+def emit_network(snapshot):
+    print(json.dumps({"event": "network", "message": "", "snapshot": snapshot},
+                     allow_nan=False, separators=(",", ":")), flush=True)
+
+
 def main():
     parent = os.getppid()
     try:
@@ -100,7 +105,8 @@ def main():
             raise worker.WorkerError("Falta el modelo o está dañado. Volvé a copiar la app.")
         from nexo.model import Model
 
-        worker.connect(Model(), url, token, name, notify=emit, location=location)
+        worker.connect(Model(), url, token, name, notify=emit, location=location,
+                       on_snapshot=emit_network)
         return 0
     except worker.WorkerError as exc:
         emit("error", str(exc))

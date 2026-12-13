@@ -21,7 +21,7 @@ from typing import Literal
 
 import httpx
 import numpy as np
-from pydantic import BaseModel, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
 from .weights import REVISION
 
@@ -31,6 +31,45 @@ PRIVATE_NETWORKS = tuple(map(ipaddress.ip_network, (
     "100.64.0.0/10", "::1/128", "fc00::/7",
 )))
 HEARTBEAT_SECONDS = 2.0
+CONTRIBUTIONS_HEADER = "X-Nexo-Contributions"
+MAX_CONTRIBUTIONS_BYTES = 1536
+
+
+class Contribution(BaseModel):
+    model_config = ConfigDict(strict=True, extra="forbid", allow_inf_nan=False)
+
+    slot: int = Field(ge=1, le=8)
+    mine: bool
+    status: Literal["ready", "training", "done", "offline"]
+    samples: int = Field(ge=0, le=1_000_000)
+    seconds: float = Field(ge=0, le=604_800)
+
+
+class ContributionSnapshot(BaseModel):
+    """Anonymous, accepted work in the current round of the support classifier."""
+    model_config = ConfigDict(strict=True, extra="forbid")
+
+    phase: Literal["idle", "training", "evaluating", "completed", "stopped", "failed"]
+    round: int = Field(ge=0, le=12)
+    rounds: int = Field(ge=1, le=12)
+    nodes: list[Contribution] = Field(min_length=1, max_length=8)
+
+    @model_validator(mode="after")
+    def consistent(self):
+        if (self.round > self.rounds or sum(n.mine for n in self.nodes) != 1
+                or len({n.slot for n in self.nodes}) != len(self.nodes)):
+            raise ValueError("Estado de red inválido.")
+        return self
+
+
+def read_contributions(value):
+    # Older coordinators omit the header. Optional telemetry must never veto a job.
+    if not value or len(value) > MAX_CONTRIBUTIONS_BYTES or not value.isascii() or not value.isprintable():
+        return None
+    try:
+        return ContributionSnapshot.model_validate_json(value).model_dump()
+    except (ValidationError, ValueError, OverflowError, RecursionError):
+        return None
 
 
 def _write_private(path, data):
@@ -245,13 +284,17 @@ def train(model, payload: bytes, node_id: str, notify=console, *, client=None, s
     }
 
 
-def post(client, endpoint, body, limit, stopping=None, notify=console, *, headers=None):
+def post(client, endpoint, body, limit, stopping=None, notify=console, *, headers=None, on_snapshot=None):
     """Retry the same payload on transient failures, never retraining a sent update."""
     delay = 0.65
     while not (stopping and stopping.is_set()):
         try:
             with client.stream("POST", endpoint, json=body, headers=headers) as response:
                 code = response.status_code
+                if on_snapshot is not None and endpoint == "/worker/poll" and code in (200, 204):
+                    snapshot = read_contributions(response.headers.get(CONTRIBUTIONS_HEADER))
+                    if snapshot is not None:
+                        on_snapshot(snapshot)
                 if code == 200:
                     data = bytearray()
                     for chunk in response.iter_bytes():
@@ -294,7 +337,7 @@ def location_headers(location):
     return {}
 
 
-def run(model, client, name, stopping=None, notify=console, *, location=None):
+def run(model, client, name, stopping=None, notify=console, *, location=None, on_snapshot=None):
     node = {"id": uuid.uuid4().hex, "name": name, "chip": chip_name(), "revision": REVISION}
     notify("connecting", f"{name} · {node['chip']} · Conectando…")
     registered = False
@@ -308,8 +351,11 @@ def run(model, client, name, stopping=None, notify=console, *, location=None):
     # Base64 plus room for 160 short, JSON-escaped samples.
     limit = 4 * ((model.initial.nbytes + 2) // 3) + 600_000
     while not (stopping and stopping.is_set()):
+        headers = location_headers(location)
+        if on_snapshot is not None:
+            headers[CONTRIBUTIONS_HEADER] = "1"
         payload = post(client, "/worker/poll", node, limit, stopping, network_event,
-                       headers=location_headers(location))
+                       headers=headers, on_snapshot=on_snapshot)
         if stopping and stopping.is_set():
             return
         if payload is None:
@@ -330,10 +376,10 @@ def run(model, client, name, stopping=None, notify=console, *, location=None):
                            f"· pérdida {result['loss']:.3f}")
 
 
-def connect(model, url, token, name, stopping=None, notify=console, *, location=None):
+def connect(model, url, token, name, stopping=None, notify=console, *, location=None, on_snapshot=None):
     with httpx.Client(base_url=url, timeout=10, trust_env=False, follow_redirects=False,
                       headers={"Authorization": f"Bearer {token}", "Accept-Encoding": "identity"}) as client:
-        run(model, client, name, stopping, notify=notify, location=location)
+        run(model, client, name, stopping, notify=notify, location=location, on_snapshot=on_snapshot)
 
 
 def main():

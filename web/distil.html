@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="es-AR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta name="theme-color" content="#102e31">
+  <title>Nexo · Laboratorio de destilación</title>
+  <link rel="stylesheet" href="distil.css">
+</head>
+<body>
+  <header>
+    <div class="wrap heading">
+      <div class="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M5 24V8l22 16V8" fill="none" stroke="#0c775d" stroke-linejoin="round" stroke-linecap="round" stroke-width="6"/><circle cx="16" cy="16" r="3.3" fill="#82e5b8"/></svg>nexo</div>
+      <span class="chip"><i></i>Simulación local</span>
+    </div>
+  </header>
+  <main class="wrap">
+    <div class="intro">
+      <div>
+        <h1>Laboratorio de destilación</h1>
+        <p>Una comunidad simulada reparte 16 casos. Un modelo pequeño aprende en este navegador de las preferencias de Qwen 14B.</p>
+      </div>
+      <div class="actions">
+        <button type="button" id="play" class="primary">Iniciar simulación</button>
+        <button type="button" id="reset">Reiniciar</button>
+      </div>
+    </div>
+
+    <div class="grid">
+      <section class="network" aria-labelledby="network-title">
+        <div class="row">
+          <h2 id="network-title"><strong id="online">12</strong> equipos</h2>
+          <div id="sizes" role="group" aria-label="Tamaño inicial de la red simulada">
+            <button type="button" data-size="3" aria-pressed="false">3</button>
+            <button type="button" data-size="12" aria-pressed="true">12</button>
+            <button type="button" data-size="48" aria-pressed="false">48</button>
+          </div>
+        </div>
+        <div id="world"></div>
+        <dl class="metrics">
+          <div><dt>Grupos listos</dt><dd id="groups"></dd></div>
+          <div><dt>Casos por tanda</dt><dd id="parallel"></dd></div>
+          <div><dt>Energía est.</dt><dd id="energy"></dd></div>
+        </dl>
+      </section>
+
+      <section class="lesson" aria-labelledby="lesson-title">
+        <div class="row">
+          <h2 id="lesson-title"><strong id="confirmed">0</strong> de 16 casos</h2>
+          <span class="chip" id="phase" role="status">Lista</span>
+        </div>
+        <div class="segments" id="segments" role="progressbar" aria-label="Casos confirmados" aria-valuemin="0" aria-valuemax="16" aria-valuenow="0"></div>
+        <div class="row foot"><span id="round"></span><span id="timer"></span></div>
+        <div class="sample">
+          <div class="row">
+            <span class="eyebrow">Aplicación ficticia · Nube</span>
+            <div class="pager">
+              <button type="button" aria-label="Caso anterior" id="previous">←</button>
+              <span id="position"></span>
+              <button type="button" aria-label="Caso siguiente" id="next">→</button>
+            </div>
+          </div>
+          <h3 id="question"></h3>
+          <p id="stem"></p>
+        </div>
+        <div id="probability"></div>
+        <div class="comparison">
+          <div><span>Profesor · 14B</span><b id="teacher"></b><div class="track"><i id="teacher-fill"></i></div></div>
+          <div><span>Alumno local</span><b id="student"></b><div class="track"><i id="student-fill"></i></div></div>
+        </div>
+        <p class="foot" id="agreement"></p>
+      </section>
+
+      <section class="allocation" aria-labelledby="city">
+        <div class="row">
+          <h2 id="city">Buenos Aires</h2>
+          <span id="latency" class="chip"></span>
+        </div>
+        <p class="foot" id="city-status"></p>
+        <div id="group">
+          <div class="rail" id="rail" aria-hidden="true"></div>
+          <table>
+            <caption class="sr">Reparto de 48 capas del primer grupo de la región</caption>
+            <thead><tr><th>Equipo</th><th>Capas</th><th>RAM cedida</th><th>Potencia</th></tr></thead>
+            <tbody id="assignment"></tbody>
+          </table>
+        </div>
+        <p id="empty" hidden>Elegí Buenos Aires en el mapa o reiniciá con más equipos para incluir esta región.</p>
+        <div class="fault">
+          <button type="button" id="outage">Simular desconexión</button>
+          <p class="foot" id="checkpoint" aria-live="polite"></p>
+        </div>
+      </section>
+
+      <section class="contribute" aria-labelledby="join-title">
+        <h2 id="join-title">Simulá tu aporte</h2>
+        <p>Sumá un equipo ficticio al primer grupo de Buenos Aires. Podés retirarlo cuando quieras.</p>
+        <div class="join-row">
+          <select id="profile" aria-label="Memoria y potencia del equipo simulado">
+            <option value="light">4 GiB · 16 W</option>
+            <option value="normal">8 GiB · 28 W</option>
+          </select>
+          <button type="button" id="join">Sumar equipo</button>
+        </div>
+        <div class="row contribution"><span id="my-layers"></span><b id="my-energy"></b></div>
+        <p class="foot">La simulación termina al completar los 16 casos. No usa tu GPU ni cambia la suspensión de tu equipo.</p>
+        <div id="notice" role="status"></div>
+      </section>
+    </div>
+
+    <aside>
+      <div><span class="eyebrow">Prueba física previa</span><h2>3 Mac · 24 pasos · 7 min 32 s</h2></div>
+      <p>El ajuste de Qwen2.5 14B en BF16 duró 451,691 s. Luciano procesó 27 capas, Martín 4 y Max 17. El modelo comparó dos palabras por caso con el comienzo de la respuesta dado. La generación libre quedó incompleta.</p>
+    </aside>
+    <details>
+      <summary>Qué se calcula y qué se simula</summary>
+      <p><b>Aprendizaje local.</b> Cada tanda confirmada vuelve a ajustar un clasificador de palabras con las probabilidades registradas del profesor. El alumno ve las palabras de la pregunta y el prefijo. La coincidencia se mide sobre ejemplos ya vistos. No valida respuestas nuevas ni calidad de soporte.</p>
+      <p><b>Red ficticia.</b> Cada grupo se reparte una copia de 48 capas por memoria disponible y potencia. Una tanda asigna un caso por grupo disponible. Dura 5 segundos más dos viajes de ida y vuelta según la región más lenta que participa. Si cambia un equipo se repite la tanda pendiente y se conservan los casos confirmados.</p>
+      <p><b>Energía ilustrativa.</b> Se suma la potencia supuesta de los equipos activos por el tiempo de trabajo, incluyendo los intentos interrumpidos. No medimos consumo real. Las ciudades, los equipos del mapa y las latencias son ficticios.</p>
+    </details>
+    <footer>Mapa basado en Natural Earth · Dominio público</footer>
+  </main>
+  <script src="distil-map.js"></script>
+  <script src="distil-scenario.js"></script>
+  <script src="distil-student.js"></script>
+  <script src="distil.js"></script>
+</body>
+</html>
