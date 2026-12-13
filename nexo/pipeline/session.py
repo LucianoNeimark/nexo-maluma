@@ -86,7 +86,7 @@ class Process:
 class Pipeline:
     def __init__(self, cuts, *, run=None, saved=None, hub=None, nodes=None,
                  replicas=Path("runs/pipeline-replica"), timeout=60):
-        self.cuts = cuts
+        self.cuts = list(cuts)
         self.layout = profile(cuts)
         self.size = len(cuts) - 1
         self.run = run or secrets.token_hex(16)
@@ -94,7 +94,8 @@ class Pipeline:
         self.saved = saved
         self.step = saved.plan["step"] if saved else 0
         self.hub, self.timeout, self.replicas = hub, timeout, replicas
-        self.nodes = nodes or [None] * self.size
+        self.nodes = list(nodes) if nodes else [None] * self.size
+        self.sessions = {}
         require(len(self.nodes) == self.size)
         self.local = [None if name else Process() for name in self.nodes]
         self.locks = [asyncio.Lock() for _ in self.nodes]
@@ -111,7 +112,16 @@ class Pipeline:
         remote = self.hub.transfer_bytes - self.remote_start if self.hub else 0
         return sum(p.bytes for p in self.local if p) + remote
 
+    def sessions_current(self):
+        return all(session and self.hub.session_id(node) == session
+                   for node, session in self.sessions.items())
+
     async def __aenter__(self):
+        # A resumed attempt may use replacements. Once opened, never address
+        # an old RPC (even close) to a newly connected worker with the same name.
+        self.sessions = {n: self.hub.session_id(n) for n in self.nodes if n}
+        if not self.sessions_current():
+            raise ConnectionError("Falta una sesión de etapa.")
         build = manifest.build
         if self.layout != MVP:
             from .large import build
@@ -161,7 +171,13 @@ class Pipeline:
             if self.local[i]:
                 info, out = await self.local[i].call(meta, arrays, timeout)
             else:
-                info, out = await self.hub.call(self.nodes[i], meta, arrays, timeout)
+                node = self.nodes[i]
+                session = self.sessions.get(node)
+                if not session or self.hub.session_id(node) != session:
+                    raise ConnectionError("Cambió la sesión de la etapa.")
+                info, out = await self.hub.call(node, meta, arrays, timeout)
+                if self.hub.session_id(node) != session:
+                    raise ConnectionError("Resultado de una sesión vencida.")
             elapsed = time.perf_counter() - start
             stats = self.stats[i]
             for field, key in (("peak_mib", "rss_mib"), ("mlx_mib", "mlx_mib")):

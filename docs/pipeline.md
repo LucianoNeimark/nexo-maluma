@@ -1,6 +1,6 @@
 # Nexo por capas
 
-El ensayo local entrenó Qwen2.5 0.5B a 4 bits en una Mac M4 de 24 GiB. Tras detener el servidor en el paso 8 y reanudarlo, completó 100 actualizaciones y acertó 35 de 40 consultas sintéticas. La comparación independiente de dos y tres etapas contra la referencia monolítica dio igualdad exacta en 100 pasos. Quedan por validar el rendimiento en varias Mac, la réplica en otro equipo y el entrenamiento con los pesos de 14B.
+El ensayo local entrenó Qwen2.5 0.5B a 4 bits en una Mac M4 de 24 GiB. Tras detener el servidor en el paso 8 y reanudarlo, completó 100 actualizaciones y acertó 35 de 40 consultas sintéticas. La comparación independiente de dos y tres etapas contra la referencia monolítica dio igualdad exacta en 100 pasos. El ensayo físico posterior de una época con tres Mac llegó a 14/40 y dejó una réplica recuperable. La comparación de precisión entre chips y el ajuste generativo de 14B se tratan por separado.
 
 Base común `fb2bd6b119ba572d07414dcdee8606788f39afcd`, rama `codex/luciano-split`. El servidor de ensayo permite probar la integración antes del montaje de Max. El cliente de terminal es independiente del ZIP y de los endpoints v1.
 
@@ -310,3 +310,26 @@ La última orden usa los pesos de Qwen3 4B a 4 bits ya disponibles. En una sola 
 | Automático | 133.402.992 | 23,072 | 376,21 | 1.581.064.328 y 1.364.975.752 |
 
 Los SHA-256 de las salidas coincidieron para las dos etapas. Los 44.441.600 valores fueron finitos. El tráfico bajó 49,99 %. La diferencia de 16 ms en esta corrida no demuestra una mejora de tiempo local. Para medir el impacto en la VPN se necesita repetir con las mismas tres Mac, semilla, corpus, modelo y pasos, alternando los modos. Este ensayo mide los prefijos congelados. Excluye la actualización de LoRA en el sufijo.
+
+### Volver a consultar un clasificador ya entrenado
+
+`classify` comprueba la integridad del checkpoint en cada solicitud. En el perfil de 24 capas permite reutilizar la sesión hasta 30 s después del último uso. Al cambiar un participante, el nombre de nodo por sí solo no permite aceptar su resultado ni cerrar el nuevo proceso. Un cambio de sesión, pérdida del nodo o daño del checkpoint fuerza la retirada del modelo. Una predicción durante entrenamiento devuelve `fallback`. Antes de iniciar o reanudar un entrenamiento del motor se cierran los procesos de inferencia. El perfil de 14B se libera en cada consulta.
+
+El ensayo físico original del clasificador en `754fe52` usó tres Mac, 160 ejemplos sintéticos, cortes en 8 y 16 y 20 pasos. El coordinador informó 161,3 s, 77,68 tokens/s y 480.283.613 bytes entre mensajes locales y remotos. La validación dio 14/40. La igualdad exacta que se observó con varios procesos de una Mac no se sostuvo entre chips. Ese ensayo usó la versión anterior del transporte.
+
+En la Mac A se midió la ruta HTTP de administración con una copia del checkpoint de ese ensayo. La primera llamada tardó 1.583 ms. Las siguientes 20 solicitudes idénticas dieron p50 de 30,91 ms y p95 de 45,48 ms por rango superior. La respuesta se mantuvo idéntica y el umbral de 1 produjo `fallback`. Esta medición usa tres procesos locales, incluye la comprobación del checkpoint y excluye la VPN. Para repetir con una réplica propia del perfil de ocho capas por etapa, indicá la ruta de un archivo íntegro.
+
+```sh
+unset NEXO_SPLIT_NODES NEXO_SPLIT_CUTS NEXO_SPLIT_14B
+export HF_HUB_OFFLINE=1
+./nexo.sh test tests/test_pipeline_warm.py tests/test_pipeline_api.py
+.venv/bin/python -m scripts.split_latency runs/replica-A-754fe52/247964c33a90*.nexo --count 20
+```
+
+La repetición del benchmark de entrenamiento de 20 pasos en una M4 produjo la misma pérdida de validación de 1,393242 y 14/40 aciertos en los tres casos. Estos tiempos de inferencia miden el paso por las etapas en el benchmark, sin la ruta administrativa anterior.
+
+| Procesos locales | Entrenamiento (s) | Tokens/s | Bytes entre etapas | p50 / p95 (ms) |
+|---:|---:|---:|---:|---:|
+| 1 | 13,68 | 848,24 | 0 | 32,15 / 34,50 |
+| 2 | 12,81 | 906,00 | 84.768.768 | 34,25 / 36,01 |
+| 3 | 13,41 | 865,18 | 169.537.536 | 36,34 / 38,42 |

@@ -55,6 +55,7 @@ def install(admin, *, runs, token):
     runs = Path(runs)
     hub = Hub(token)
     engine = Engine(runs, hub)
+    engine.training_lock = lock
     training = None
 
     async def train():
@@ -91,6 +92,8 @@ def install(admin, *, runs, token):
             engine.stop()
             # Losing the browser connection must not interrupt process cleanup.
             await asyncio.shield(current)
+        if close := getattr(engine, "close_inference", None):
+            await close()
 
     @asynccontextmanager
     async def lifespan(_):
@@ -122,7 +125,10 @@ def install(admin, *, runs, token):
     @router.post("/classify")
     async def classify(request: Request):
         query = await _payload(request, Classify)
-        return await engine.classify(query.text.strip(), query.threshold)
+        if lock.locked():
+            return dict(route="fallback", confidence=None, label=None, run=None)
+        async with lock:
+            return await engine.classify(query.text.strip(), query.threshold)
 
     admin.include_router(router)
     return hub.app

@@ -11,6 +11,8 @@ from .manifest import SEED
 from .session import Pipeline, batch
 from .transport import NAME, machine_id
 
+IDLE_SECONDS = 30
+
 
 def probabilities(logits):
     exp = np.exp(logits - logits.max(axis=-1, keepdims=True))
@@ -75,6 +77,14 @@ class Engine:
         self.last = self.saved
         self.busy = self.serving = self.stopping = False
         self.error = self.pipe = None
+        # Inference owns a separate, read-only session. Training processes
+        # still shut down at the end of every run, before releasing the lock.
+        self.training_lock = None
+        self._warm = self._watcher = None
+        self._deadline = 0.
+        self._draining = 0
+        self._idle = asyncio.Event()
+        self._idle.set()
         self._reset(self.saved)
         self.status = ("idle" if not self.saved else
                        "stopped" if self.saved.summary()["resumable"] else "completed")
@@ -158,6 +168,7 @@ class Engine:
 
     async def train(self):
         try:
+            await self.close_inference()
             if self.stopping:
                 self.status = "stopped"
                 return
@@ -213,25 +224,90 @@ class Engine:
                                     tokens_s=pipe.tokens / (time.perf_counter() - started))
             cursor = 0
 
+    def _current(self):
+        pipe = self._warm
+        return (pipe is not None and self.last is not None and pipe.saved.key == self.last.key
+                and self.nodes == pipe.nodes and self.cuts == pipe.cuts and pipe.sessions_current())
+
+    async def _watch(self, pipe, release):
+        """Retire unused stages promptly if another engine takes the shared lock."""
+        try:
+            while not release.is_set():
+                try:
+                    await asyncio.wait_for(release.wait(), timeout=.25)
+                except TimeoutError:
+                    if not self.serving and (
+                        self.busy or (self.training_lock and self.training_lock.locked())
+                        or time.monotonic() >= self._deadline or not self._current()
+                    ):
+                        break
+        finally:
+            self._warm = None
+            await pipe.__aexit__(None, None, None)
+
+    async def _discard(self):
+        watcher = self._watcher
+        if watcher is not None:
+            self._release.set()
+            try:
+                await asyncio.shield(watcher)
+            finally:
+                if watcher.done() and self._watcher is watcher:
+                    self._watcher = None
+
+    async def close_inference(self):
+        """Wait out any in-flight forward before closing its subprocesses."""
+        self._draining += 1
+        try:
+            await self._idle.wait()
+            await self._discard()
+        finally:
+            self._draining -= 1
+
     async def classify(self, text, threshold):
         fallback = dict(route="fallback", confidence=None, label=None, run=None)
+        if self.serving or self.busy or self._draining:
+            return fallback
         try:
             self._ready()
-            if not self.last or self.last.plan["cuts"] != self.cuts:
-                return fallback
         except RuntimeError:
+            await self._discard()
             return fallback
         self.serving = True
+        self._idle.clear()
+        keep = False
         try:
+            if not self.last or self.last.plan["cuts"] != self.cuts:
+                return fallback
+            # Revalidate on every request, including cache hits. A damaged
+            # checkpoint must not be hidden by a resident copy of its weights.
             saved = await asyncio.to_thread(checkpoint.load, self.folder, self.last.key)
-            async with self._session(saved, timeout=10) as pipe:
-                logits = await pipe.forward(batch([dict(text=text, label=tasks.LABELS[0])]))
+            if not self._current() or time.monotonic() >= self._deadline:
+                await self._discard()
+                pipe = self._session(saved, timeout=10)
+                await pipe.__aenter__()
+                self._warm = pipe
+                self._release = asyncio.Event()
+                self._watcher = asyncio.create_task(self._watch(pipe, self._release))
+            if not self._current():
+                return fallback
+            logits = await self._warm.forward(batch([dict(text=text, label=tasks.LABELS[0])]))
+            if not self._current():
+                return fallback
             scores = probabilities(logits)[0]
             confidence = float(scores.max())
             local = confidence >= threshold
+            # A 14B shard is too large to keep idle on a shared Mac.
+            keep = self.cuts[-1] == 24 and IDLE_SECONDS > 0
+            self._deadline = time.monotonic() + IDLE_SECONDS
             return dict(route="local" if local else "fallback", run=saved.plan["run"],
                         confidence=confidence, label=tasks.LABELS[int(scores.argmax())] if local else None)
         except Exception:
             return fallback
         finally:
-            self.serving = False
+            try:
+                if not keep:
+                    await self._discard()
+            finally:
+                self.serving = False
+                self._idle.set()
