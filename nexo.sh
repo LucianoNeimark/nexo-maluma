@@ -2,7 +2,7 @@
 set -eu
 cd "$(dirname "$0")"
 export HF_HUB_DISABLE_TELEMETRY=1 DO_NOT_TRACK=1
-if [ ! -f .venv/.installed ] || ! cmp -s requirements.txt .venv/.installed; then
+if ! cat requirements.txt requirements-coordinator.txt | cmp -s - .venv/.installed; then
     if [ "$(uname -sm)" != "Darwin arm64" ]; then
         echo "Nexo requiere una Mac con Apple Silicon y Python 3.12." >&2
         exit 1
@@ -12,8 +12,8 @@ if [ ! -f .venv/.installed ] || ! cmp -s requirements.txt .venv/.installed; then
         exit 1
     fi
     python3.12 -m venv .venv
-    .venv/bin/python -m pip install --disable-pip-version-check -r requirements.txt
-    cp requirements.txt .venv/.installed
+    .venv/bin/python -m pip install --disable-pip-version-check -r requirements.txt -r requirements-coordinator.txt
+    cat requirements.txt requirements-coordinator.txt > .venv/.installed
 fi
 
 command_name="${1:-demo}"
