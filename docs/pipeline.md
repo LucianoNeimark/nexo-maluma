@@ -357,3 +357,20 @@ open Kora.html
 Las flechas o las teclas 1, 2 y 3 recorren el hallazgo en el código, el borrador y la revisión. El HTML es autónomo. Reproduce la consulta ficticia «¿Cómo solicito la revisión de un video?» y dos controles. En la ejecución registrada sobre el repositorio sintético, el escaneo tardó 182 ms y encontró la llamada a Opus en `kapso/drafts.py:14`. Qwen3 4B a 4 bits generó el borrador en 1.567 ms (3.361 ms incluida la carga). No se llamó a Opus ni se envió el mensaje. Los tiempos corresponden a esa ejecución local. La prueba distribuida del 14B se mide aparte.
 
 Para usar una medición propia, corré `HF_HUB_OFFLINE=1 .venv/bin/python -m scripts.split_demo --output runs/kora-nueva --infer` con los pesos de 4B en caché. Luego ejecutá `python3 -m scripts.split_showcase runs/kora-nueva/result.json --output Kora-nueva.html`. El formato espera la pregunta, la guía y los controles del ejemplo sintético.
+
+### Borrador distribuido de la bandeja después del ajuste 14B
+
+Esta ruta opcional corresponde al motor generativo de Max en `7f9719c`. El clasificador de 24 capas tiene su propio ciclo de vida. Para el ensayo generativo, A usa `python -m nexo.drafts.worker14 --stage 0 --block-layers 6 --budget-mib 8192 --check`. B usa `python -m nexo.drafts.worker14 --stage 1 --budget-mib 4096 --check`. Para conectar desde disco, con margen para la etapa completa de B, reemplazá `--check` por `--url "$COORDINADOR_VPN"` e ingresá la clave en la terminal local. Si B necesita cargar por capas, usá el cliente de una capa de Martín. El verificador estándar de B dimensiona las cuatro juntas.
+
+En C, después de que `train14.tune` publique el checkpoint, conservá los dos clientes, el bloqueo de entrenamiento y el tokenizer del ajuste. Pasale al generador el hash devuelto por el entrenamiento. Para un checkout separado del motor, extraé solo `nexo/pipeline/guide_decode.py` con `git show` a un directorio temporal y usá `from guide_decode import demo` con ese directorio en la ruta de importación.
+
+```python
+from nexo.pipeline.guide_decode import demo
+
+result = await demo(hub, tokenizer, output, metrics["manifest_sha256"],
+                    budget_bytes=metrics["budget_bytes"], block_layers=4, max_passes=6)
+```
+
+Las etapas 0–26 y 27–30 reciben una secuencia por pasada. La última Mac procesa 31–43 por grupos, libera esos pesos y carga 44–47 con LoRA y la cabeza de salida. La guía breve ficticia dice «En Contenido, elegí el video y tocá Solicitar revisión». El borrador tiene un máximo de 24 tokens incluido el fin de respuesta y diez minutos para generarlo. El cierre espera que se liberen los tensores en uso. La máscara causal permite verificar la propuesta en paralelo. Solo se aceptan decisiones del modelo hasta la primera discrepancia y se descarta el resto. Con `window=0, max_passes=24` se obtiene la referencia token por token. El redondeo BF16 puede afectar decisiones muy parejas. Si se pierde una etapa, cambia el checkpoint o se alcanza el límite sin fin de respuesta, no se devuelve un borrador parcial.
+
+`result` incluye el texto sin enviar, tiempos, pasadas, tokens aceptados, bytes y picos MLX. Los picos de A y B incluyen el historial de esos procesos. El de C cubre las pasadas del borrador. La prueba CPU con 48 capas diminutas BF16 verificó los mismos identificadores que el modelo entero después de tres pasos de LoRA. Las pruebas con un predictor simulado también comparan 150 secuencias con la referencia. Estos controles no miden el tiempo ni la calidad del 14B físico.
