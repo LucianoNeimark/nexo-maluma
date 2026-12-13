@@ -150,3 +150,15 @@ def test_vpn_credential_binding_heartbeat_and_drain(monkeypatch, tmp_path):
         for _ in range(2):
             assert result(client, poll(client).json(), A, 2).is_success
         assert wait_for(client, "completed")["history"][1]["attempts"] == 3
+
+
+def test_poll_arrival_order_does_not_choose_shards(tmp_path):
+    def assigned(folder, order):
+        with local(create_app(Engine(), TRAIN, TOKEN, folder)) as client:
+            for uid in order:
+                assert poll(client, uid).status_code == 204
+            assert admin(client, "start", rounds=1).is_success
+            wait_for(client, "training")
+            return [poll(client, uid).json()["rows"] for uid in (A, B, C)]
+
+    assert assigned(tmp_path / "first", [A, B, C]) == assigned(tmp_path / "second", [C, A, B])
