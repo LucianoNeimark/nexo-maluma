@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="es-AR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>Nexo · La próxima ronda</title>
+<meta name="description" content="Elegí una ronda y compará lo que pronosticó Nexo con el tiempo y los aciertos reales. Demo con datos sintéticos.">
+<meta property="og:title" content="Nexo · ¿Qué pasa en la próxima ronda?">
+<meta property="og:description" content="Explorá dos ensayos y compará las predicciones con los resultados reales.">
+<meta property="og:type" content="website">
+<link rel="icon" href="logo.svg" type="image/svg+xml">
+<link rel="stylesheet" href="demo.css">
+<script defer src="demo.js"></script>
+</head>
+<body>
+<header><div><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 36 36">
+  <g fill="#101010">
+    <path d="M2 32V5l7 9v18zM34 4v27l-7-9V4zM5 4h9l17 28h-9z"/>
+  </g>
+  <path fill="#0070f3" d="M17 4h7v10z"/>
+</svg>
+<b>Nexo</b><i></i><span>Demo con datos sintéticos</span></div>
+<button id="copy" type="button" aria-label="Copiar enlace a esta ronda">
+<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.8" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7 .1l3-3a5 5 0 0 0-7-7l-1.5 1.5M14 11a5 5 0 0 0-7-.1l-3 3a5 5 0 0 0 7 7l1.5-1.5"/></svg>
+<span role="status">Copiar enlace</span></button></header>
+<div id="manual" hidden><label for="address">Copiá el enlace de esta ronda</label><input type="text" id="address" readonly></div>
+<main>
+<div class="lead split"><div><h1>¿Qué pasa en la próxima ronda?</h1><p>Nexo usa dos entrenamientos para predecir el tercero. Elegí una ronda de la demo y revelá el resultado.</p></div>
+<div class="tabs" role="group" aria-label="Elegí el ensayo"><button aria-pressed="true">Ensayo A</button><button aria-pressed="false">Ensayo B</button></div></div>
+<div class="lab">
+<section class="left"><div class="split"><h2>Aciertos sobre 40 consultas</h2>
+<div class="legend"><span><i></i>Observados</span><span><i class="pred"></i>Pronóstico</span><span id="seen"><i class="real"></i>Resultado</span></div></div>
+<svg class="graph" role="img"></svg>
+<nav aria-label="Ronda a predecir"><span>Elegí qué ronda predecir</span><div class="arrows"></div></nav>
+</section>
+<section class="right">
+<div class="split"><h2>En las dos corridas anteriores</h2><span class="tag" id="step"></span></div>
+<div class="learn"></div>
+<div class="formula"><span>Pronóstico</span><b id="math"></b></div>
+<div class="prediction"><div><strong id="hits"></strong><span> / 40</span></div><div><strong id="sec"></strong><span> s</span></div></div>
+<div id="actual" aria-live="polite"></div>
+<button id="reveal" aria-pressed="false"></button>
+</section>
+</div>
+<details class="explain"><summary>¿De dónde sale el tiempo?</summary><p id="how"></p></details>
+<section class="compare"><div class="heading"><h2>¿Quién estimó mejor la duración?</h2><p>Error absoluto medio en siete predicciones por ensayo. Cuanto más corta la barra, mejor. El control usa el ritmo reciente sin ajustarlo.</p></div>
+<div id="a" class="test"></div><div id="b" class="test"></div></section>
+<footer><p><b>Los dos ensayos repiten los aciertos. Cambian los tiempos.</b> Nexo anticipó la cantidad exacta 14 de 14 veces. Repetir el valor anterior dio un error medio de 3,86 aciertos.</p><p>Prueba grabada con datos sintéticos y MLX en una Mac M1 Pro, con tres procesos locales. Falta probar con otros datos y equipos.</p></footer>
+</main>
+</body>
+</html>

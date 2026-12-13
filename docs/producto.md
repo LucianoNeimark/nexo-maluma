@@ -67,6 +67,17 @@ The [agent task drafts](../examples/product/board-nexo.json) can be used on the 
 
 ## Explore a round forecast
 
+[Open the Spanish replay on Vercel](https://nexo-rondas.vercel.app/) without a local coordinator or an account. Select a trial and a round, then use **Copiar enlace** to share that view, including whether the outcome is revealed. [Trial B, round 8](https://nexo-rondas.vercel.app/#b8-real) opens with the result visible. The public demo contains aggregate numbers from the two recorded synthetic trials. It cannot launch training or contact a node.
+
+To reproduce the static site from the repository root, assemble this isolated directory and serve it locally. Use only that directory as the Vercel project root.
+
+```sh
+site="$(mktemp -d)"
+cp examples/product/rondas/index.html examples/product/rondas/demo.js examples/product/rondas/demo.css examples/product/rondas/vercel.json "$site/"
+cp web/Geist-LICENSE.txt web/geist.woff2 web/geist-mono.woff2 web/logo.svg "$site/"
+python3 -m http.server 8800 --bind 127.0.0.1 --directory "$site"
+```
+
 Open **Cluster → World model** or scroll below **Repository**. Pick a round with the pointer or arrow keys, or choose **Replay rounds**. Blue dashes show the time forecast. The solid line shows elapsed time between saved rounds. The grids compare the previous, predicted and measured numbers of correct validation answers. They show proportions and never identify individual examples.
 
 **Recorded demo** replays seven predictions for a local synthetic task. The recording disappears during training. Start matching local data-parallel jobs with **Repository → Auto → Play** to collect new observations. From the third comparable job onward the live panel can show a prediction after each saved round. The outcome stays pending until the next checkpoint. The panel switches back to the recording when no forecast is available outside an active job.
