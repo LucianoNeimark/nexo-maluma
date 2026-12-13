@@ -70,3 +70,16 @@ body:not(.linked)>:not(#pair-mac):not(#contribute) {display:none!important}
 #contribute .pair-guide{display:block;font-size:14px;line-height:1.45}
 #contribute .split-route{border-bottom:1px solid var(--line);padding-bottom:14px;margin:0 0 14px}
 @media(max-width:650px){.pair-guide{font-size:13px}#pair-menu .pair-idea{font-size:15px;margin:12px 0}}
+
+.pair-local-actions {display:flex;gap:9px 20px;flex-wrap:wrap;margin-top:18px;align-items:center}
+#pair-local,#agent-link,.pair-local-actions .setup-link {font-size:14px;font-weight:520;color:var(--accent);margin:0}
+#pair-local:hover,#agent-link:hover {text-decoration:underline}
+#agent-link {font-size:13px}
+#contribute .nexo-steps strong {overflow-wrap:anywhere}
+#contribute .split-route {margin-top:14px;border:0;padding:0}
+@media(max-width:510px) {
+  body.linked .topright {gap:7px}
+  #device-link,#agent-link {font-size:12px}
+  body.linked .connection {display:none}
+}
+@media(max-width:355px){body.linked #help {display:none}}

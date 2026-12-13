@@ -64,6 +64,10 @@ For a three-node FedAvg run with 160 training examples, each worker holds the ba
 
 ## Train or contribute
 
+**Nexo team agent.** [Entrenar mi modelo](https://nexo-rondas.vercel.app/equipo/) opens the hosted team agent. It accepts an accuracy goal, assigns batches, evaluates results and preserves its state across requests. See the [agent guide](agente-nexo.md) for access, setup and measurements. The [worker guide](https://nexo-rondas.vercel.app/#aportar) covers the cloud worker first and the optional VPN kit separately.
+
+**Local and VPN modes**
+
 - **Entrenar** opens the training view. Choose **Entrenar** or **Volver a entrenar**, select 1–12 rounds and click **Empezar a entrenar**. When training finishes, choose **Probar modelo** to compare predictions or **Descargar** to save the adapter.
 - **Aportar** opens the worker instructions. **Copiar pedido de invitación** copies a request you can send privately to your team. Join the group VPN, enter the private address and session key in **Nexo Nodo**, then select **Conectar nodo**. Keep the app open while contributing. No dashboard pairing is required.
 
@@ -111,13 +115,13 @@ The adapter transfer estimate includes Base64 encoding and excludes texts and re
 
 The [agent task drafts](../examples/product/board-nexo.json) can be used on the team's own Vercel Board. Posting tasks is separate from training. The dashboard does not send training data to Board.
 
-## Use the hosted Nexo dashboard
+## Connect the hosted interface to a local coordinator
 
 On the coordinator Mac, double-click [Abrir Nexo Web.command](../examples/product/cloud/Abrir%20Nexo%20Web.command) and keep Terminal open. The launcher starts or reuses the local coordinator and browser connector. A fresh launch runs three processes on one GPU and saves results in `runs/online`.
 
-Open [Nexo on Vercel](https://nexo-rondas.vercel.app/) and choose **Entrenar mi modelo**. Allow local network access for this site if prompted. The browser can start and stop real jobs, compare predictions and download results. **Aportar mi computadora** opens the invitation instructions even before pairing.
+Open [Nexo on Vercel](https://nexo-rondas.vercel.app/) and choose **Usar solo esta Mac**. Allow local network access for this site if prompted. The browser can start and stop real jobs, compare predictions and download results. **Aportar mi computadora** opens the invitation instructions even before pairing.
 
-Vercel serves the interface. The Mac runs the API, coordinates training and stores checkpoints. The hosted interface supports the packaged sample and authorized datasets. Use the local panel for GitHub or local repository scans. Restrict deployment access to people you trust to operate the coordinator.
+In this local mode, Vercel serves the interface. The Mac runs the API, coordinates training and stores checkpoints. The hosted interface supports the packaged sample and authorized datasets. Use the local panel for GitHub or local repository scans. Restrict deployment access to people you trust to operate the coordinator.
 
 - **Same Mac.** The connector accepts browser pairing from the production origin on loopback port 18967. The app keeps a session key in tab storage for up to eight hours. The connector permits a fixed set of dashboard requests. It encrypts each request and response with AES-GCM and rejects duplicate requests.
 - **Another device.** An optional feature requires `cloudflared` installed on the Mac. In **Dispositivos**, choose **Generar código privado** to open a temporary Cloudflare tunnel to a separate encrypted listener. Only then does the connector start the tunnel. On the trusted device, open the same Vercel site and choose **Vincular otro dispositivo**, enter the code and press **Vincular dispositivo** within three minutes. The code is single-use. Treat the recipient as an operator who can train, stop jobs, supply data, and download artifacts for an hour. Use **Cerrar accesos remotos** to revoke access. Closing a tab alone does not revoke a guest. Never use a worker key as a pairing code.

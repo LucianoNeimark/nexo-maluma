@@ -17,6 +17,8 @@ def test_guides_are_built_without_private_assets(monkeypatch, tmp_path):
     assert {str(p.relative_to(root)) for p in root.rglob("*") if p.is_file()} == {
         "unirse/index.html", "coordinar/index.html", "guide.js", "guide.css",
         "connect.css", "connect.js", "vercel.json",
+        "equipo/index.html", "equipo.js", "equipo.css", "package.json", "package-lock.json",
+        "api/nexo.mjs", "api/_core/coordinator.mjs",
     }
     for route in ("unirse", "coordinar"):
         html = (root / route / "index.html").read_text()

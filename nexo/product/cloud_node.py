@@ -1,0 +1,246 @@
+"""One invited Mac for a Nexo run. Only synthetic examples from this checkout."""
+import argparse
+import base64
+from contextlib import suppress
+import getpass
+import hashlib
+import json
+import math
+import os
+import re
+import secrets
+import sys
+import time
+import warnings
+
+import httpx
+import numpy as np
+
+from nexo import weights
+from nexo.model import Model, read_rows
+from nexo.pipeline.manifest import verify_config
+
+ENDPOINT = "https://nexo-rondas.vercel.app/api/nexo"
+_SIZE = 65536
+_LEASE_SECONDS = 120
+_CORPUS = {
+    "train": (160, "511f62fbb9a815375f89adba660a893f09cbc7d18ef4cac5db3a3f858acd87d5"),
+    "eval": (40, "bec95ae2820dc64b6a3d0e699333f5c906b4f60b473a52743d8f9f09af5631a6"),
+}
+
+
+class NodeError(Exception):
+    """Only static messages may reach the terminal."""
+
+
+def _say(message):
+    print(message, flush=True)
+
+
+def _invitation():
+    code = os.environ.pop("NEXO_JOIN_CODE", None)
+    if code is None:
+        # Never let getpass fall back to echoed input.
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", getpass.GetPassWarning)
+            try:
+                code = getpass.getpass("Pegá el código de invitación (se oculta al escribir) > ")
+            except getpass.GetPassWarning:
+                raise NodeError("Abrí el lanzador en una terminal que permita ocultar el código.") from None
+    code = code.strip()
+    if not re.fullmatch(r"nxw_[a-zA-Z0-9_-]{43}", code):
+        raise NodeError("Revisá la invitación. El código para aportar empieza con nxw_.")
+    return code
+
+
+def _rows(split):
+    rows = read_rows(split)
+    count, digest = _CORPUS[split]
+    # Hash the exact examples held in memory, including their order (indices
+    # are the only reference to the dataset in a job).
+    raw = json.dumps(rows, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode()
+    if len(rows) != count or hashlib.sha256(raw).hexdigest() != digest:
+        raise NodeError("Los ejemplos de Nexo cambiaron. Usá los archivos originales del proyecto.")
+    return rows
+
+
+def _prepare():
+    if not weights.ready():
+        raise NodeError("Falta el modelo de Nexo o está dañado. Ejecutá ./nexo.sh setup.")
+    verify_config()
+    train, evaluation = _rows("train"), _rows("eval")
+    model = Model()
+    if model.initial.shape != (_SIZE,) or model.initial.dtype != np.dtype("<f4") or model.initial.any():
+        raise NodeError("El modelo local no coincide con esta versión de Nexo.")
+    return model, train, evaluation
+
+
+def _decode(adapter):
+    if adapter is None:
+        return np.zeros(_SIZE, dtype="<f4")
+    if not isinstance(adapter, str) or len(adapter) != 4 * ((_SIZE * 4 + 2) // 3):
+        raise NodeError("Tamaño de ajuste incorrecto.")
+    try:
+        raw = base64.b64decode(adapter, validate=True)
+        values = np.frombuffer(raw, dtype="<f4")
+        if values.shape != (_SIZE,) or not np.isfinite(values).all():
+            raise ValueError
+    except ValueError:
+        raise NodeError("El ajuste recibido no es válido.") from None
+    return values.copy()
+
+
+def compute(model, train, evaluation, job):
+    if not isinstance(job, dict):
+        raise NodeError("La tarea no es válida.")
+    lease, kind, step = (job.get(k) for k in ("lease", "kind", "round"))
+    if (not isinstance(lease, str) or not re.fullmatch("[a-f0-9]{32}", lease)
+            or kind not in ("train", "evaluate") or type(step) is not int
+            or not (1 if kind == "train" else 0) <= step <= 8 or "adapter" not in job):
+        raise NodeError("Revisá que tengas la misma versión de Nexo que el equipo.")
+    indices = job.get("indices")
+    if kind == "train":
+        if (not isinstance(indices, list) or not 1 <= len(indices) <= 160
+                or any(type(i) is not int or not 0 <= i < len(train) for i in indices)
+                or len(set(indices)) != len(indices)):
+            raise NodeError("El lote de entrenamiento no es válido.")
+        rows = [train[i] for i in indices]
+        _say(f"Ronda {step} · Entrenando con {len(rows)} ejemplos.")
+    else:
+        if indices not in (None, []) or len(evaluation) != 40:
+            raise NodeError("La evaluación requiere los 40 ejemplos reservados.")
+        _say(f"Ronda {step} · Evaluando sobre 40 ejemplos.")
+    adapter = _decode(job["adapter"])
+    started = time.monotonic()
+    result = dict(op="result", lease=lease)
+    if kind == "train":
+        updated, loss = model.train(adapter, rows, step)
+        updated = np.asarray(updated, dtype="<f4")
+        if updated.shape != (_SIZE,) or not np.isfinite(updated).all():
+            raise NodeError("El modelo produjo un ajuste inválido.")
+        result["adapter"] = base64.b64encode(updated.tobytes()).decode("ascii")
+    else:
+        metrics = model.evaluate(adapter, evaluation)
+        correct, loss = metrics["correct"], metrics["loss"]
+        if metrics["total"] != 40 or type(correct) is not int or not 0 <= correct <= 40:
+            raise NodeError("El resultado de evaluación no es válido.")
+        result["correct"] = correct
+    if not math.isfinite(loss) or loss < 0:
+        raise NodeError("El modelo produjo una pérdida inválida.")
+    return dict(result, loss=float(loss), seconds=time.monotonic() - started)
+
+
+def _post(client, body, timeout):
+    with client.stream("POST", ENDPOINT, json=body, timeout=timeout, follow_redirects=False) as response:
+        code = response.status_code
+        if body["op"] == "leave":
+            return
+        if code == 409 and body["op"] == "result":
+            return None
+        if code in (401, 403):
+            raise NodeError("La invitación no es válida o venció. Pedí otra a quien coordina.")
+        if code in (408, 429) or code >= 500:
+            raise httpx.TransportError("Temporary failure")
+        if code != 200:
+            raise NodeError("Nexo rechazó el pedido. Revisá la sesión con quien coordina.")
+        # A full Base64 adapter takes 349,528 bytes. No responses contain data files.
+        raw = bytearray()
+        for chunk in response.iter_bytes():
+            if len(raw) + len(chunk) > 360000:
+                raise NodeError("La respuesta de Nexo supera el tamaño permitido.")
+            raw.extend(chunk)
+        try:
+            data = json.loads(raw.decode("utf-8"))
+            if not isinstance(data, dict):
+                raise ValueError
+            return data
+        except (ValueError, RecursionError):
+            raise NodeError("No se pudo leer la respuesta de Nexo.") from None
+
+
+def _send(client, body, deadline):
+    # Resend the same result for this lease after a transient failure. A 409
+    # can also mean that the server accepted the previous attempt.
+    for attempt in range(3):
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            return None
+        try:
+            return _post(client, body, min(15, remaining))
+        except httpx.TransportError:
+            if attempt == 2:
+                raise NodeError("Se perdió la conexión. Revisá Internet y volvé a abrir Nexo.") from None
+            _say("Se interrumpió la conexión. Reintentando…")
+            time.sleep(max(0, min(2**attempt, deadline - time.monotonic())))
+
+
+def run(client, model, train, evaluation, *, idle_timeout=300):
+    if not 0 < idle_timeout < math.inf:
+        raise NodeError("El tiempo de espera debe ser positivo.")
+    node = secrets.token_hex(16)
+    poll = dict(op="poll", id=node, revision=weights.REVISION)
+    deadline = time.monotonic() + idle_timeout
+    waiting = False
+    try:
+        while time.monotonic() < deadline:
+            received = _send(client, poll, deadline)
+            if received is None:
+                break
+            if "job" not in received:
+                raise NodeError("No se pudo verificar la tarea de Nexo.")
+            if received["job"] is None:
+                state = received.get("status")
+                if state in ("completed", "stopped"):
+                    _say("Entrenamiento completo." if state == "completed" else "El equipo detuvo el entrenamiento.")
+                    return state
+                delay = received.get("wait")
+                if (state not in ("idle", "training", "evaluating")
+                        or type(delay) not in (int, float) or not 0 <= delay <= 1e6):
+                    raise NodeError("Nexo devolvió un estado de espera inválido.")
+                if not waiting:
+                    _say("Tu Mac está conectada. Esperando una tarea…")
+                    waiting = True
+                time.sleep(max(0, min(max(.5, delay), 10, deadline - time.monotonic())))
+                continue
+            expires = time.monotonic() + _LEASE_SECONDS
+            result = compute(model, train, evaluation, received["job"])
+            answer = _send(client, dict(result, id=node), expires)
+            if answer is None:
+                _say("La tarea se cerró. Consultando si hay más trabajo…")
+            elif answer.get("accepted") is True:
+                _say("Nexo recibió tu aporte.")
+            else:
+                raise NodeError("Nexo no confirmó la recepción del aporte.")
+            waiting = False
+            deadline = time.monotonic() + idle_timeout
+        _say("Se agotó el tiempo de espera sin recibir trabajo. Tu Mac se desconectó.")
+        return "timeout"
+    finally:
+        with suppress(httpx.HTTPError, OSError):
+            _post(client, dict(op="leave", id=node), 3)
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description="Aportar esta Mac a un entrenamiento de Nexo.")
+    parser.add_argument("--idle-timeout", type=float, default=300, help="Segundos sin recibir tareas.")
+    args = parser.parse_args(argv)
+    os.environ.update(HF_HUB_OFFLINE="1", HF_HUB_DISABLE_TELEMETRY="1", DO_NOT_TRACK="1")
+    _say("Nexo · Aportar mi Mac. Usá Ctrl+C para salir.")
+    _say("Los ejemplos ficticios quedan en tu Mac. Se envían los ajustes y las métricas a Nexo.")
+    code = _invitation()
+    _say("Verificando los ejemplos y cargando Qwen en esta Mac…")
+    model, train, evaluation = _prepare()
+    with httpx.Client(headers={"Authorization": f"Bearer {code}", "Accept-Encoding": "identity"},
+                      trust_env=False, follow_redirects=False, timeout=15) as client:
+        return run(client, model, train, evaluation, idle_timeout=args.idle_timeout)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (KeyboardInterrupt, EOFError):
+        _say("\nAporte detenido.")
+    except NodeError as exc:
+        sys.exit(str(exc))
+    except Exception:
+        sys.exit("No se pudo completar el aporte. Revisá el entorno local y la conexión.")
