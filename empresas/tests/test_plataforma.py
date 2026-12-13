@@ -30,8 +30,9 @@ class Stub:
         return {"label": "pagos", "confidence": 0.94}
 
 
-def build(tmp_path, vpn=None):
-    p = demo.Platform(ROOT / "tienda", tmp_path, 8790, "http://127.0.0.1:8791", vpn)
+def build(tmp_path, vpn=None, local=False):
+    p = demo.Platform(ROOT / "tienda", tmp_path, 8790, "http://127.0.0.1:8791", vpn,
+                      require_local_data=local)
     p.engine = Stub()
     return p
 
@@ -71,19 +72,23 @@ def test_admin_local_lifecycle(tmp_path):
 
 def test_federation_slots_replay_stop_and_no_raw_rows(tmp_path):
     async def scenario():
-        p = build(tmp_path, "federated")
+        p = build(tmp_path, "federated", local=True)
         admin, worker = demo.apps(p)
         async with admin.router.lifespan_context(admin), httpx.AsyncClient(
                 transport=httpx.ASGITransport(app=worker), base_url=LOCAL) as node:
             assert (await node.post("/worker/poll", json={})).status_code == 401
             auth = [{"Authorization":"Bearer "+token} for token in p.tokens]
             assert (await node.post("/api/start", headers=auth[0], json={})).status_code == 404
+            for bad in ({}, {"local_data":True,"slot":2}, {"local_data":True,"mode":"private"}):
+                r = await node.post("/worker/poll", headers=auth[0], json=bad)
+                assert r.status_code == 422 and not any(p.state()["online"])
             req = demo.Start(mode="federated", rounds=1, budget=0)
             p.start(req)
             while not p.pending:
                 await asyncio.sleep(0.01)
             for slot, key in enumerate(auth):
-                job = (await node.post("/worker/poll", json={}, headers=key)).json()
+                config = {"local_data":True, "slot":slot,"mode":"federated"}
+                job = (await node.post("/worker/poll", json=config, headers=key)).json()
                 assert set(job) == {"id","slot","mode","round","adapter"}
                 msg = dict(slot=slot,id=job["id"],round=1,samples=5+slot,adapter=job["adapter"])
                 for k, status in ((auth[(slot+1)%3],409),(key,200),(key,409)):
@@ -91,6 +96,7 @@ def test_federation_slots_replay_stop_and_no_raw_rows(tmp_path):
                     assert r.status_code == status
             await asyncio.wait_for(p.task, 3)
             assert p.runs[0]["status"] == "completed"
+            assert p.runs[0]["data_source"] == "local_files"
             assert [n["samples"] for n in p.runs[0]["nodes"]] == [5,6,7]
             p.start(req)
             p.cancel()

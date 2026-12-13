@@ -96,6 +96,8 @@ def post(client, endpoint, body):
                     return status, json.loads(raw)
                 if status in (204, 409, 410):
                     return status, None
+                if status == 422 and endpoint == "/worker/poll":
+                    raise ValueError("No coinciden el puesto, la modalidad o el origen de los datos.")
                 if status < 500 and status not in (408, 429):
                     raise ValueError("El coordinador rechazó la solicitud.")
         except httpx.TransportError:
@@ -107,7 +109,9 @@ def post(client, endpoint, body):
 def run(client, model, slot, mode, *, local=None, once=False):
     participated = False
     while True:
-        status, job = post(client, "/worker/poll", {})
+        status, job = post(client, "/worker/poll", {
+            "slot": slot, "mode": mode, "local_data": local is not None,
+        })
         if status == 200:
             participated = True
             result = train(model, job, slot, mode, local)

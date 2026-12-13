@@ -25,7 +25,8 @@ async def serve(a):
     host = a.vpn_ip or "127.0.0.1"
     endpoint = f"http://{host}:{a.worker_port}"
     local = f"http://127.0.0.1:{a.port}"
-    p = Platform(a.repo.absolute(), a.output, a.port, endpoint, a.vpn_mode, a.isolated)
+    p = Platform(a.repo.absolute(), a.output, a.port, endpoint, a.vpn_mode, a.isolated,
+                 require_local_data=a.require_local_data)
     # A second local panel must not spend the same demo balance.
     lock = (p.home / ".sesion").open("a")
     try:
@@ -72,6 +73,8 @@ def main():
     cli.add_argument("--worker-port", type=int, default=8791)
     cli.add_argument("--vpn-ip")
     cli.add_argument("--vpn-mode", choices=NAMES)
+    cli.add_argument("--require-local-data", action="store_true",
+                     help="Exigir un lote propio en todos los puestos de la red federada.")
     cli.add_argument("--open", action="store_true")
     cli.add_argument("--isolated", action="store_true", help="Un proceso MLX por nodo en local.")
     args = cli.parse_args()
@@ -79,6 +82,8 @@ def main():
         cli.error("Elegí dos puertos válidos y distintos.")
     if bool(args.vpn_ip) != bool(args.vpn_mode):
         cli.error("Usá --vpn-ip y --vpn-mode juntos.")
+    if args.require_local_data and args.vpn_mode != "federated":
+        cli.error("--require-local-data solo se usa con --vpn-mode federated.")
     prepare()
     if args.vpn_ip:
         from nexo.worker import PRIVATE_NETWORKS

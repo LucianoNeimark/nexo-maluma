@@ -130,9 +130,10 @@ function renderNetwork(run, rounds) {
   const status = run?.status || 'idle';
   const vpn = run?.transport ? run.transport === 'vpn' : !!state?.vpn_mode;
   const track = vpn && state?.vpn_mode && (!run || status === 'running');
-  const localData = vpn && selectedMode === 'federated';
+  const localData = vpn && selectedMode === 'federated' &&
+    (run ? run.data_source === 'local_files' : state?.require_local_data);
   write('network-kind', vpn ? '3 puestos por VPN' : '3 nodos en una Mac');
-  write('data-kind', localData ? 'Lotes locales de los nodos' : '160 ejemplos sintéticos');
+  write('data-kind', localData ? '3 lotes propios' : '160 ejemplos sintéticos');
   const simulated = modes[selectedMode].names.map(name => ({name}));
   const visibleNodes = run?.nodes?.length === 3 ? run.nodes : simulated;
   $('map').dataset.state = status;

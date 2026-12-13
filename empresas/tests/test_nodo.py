@@ -85,7 +85,8 @@ def test_retries_do_not_retrain(monkeypatch):
         if request.url.path == "/worker/result":
             submissions.append(request.content)
         else:
-            assert request.url.path == "/worker/poll" and request.content == b"{}"
+            assert request.url.path == "/worker/poll" and json.loads(request.content) == {
+                "slot":0, "mode":"federated", "local_data":False}
         if status is None:
             raise httpx.ReadTimeout("test")
         if status == 200:

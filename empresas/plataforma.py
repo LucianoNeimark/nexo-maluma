@@ -45,6 +45,12 @@ class Query(Body):
     text: str = Field(min_length=1, max_length=300)
 
 
+class Poll(Body):
+    local_data: bool = False
+    mode: Literal["private", "community", "federated"] | None = None
+    slot: int | None = Field(default=None, ge=0, le=2)
+
+
 class Result(Body):
     id: str = Field(pattern="^[a-f0-9]{32}$")
     slot: int = Field(ge=0, le=2)
@@ -54,7 +60,8 @@ class Result(Body):
 
 
 class Platform:
-    def __init__(self, repo, output, port, endpoint, vpn_mode=None, isolated=False, *, shared=None, lock=None):
+    def __init__(self, repo, output, port, endpoint, vpn_mode=None, isolated=False, *, shared=None, lock=None,
+                 require_local_data=False):
         self.folder, self.port, self.endpoint = repo, port, endpoint
         self.repo = inspect_repo(repo)
         key = hashlib.sha256(os.fsencode(repo.absolute())).hexdigest()[:16]
@@ -64,6 +71,9 @@ class Platform:
                            key=lambda r: r["started"], reverse=True)
         self.tokens = tuple(secrets.token_urlsafe(32) for _ in red.SHARDS)
         self.vpn_mode = vpn_mode
+        if require_local_data and vpn_mode != "federated":
+            raise ValueError("Los lotes propios requieren una red federada.")
+        self.require_local_data = require_local_data
         self.isolated = isolated
         self.seen = [-100.0 for _ in red.SHARDS]
         self.prefix = "/empresas" if shared else ""
@@ -88,7 +98,7 @@ class Platform:
         if self.active:
             self.active["seconds"] = round(time.monotonic() - self.start_time, 2)
         return dict(repo=self.repo, balance=red.ledger(self.runs), runs=self.runs,
-                    active=self.active, vpn_mode=self.vpn_mode,
+                    active=self.active, vpn_mode=self.vpn_mode, require_local_data=self.require_local_data,
                     online=[time.monotonic() - t < 8 for t in self.seen])
 
     def start(self, spec):
@@ -105,11 +115,12 @@ class Platform:
         if not self.vpn_mode:
             self.tokens = tuple(secrets.token_urlsafe(32) for _ in red.SHARDS)
         self.stop = False
-        nodes = [dict(name=n, samples=count, round=0, credits=0)
+        nodes = [dict(name=n, samples=None if self.require_local_data else count, round=0, credits=0)
                  for n, count in zip(red.NAMES[spec.mode], red.SHARDS)]
         self.active = dict(id=secrets.token_hex(16), status="running", mode=spec.mode,
                            round=0, rounds=spec.rounds, seconds=0, started=time.time(), credits=0,
                            nodes=nodes, history=[], error=None, project=self.repo["revision"],
+                           data_source="local_files" if self.require_local_data else "synthetic",
                            transport="vpn" if self.vpn_mode else ("loopback" if self.isolated else "shared"), budget=spec.budget)
         self.start_time = time.monotonic()
         self.task = asyncio.create_task(self.run(cost))
@@ -119,7 +130,13 @@ class Platform:
         self.stop = True
         self.received.set()
 
-    def poll(self, slot):
+    def poll(self, slot, config=None):
+        if config is not None:
+            expected = self.vpn_mode or (self.active and self.active["mode"])
+            if (config.local_data != self.require_local_data or
+                    (config.mode is not None and expected and config.mode != expected) or
+                    (config.slot is not None and config.slot != slot)):
+                raise HTTPException(422, "Revisá el puesto, la modalidad y el origen de los datos.")
         self.seen[slot] = time.monotonic()
         if not self.active or self.stop:
             return Response(status_code=410)
@@ -135,7 +152,7 @@ class Platform:
             raise HTTPException(409, "Aporte duplicado o fuera de turno.")
         node = self.active["nodes"][slot]
         if msg.samples != node["samples"] and (
-            self.active["mode"] != "federated" or msg.round != 1 or not self.vpn_mode
+            not self.require_local_data or msg.round != 1
         ):
             raise HTTPException(422, "Cantidad de ejemplos incorrecta.")
         try:
@@ -326,8 +343,8 @@ def apps(p):
         return await call_next(req)
 
     @peers.post("/worker/poll")
-    async def poll(request: Request, body: Body):
-        return p.poll(request.state.slot)
+    async def poll(request: Request, body: Poll):
+        return p.poll(request.state.slot, body)
 
     @peers.post("/worker/result")
     async def result(request: Request, body: Result):
