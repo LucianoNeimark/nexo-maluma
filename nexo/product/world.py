@@ -32,6 +32,11 @@ def fingerprint(engine, state, size, rounds):
     return hashlib.sha256(json.dumps(signature).encode()).hexdigest()
 
 
+def verified(state):
+    result = (state.get("metrics") or {}).get("parity_passed")
+    return result is True or (result is None and state.get("local_check") is True)
+
+
 def observation(engine, state):
     """Use the reported wall clock, never the sum of overlapping worker times."""
     size, rounds, elapsed = (state.get(k) for k in ("samples", "rounds", "elapsed"))
@@ -40,7 +45,7 @@ def observation(engine, state):
             or type(rounds) is not int or not 1 <= rounds <= 12
             or state.get("round") != rounds):
         return None
-    if engine == "pipeline" and (state.get("metrics") or {}).get("parity_passed") is not True:
+    if engine == "pipeline" and not verified(state):
         return None
     if engine == "fedavg":
         connected = {w.get("id") for w in workers(state)}
@@ -72,7 +77,7 @@ def option(engine, state, size, rounds, records, supports_resume):
         reason = "The engine is busy or its status is unknown."
     elif engine == "pipeline":
         stages = state.get("stages") or []
-        if (state.get("metrics") or {}).get("parity_passed") is not True:
+        if not verified(state):
             reason = "Pipeline output still needs to match the reference model."
         elif not stages or any(s.get("status") not in {"ready", "done", "completed"}
                                or not s.get("node") for s in stages):

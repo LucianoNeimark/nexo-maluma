@@ -27,3 +27,7 @@
 .sim-batch:not(:first-child) .sim-chunk {background:#fff1d8;color:#7f4705;border-color:#e2b874}
 #strategy-sim p {font-size:12px;color:var(--muted,#595c65)}
 @media(max-width:360px){.sim-compare{grid-template-columns:1fr}}
+
+#strategy-parity {padding:12px 0;border-top:1px solid var(--line);margin-bottom:4px}
+#check-note {font-size:13px;line-height:1.5;color:var(--muted)}
+#check-stages {margin-top:10px;min-height:38px}

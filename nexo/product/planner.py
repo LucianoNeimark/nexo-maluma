@@ -1,6 +1,7 @@
 """Local, capability-aware control plane. Engines still own weights, leases and locks."""
 import asyncio
 import json
+import time
 from collections import deque
 from pathlib import Path
 from tempfile import NamedTemporaryFile
@@ -9,6 +10,7 @@ import httpx
 from fastapi import APIRouter, HTTPException
 from pydantic import Field
 
+from . import parity
 from .datasets import Payload, load_split
 from .evaluation import _client
 from .replacement import API
@@ -23,6 +25,7 @@ class Preview(Payload):
 
 
 class Play(Preview):
+    measure_pipeline: bool = False
     task_id: str = Field(pattern=r"^[a-f0-9]{32}$")
 
 
@@ -97,6 +100,7 @@ class Group:
         self.admin, self.runs = admin, runs
         self.memory = Memory(runs)
         self.gate = asyncio.Lock()
+        self.proof = None
         self.watch = None
         self.last = None
         self.started = deque(maxlen=256)  # Confirmed Play requests in this instance only.
@@ -120,7 +124,7 @@ class Group:
             raise HTTPException(409, "This coordinator does not support custom tasks yet.")
         other = None
         if caps.get("pipeline"):
-            other = await exchange(client, "pipeline")
+            other = parity.for_planning(await exchange(client, "pipeline"), self.proof)
         for engine, state in (("fedavg", main), ("pipeline", other)):
             if state:
                 self.memory.learn(engine, state)
@@ -131,6 +135,10 @@ class Group:
             for option in choice["options"]:
                 if option["eligible"]:
                     option.update(eligible=False, reason=reason)
+        layout = parity.local_layout(other)
+        choice["local_check"] = self.proof if layout and other.get("local_check") else None
+        choice["can_verify"] = bool(layout and not choice["local_check"] and not self.training_busy()
+                                    and getattr(self.admin.state, "training_lock", None) is not None)
         choice["saved"] = self.memory.writable
         return choice, (main, other)
 
@@ -143,7 +151,7 @@ class Group:
             return cp.get("id")
         return None
 
-    async def follow(self, job):
+    async def follow(self, job, start_time=None, size=None):
         # A stale monitor must never resume someone else's job or an explicit stop.
         engine = job["engine"]
         try:
@@ -155,6 +163,9 @@ class Group:
                         return
                     if state["status"] in ACTIVE:
                         continue
+                    if engine == "pipeline" and start_time is not None and size:
+                        state = parity.for_planning(state, self.proof)
+                        state = dict(state, samples=size, elapsed=time.monotonic()-start_time)
                     self.memory.learn(engine, state)
                     checkpoint_id = self.retry_checkpoint(job, state)
                     if not checkpoint_id:
@@ -179,8 +190,13 @@ class Group:
             if request.task_id in self.started or any(
                     s and s.get("task_id") == request.task_id and s.get("run") for s in states):
                 raise HTTPException(409, "This task has already started. Check its result or resume from the saved checkpoint.")
+            if request.measure_pipeline:
+                if not choice["local_check"] or not choice["options"][1]["eligible"]:
+                    raise HTTPException(409, "Verify the local stages before timing Pipeline.")
+                choice.update(engine="pipeline", reason="Manual Pipeline run with a verified local layout.")
             engine = choice["engine"]
-            state = await exchange(client, engine, "start", request.model_dump())
+            start_time = time.monotonic()
+            state = await exchange(client, engine, "start", request.model_dump(exclude={"measure_pipeline"}))
             if not state.get("run") or state.get("task_id") != request.task_id:
                 raise HTTPException(409, "The engine did not confirm the task. Check the run status before retrying.")
             self.started.append(request.task_id)
@@ -188,7 +204,7 @@ class Group:
                 self.watch.cancel()
             self.last = dict(engine=engine, run=state["run"], task_id=request.task_id,
                              retried=False, interrupted=False)
-            self.watch = asyncio.create_task(self.follow(self.last))
+            self.watch = asyncio.create_task(self.follow(self.last, start_time, choice["samples"]))
             return {"plan": choice, "state": state}
 
 
@@ -201,6 +217,22 @@ def router(admin, runs):
         async with _client(admin) as client:
             choice, _ = await group.decide(request, client)
         return dict(choice, last=group.last)
+
+    @routes.post("/verify-pipeline")
+    async def verify_pipeline(request: Payload):
+        lock = getattr(admin.state, "training_lock", None)
+        if lock is None or group.gate.locked() or lock.locked():
+            raise HTTPException(409, "Local verification requires an idle shared training slot.")
+        async with group.gate, lock, _client(admin) as client:
+            main = await exchange(client, "fedavg")
+            if not (main.get("capabilities") or {}).get("pipeline"):
+                raise HTTPException(409, "Pipeline is not installed.")
+            cuts = parity.local_layout(await exchange(client, "pipeline"))
+            if not cuts:
+                raise HTTPException(409, "Only the standard two or three local stages can be verified here.")
+            group.proof = None
+            group.proof = await parity.verify(cuts)
+            return group.proof
 
     @routes.post("/play")
     async def play(request: Play):

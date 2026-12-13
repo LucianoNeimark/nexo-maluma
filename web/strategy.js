@@ -21,7 +21,7 @@ function scenario(row) {
     (shown < row.partitions ? "…" : "")+'</div>'
 }
 
-export function mount(product, onPlan) {
+export function mount(product, onPlan, run) {
   const engine = byId("engine")
   const option = new Option("Auto · Choose by performance","auto")
   engine.prepend(option)
@@ -35,12 +35,30 @@ export function mount(product, onPlan) {
   card.innerHTML = '<div class="strategy-head"><strong id="strategy-title">Cluster plan</strong>'+
     '<span id="strategy-count"></span></div><p id="strategy-why" aria-live="polite"></p>'+
     '<div id="strategy-summary"></div><details><summary>Compare engines and simulate a node leaving</summary>'+
-    '<div id="strategy-choices"></div><div id="strategy-sim"></div></details>'
+    '<div id="strategy-choices"></div><div id="strategy-parity" hidden>'+
+    '<p id="check-note" role="status"></p>'+
+    '<button type="button" class="btn" id="check-stages">Verify local stages</button></div>'+
+    '<div id="strategy-sim"></div></details>'
   engine.after(card)
   let serial = 0, lastKey, running, actual = "fedavg", lastPlan
-  let expires = 0, blocked = false
+  let expires = 0, blocked = false, verified = false, latestState
   const auto = () => engine.value === "auto"
+  const verify = byId("check-stages")
+  verify.onclick = () => run("Checking both local layouts against the full model…",async()=>{
+    verify.disabled = true
+    serial++
+    try {
+      await product("verify-pipeline",{})
+      await update(latestState,true)
+    } finally { verify.disabled = false }
+  })
   function render(plan, state) {
+    verified = !!plan.local_check
+    byId("strategy-parity").hidden = active(state || {}) || !(plan.can_verify || verified)
+    verify.hidden = verified
+    byId("check-note").textContent = verified
+      ? "Local check passed · "+plan.local_check.steps+" synthetic steps. Choose Pipeline manually to record its runtime."
+      : "Compare two synthetic training steps on this machine. No files from your task are used."
     const {local, options, scenarios} = plan
     const choice = options.find(x=>x.engine === plan.engine)
     const ongoing = state && running === state.run && active(state)
@@ -77,6 +95,7 @@ export function mount(product, onPlan) {
   }
 
   async function update(state, force=false) {
+    latestState = state
     card.hidden = !auto()
     const key = JSON.stringify([state?.status, state?.run, state?.capabilities,
       (state?.workers || []).map(w=>[w.id,w.status !== "offline",w.enabled]), byId("data-kind").value])
@@ -125,6 +144,7 @@ export function mount(product, onPlan) {
 
   return {
     auto, update, blocked:()=>auto() && blocked,
+    managed:()=>auto() || (verified && engine.value === "pipeline"),
     engine:()=>auto() ? actual : engine.value,
     select(state) {
       if(!active(state || {})) {
@@ -135,7 +155,7 @@ export function mount(product, onPlan) {
     },
     async launch(body) {
       serial++
-      const result = await product("play",body)
+      const result = await product("play",auto() ? body : {...body,measure_pipeline:true})
       actual = result.plan.engine
       running = result.state.run
       lastPlan = result.plan

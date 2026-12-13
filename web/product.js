@@ -338,7 +338,7 @@ export function setupProduct() {
         ref:$("#ref-input").value.trim() || "HEAD"})
       if(result.planner && !strategy) {
         const {mount} = await import("./strategy.js")
-        strategy = mount(product, buttons)
+        strategy = mount(product, buttons, run)
       }
       candidates(result)
     })
@@ -361,7 +361,7 @@ export function setupProduct() {
     const task = await dataset()
     bindTask(task.task_id)
     const body = {rounds:8,task_id:task.task_id}
-    const s = strategy?.auto() ? await strategy.launch(body) : await request(engineURL()+"start",body)
+    const s = strategy?.managed() ? await strategy.launch(body) : await request(engineURL()+"start",body)
     display(s)
   })
   $("#flow-stop").onclick = ()=>run("Stopping training…", async()=>display(await request(engineURL()+"stop",{})))
