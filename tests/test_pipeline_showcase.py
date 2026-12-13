@@ -39,3 +39,17 @@ def test_replay_cannot_be_relabeled_as_a_live_call():
     data["evidence"]["delivered"] = True
     with pytest.raises(ValueError):
         show.render(data)
+
+
+def test_physical_14b_is_a_separate_capacity_trial(tmp_path):
+    out = tmp_path / "Kora.html"
+    assert show.main(["--recorded", "--three-macs", "--output", str(out)]) == 0
+    extended = out.read_text(encoding="utf-8")
+    assert "Qwen2.5 14B BF16" not in show.render(show.RECORDED)
+    assert extended.count("<section hidden") == 3
+    assert extended.count("<section") == extended.split("<nav")[1].split("</nav>")[0].count("<button>")
+    assert "Qwen3-4B" in extended and "Qwen2.5 14B BF16" in extended
+    assert "24 / 24" in extended and "27,51 GiB" in extended and "4 min 34 s" in extended
+    assert "1,567 s" not in show.PHYSICAL and "Opus" not in show.PHYSICAL
+    assert "Checkpoint verificado" in show.PHYSICAL and "A · 0–26" in show.PHYSICAL
+    assert "pages.length" in show.JS

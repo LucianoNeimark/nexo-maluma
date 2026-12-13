@@ -49,20 +49,33 @@ function show(i) {
     tabs[j].setAttribute('aria-current', position === j ? 'step' : 'false');
   });
   prev.disabled = position === 0;
-  next.textContent = position === 2 ? 'Volver al inicio ↺' : 'Siguiente →';
-  document.querySelector('#count').textContent = '0' + (position + 1) + ' / 03';
+  next.textContent = position === pages.length - 1 ? 'Volver al inicio ↺' : 'Siguiente →';
+  document.querySelector('#count').textContent = '0' + (position + 1) + ' / 0' + pages.length;
   window.scrollTo(0, 0);
 }
 tabs.forEach((tab,i) => tab.onclick = () => show(i));
 prev.onclick = () => show(position - 1);
-next.onclick = () => show((position + 1) % 3);
+next.onclick = () => show((position + 1) % pages.length);
 document.addEventListener('keydown', e => {
   if (e.altKey || e.metaKey || e.ctrlKey) return;
-  const choices = {ArrowLeft:position-1, ArrowRight:position+1, Home:0, End:2, '1':0, '2':1, '3':2};
+  const choices = {ArrowLeft:position-1, ArrowRight:position+1, Home:0, End:pages.length-1};
+  if (/^[1-9]$/.test(e.key) && +e.key <= pages.length) { e.preventDefault(); show(+e.key - 1); }
   if (Object.hasOwn(choices, e.key)) { e.preventDefault(); show(choices[e.key]); }
 });
 show(0);
 """
+
+# Physical synthetic trial on the 14B draft engine, independent of the 4B replay.
+PHYSICAL = """<section hidden><div><div class="meta">Ensayo de capacidad · Qwen2.5 14B BF16</div>
+<h1>48 capas en <em>tres Mac.</em></h1>
+<p>Los pesos completos ocupan 27,51 GiB. La primera Mac tiene 24 GiB de memoria y procesa sus capas en grupos de seis.</p>
+<div class="stat"><div><strong>10 / 10</strong>entradas aceptadas</div><div><strong>24 / 24</strong>pasos de ajuste</div></div></div>
+<article><div class="row"><div class="meta">Tres equipos físicos</div><span class="tag">Checkpoint verificado</span></div>
+<div class="track" aria-label="Reparto de capas"><b>A · 27</b><b>B</b><b>C · 17</b></div>
+<div class="row"><small>A · 0–26</small><small>B · 27–30</small><small>C · 31–47</small></div>
+<div class="rule"><strong>A y B procesaron las entradas</strong><p>El coordinador recibió 8 ejemplos para entrenamiento y 2 de validación. Entre el primero y el último pasaron 4 min 34 s.</p></div>
+<div class="rule"><strong>C ajustó el adaptador LoRA</strong><p>Las tres Mac participaron en el recorrido de las capas. La última entrenó el adaptador con datos ficticios.</p></div>
+</article></section>"""
 
 PAGE = Template("""<!doctype html>
 <html lang="es-AR"><head><meta charset="utf-8">
@@ -102,6 +115,10 @@ small{color:#bed0d4;overflow-wrap:anywhere}article small{color:#465d63}
 .rule strong{display:block;color:#246345;margin-top:.35em}
 footer{border-top:1px solid #3d474c;border-bottom:0}#next{background:#a7f1cc;color:#13271f}
 #next:hover{background:#ccf9e2}.actions{gap:.4em}
+.track{display:grid;grid-template-columns:27fr 4fr 17fr;gap:3px;margin:1.35em 0 .5em;color:#efffef;text-align:center}
+.track b{background:#215949;font-size:.82em;padding:.8em 0}.track b:first-child{border-radius:10px 0 0 10px}
+.track b:nth-child(2){background:#e7c66b;color:#292010}.track b:last-child{background:#315969;border-radius:0 10px 10px 0}
+@media(max-width:620px){nav{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:850px),(max-aspect-ratio:6/5){
 main{padding:0 5vw}header{flex-wrap:wrap;gap:.65em}nav{width:100%;justify-content:space-between}
 nav button{padding:.6em .42em;font-size:.84em}section{grid-template-columns:1fr;gap:1.6em}
@@ -113,7 +130,7 @@ footer button{padding:.7em;font-size:.85em}blockquote{font-size:1.22em}.panel bl
 @media print{body{color:#111;background:#fff}header,footer,nav{display:none}section,section[hidden]{display:block;break-after:page}p,small,.meta,h1 em,.stat,.stat strong{color:#222}article{box-shadow:none}}
 </style></head><body><main>
 <header><div class="brand"><svg viewBox="0 0 36 36" aria-hidden="true"><path d="M5 30V6l26 24V6" stroke="#a7f1cc" fill="none" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/></svg>Nexo <span>Kora</span></div>
-<nav aria-label="Pasos"><button>01 · Código</button><button>02 · Borrador</button><button>03 · Revisión</button></nav>
+<nav aria-label="Pasos"><button>01 · Código</button><button>02 · Borrador</button><button>03 · Revisión</button>$extra_tabs</nav>
 </header><div aria-live="polite">
 <section><div><div class="meta">Bandeja de creadores · Caso ficticio</div>
 <h1>Una consulta, <em>una llamada.</em></h1>
@@ -140,12 +157,12 @@ footer button{padding:.7em;font-size:.85em}blockquote{font-size:1.22em}.panel bl
 <div class="rule">“$question”<strong>Revisar el borrador</strong></div>
 <div class="rule">“$handoff”<strong>Derivar a una persona</strong></div>
 <div class="rule">“$quiet”<strong>Sin respuesta</strong></div></article></section>
-</div><footer><small id="count">01 / 03</small><small class="hint">Ejemplo ficticio · Usá ← y → para navegar</small>
+$extra_pages</div><footer><small id="count">01 / 0$page_count</small><small class="hint">Ejemplo ficticio · Usá ← y → para navegar</small>
 <div class="actions"><button id="prev">← Anterior</button><button id="next">Siguiente →</button></div></footer>
 </main><script>$script</script></body></html>""")
 
 
-def render(data):
+def render(data, *, three_macs=False):
     scan, e = data["scan"], data["evidence"]
     site, = scan["candidates"]
     fixture = json.dumps([e["question"], e["guide"], e["controls"]], sort_keys=True)
@@ -170,7 +187,11 @@ def render(data):
                   source=e["guide"]["content"], title=e["guide"]["title"], draft=e["draft"],
                   inference=seconds(e["inference_ms"]), cold=seconds(e["cold_ms"]),
                   handoff=controls["handoff"], quiet=controls["no_reply"])
-    return PAGE.substitute(script=JS, script_hash=base64.b64encode(hashlib.sha256(JS.encode()).digest()).decode(),
+    extras = [("04 · Tres Mac", PHYSICAL)] if three_macs else []
+    return PAGE.substitute(script=JS, page_count=3 + len(extras),
+                           extra_tabs="".join(f"<button>{label}</button>" for label, _ in extras),
+                           extra_pages="".join(page for _, page in extras),
+                           script_hash=base64.b64encode(hashlib.sha256(JS.encode()).digest()).decode(),
                            **{k: html.escape(str(v)) for k, v in fields.items()})
 
 
@@ -179,12 +200,15 @@ def main(argv=None):
     source = parser.add_mutually_exclusive_group(required=True)
     source.add_argument("result", nargs="?", type=Path, help="result.json generado con split_demo --infer")
     source.add_argument("--recorded", action="store_true", help="Usar el registro sintético incorporado")
+    parser.add_argument("--three-macs", action="store_true",
+                        help="Agregar el ensayo físico independiente de Qwen2.5 14B")
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args(argv)
     try:
         if (args.result and args.result.stat().st_size > 1 << 20) or args.output.suffix.lower() != ".html":
             raise ValueError
-        page = render(RECORDED if args.recorded else json.loads(args.result.read_bytes()))
+        page = render(RECORDED if args.recorded else json.loads(args.result.read_bytes()),
+                      three_macs=args.three_macs)
         with args.output.open("x", encoding="utf-8") as stream:
             stream.write(page)
     except (ValueError, TypeError, KeyError, OSError, RecursionError):

@@ -374,3 +374,22 @@ result = await demo(hub, tokenizer, output, metrics["manifest_sha256"],
 Las etapas 0–26 y 27–30 reciben una secuencia por pasada. La última Mac procesa 31–43 por grupos, libera esos pesos y carga 44–47 con LoRA y la cabeza de salida. La guía breve ficticia dice «En Contenido, elegí el video y tocá Solicitar revisión». El borrador tiene un máximo de 24 tokens incluido el fin de respuesta y diez minutos para generarlo. El cierre espera que se liberen los tensores en uso. La máscara causal permite verificar la propuesta en paralelo. Solo se aceptan decisiones del modelo hasta la primera discrepancia y se descarta el resto. Con `window=0, max_passes=24` se obtiene la referencia token por token. El redondeo BF16 puede afectar decisiones muy parejas. Si se pierde una etapa, cambia el checkpoint o se alcanza el límite sin fin de respuesta, no se devuelve un borrador parcial.
 
 `result` incluye el texto sin enviar, tiempos, pasadas, tokens aceptados, bytes y picos MLX. Los picos de A y B incluyen el historial de esos procesos. El de C cubre las pasadas del borrador. La prueba CPU con 48 capas diminutas BF16 verificó los mismos identificadores que el modelo entero después de tres pasos de LoRA. Las pruebas con un predictor simulado también comparan 150 secuencias con la referencia. Estos controles no miden el tiempo ni la calidad del 14B físico.
+
+### Resultado físico del 13 de diciembre de 2026
+
+Tres Mac conectadas por Tailscale completaron el recorrido de Qwen2.5 14B Instruct BF16 de la bandeja. El cliente base fue `7f9719c` y la revisión del modelo fue `cf98f3b3bbb457ad9e2bb7baf9a0125b6b88caa8`. A y B procesaron prefijos congelados y C ajustó LoRA sobre los últimos bloques. Para presentar la medición de capacidad junto al ejemplo independiente de 4B, ejecutá lo siguiente en la raíz.
+
+```sh
+python3 -m scripts.split_showcase --recorded --three-macs --output Kora-tres-Mac.html
+open Kora-tres-Mac.html
+```
+
+| Equipo | Capas inclusivas | Bytes de pesos asignados | Ejecución |
+|---|---|---:|---|
+| A | 0–26 | 16.421.640.192 | Bloques de 6 capas, presupuesto de 8.192 MiB, mínimo calculado con reserva de 5.660 MiB |
+| B | 27–30 | 2.202.148.864 | Archivo 5, una capa por vez, pico MLX comunicado de 544,96 MiB |
+| C | 31–47 | 10.916.278.272 | Coordinador y variante de dos capas entrenables para respetar la memoria disponible |
+
+El índice fija **29.540.067.328 bytes**, o 27,51 GiB, frente a los 24 GiB físicos medidos en A. Para verificarlo, sumá los pesos asignados de la tabla y compará con `sysctl -n hw.memsize`. Los cinco archivos completos verificados en A sumaban 19.850.774.144 bytes porque algunos incluyen tensores de otra etapa. La carga por grupos evita materializar el modelo entero. La comparación de memoria supone todos los pesos BF16 residentes a la vez. Quedan fuera las variantes cuantizadas y la ejecución individual leyendo por grupos.
+
+El cliente B registró 10 resultados aceptados entre las 16:14:53 y las 16:19:27 ART. Los 274 s miden el intervalo entre la primera y la última aceptación. El conjunto tenía 8 entradas sintéticas de entrenamiento y 2 de validación. A las 16:22 el coordinador confirmó el paso 24 y el checkpoint verificado. Esta corrida mide capacidad. El servidor de prueba de Max y los lanzadores específicos de B y C se ejecutaron en sus respectivas Mac. Para repetir el perfil de memoria exacto se necesitan esas variantes. El ejemplo de `demo()` anterior requiere cuatro capas LoRA y no carga un adaptador de dos capas. En la variante de dos capas, el coordinador integra directamente `greedy()` con su propia función de predicción.
