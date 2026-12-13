@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import re
 import subprocess
+import threading
 import warnings
 
 import httpx
@@ -56,6 +57,7 @@ def exercise(handler, *, idle_timeout=300):
 @pytest.fixture(autouse=True)
 def offline(monkeypatch):
     monkeypatch.delenv("NEXO_JOIN_CODE", raising=False)
+    monkeypatch.delenv("NEXO_VERIFY_TEAM", raising=False)
     monkeypatch.setattr(node, "Model", Model)
     monkeypatch.setattr(httpx.HTTPTransport, "handle_request",
                         lambda *args: pytest.fail("External network attempt"))
@@ -90,7 +92,10 @@ def test_preflight_pins_corpus_weights_and_adapter(monkeypatch):
         node._prepare()
 
 
-def test_one_session_uses_fixed_origin_and_only_aggregate_results(monkeypatch, capsys):
+@pytest.mark.parametrize("validation", [None, "1", "true", "0", "1 "])
+def test_one_session_uses_fixed_origin_and_only_aggregate_results(monkeypatch, capsys, validation):
+    if validation is not None:
+        monkeypatch.setenv("NEXO_VERIFY_TEAM", validation)
     model, log = Model(), []
     monkeypatch.setenv("NEXO_JOIN_CODE", CODE)
     monkeypatch.setattr(node, "_prepare", lambda: (model, TRAIN, EVAL))
@@ -102,6 +107,8 @@ def test_one_session_uses_fixed_origin_and_only_aggregate_results(monkeypatch, c
         assert str(request.url) == "https://nexo-rondas.vercel.app/api/nexo"
         assert request.method == "POST"
         assert request.headers["authorization"] == "Bearer " + CODE
+        assert request.headers.get("x-nexo-validation") == ("1" if validation == "1" else None)
+        assert "NEXO_VERIFY_TEAM" not in os.environ
         assert CODE.encode() not in request.content and b"private" not in request.content
         body = json.loads(request.content)
         log.append(body)
@@ -121,7 +128,7 @@ def test_one_session_uses_fixed_origin_and_only_aggregate_results(monkeypatch, c
     uid = log[0]["id"]
     assert re.fullmatch("[0-9a-f]{32}", uid)
     assert [m["op"] for m in log] == ["poll", "poll", "result", "poll", "result", "poll", "leave"]
-    assert all(m == dict(op="poll", id=uid, revision=node.weights.REVISION)
+    assert all(m == dict(op="poll", id=uid, revision=node.weights.REVISION, heartbeat=True)
                for m in log if m["op"] == "poll")
     assert log[2] == dict(op="result", id=uid, adapter=ENCODED, lease=LEASE, seconds=0, loss=.25)
     assert log[4] == dict(op="result", id=uid, lease=UID, seconds=0, loss=.1, correct=37)
@@ -240,3 +247,169 @@ def test_launcher_uses_checkout_python_and_never_accepts_credentials_as_argument
     assert "exec .venv/bin/python -B -u -m nexo.product.cloud_node" in text
     assert "NEXO_JOIN_CODE" not in text and '"$@"' not in text
     assert os.access(SCRIPT, os.X_OK)
+
+
+@pytest.fixture
+def pulse_clock(monkeypatch):
+    """Release each tick explicitly, with a real thread but no multi-second sleeps."""
+    tick = threading.Semaphore(0)
+    events, periods = [], []
+
+    class ManualEvent(threading.Event):
+        def __init__(self):
+            super().__init__()
+            events.append(self)
+
+        def wait(self, timeout=None):
+            if threading.current_thread().name != "nexo-cloud-heartbeat":
+                return super().wait(timeout)
+            if not tick.acquire(timeout=2) or self.is_set():
+                return True
+            periods.append(timeout)
+            node.time.sleep(timeout)
+            return False
+
+        def set(self):
+            super().set()
+            tick.release()
+
+    monkeypatch.setattr(node, "Event", ManualEvent)
+    yield tick.release, events, periods
+    assert not any(t.name == "nexo-cloud-heartbeat" for t in threading.enumerate())
+
+
+def test_heartbeat_during_compute_and_upload_survives_missed_pulses(monkeypatch, pulse_clock):
+    tick, events, periods = pulse_clock
+    done = threading.Semaphore(0)
+    heartbeats, results = [], []
+    jobs = iter([{"job": assignment(pulse=4)}, waiting("completed")])
+
+    def train(*args):
+        for _ in range(4):
+            tick()
+            assert done.acquire(timeout=2)
+        return UPDATED, .25
+
+    def handler(req):
+        body = json.loads(req.content)
+        if body["op"] == "poll":
+            assert body["heartbeat"] is True
+            return httpx.Response(200, json=next(jobs))
+        if body["op"] == "heartbeat":
+            heartbeats.append((body, str(req.url), req.extensions["timeout"]["read"]))
+            done.release()
+            if len(heartbeats) == 1:
+                raise httpx.ReadTimeout("temporary")
+            if len(heartbeats) == 2:
+                return httpx.Response(503)
+            if len(heartbeats) == 3:
+                return httpx.Response(200, json={"accepted": False})
+        if body["op"] == "result":
+            tick()
+            assert done.acquire(timeout=2)
+            results.append(body)
+        if body["op"] == "leave":
+            assert events[0].is_set()
+        return httpx.Response(200, json={"accepted": True})
+
+    monkeypatch.setattr(Model, "train", train)
+    assert exercise(handler) == "completed"
+    assert len(results) == 1 and results[0]["adapter"] == ENCODED
+    beat = {"op":"heartbeat", "id":results[0]["id"], "lease":LEASE}
+    assert heartbeats == [(beat, node.ENDPOINT, 2)] * 5
+    assert periods == [4] * 5
+
+
+@pytest.mark.parametrize("during_upload", [False, True])
+def test_heartbeat_conflict_prevents_stale_result_and_retries(monkeypatch, pulse_clock, during_upload):
+    tick, events, _ = pulse_clock
+    jobs = iter([{"job": dict(kind="evaluate", round=0, lease=UID, adapter=None, pulse=3)},
+                 waiting("stopped")])
+    operations = []
+
+    def expire():
+        tick()
+        assert events[1].wait(2)
+
+    def evaluate(*args):
+        if not during_upload:
+            expire()
+        return dict(correct=27, total=40, loss=.4)
+
+    def handler(req):
+        body = json.loads(req.content)
+        operations.append(body["op"])
+        if body["op"] == "poll":
+            return httpx.Response(200, json=next(jobs))
+        if body["op"] == "heartbeat":
+            assert body["lease"] == UID
+            return httpx.Response(409)
+        if body["op"] == "result":
+            expire()
+            raise httpx.ReadTimeout("late reply")
+        return httpx.Response(204)
+
+    monkeypatch.setattr(Model, "evaluate", evaluate)
+    assert exercise(handler) == "stopped"
+    assert operations == ["poll"] + (["result"] if during_upload else []) + ["heartbeat", "poll", "leave"]
+
+
+def test_accepted_heartbeats_do_not_extend_two_minute_cap(monkeypatch, pulse_clock):
+    tick, events, periods = pulse_clock
+    sent = threading.Semaphore(0)
+    jobs = iter([{"job": assignment(pulse=15)}, waiting("completed")])
+    at = []
+
+    def train(*args):
+        for _ in range(7):
+            tick()
+            assert sent.acquire(timeout=2)
+        node.time.sleep(15)
+        return UPDATED, .25
+
+    def handler(req):
+        body = json.loads(req.content)
+        if body["op"] == "poll":
+            return httpx.Response(200, json=next(jobs))
+        if body["op"] == "heartbeat":
+            at.append(node.time.monotonic())
+            sent.release()
+        assert body["op"] != "result"
+        return httpx.Response(200, json={"accepted": True})
+
+    monkeypatch.setattr(Model, "train", train)
+    assert exercise(handler) == "completed"
+    assert at == list(range(15, 120, 15))
+    assert periods == [15] * 7 and events[0].is_set()
+
+
+@pytest.mark.parametrize("pulse", [True, 2, 16, 4.0, "4", None])
+def test_invalid_pulse_never_starts_thread(pulse, pulse_clock):
+    def handler(req):
+        if json.loads(req.content)["op"] == "leave":
+            return httpx.Response(204)
+        return httpx.Response(200, json={"job": assignment(pulse=pulse)})
+
+    with pytest.raises(node.NodeError, match="reserva"):
+        exercise(handler)
+    assert not pulse_clock[1]
+
+
+def test_interrupt_joins_heartbeat_before_leave(monkeypatch, pulse_clock):
+    _, events, _ = pulse_clock
+    operations = []
+
+    def interrupt(*args):
+        raise KeyboardInterrupt
+
+    def handler(req):
+        operations.append(json.loads(req.content)["op"])
+        if operations[-1] == "leave":
+            assert events[0].is_set()
+            assert not any(t.name == "nexo-cloud-heartbeat" for t in threading.enumerate())
+        return httpx.Response(200, json={"job": assignment(pulse=4)})
+
+    monkeypatch.setattr(Model, "train", interrupt)
+    with pytest.raises(KeyboardInterrupt):
+        exercise(handler)
+    assert operations == ["poll", "leave"]

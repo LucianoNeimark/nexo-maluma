@@ -93,6 +93,15 @@ function renderAgent(s) {
   const latest = actions.at(-1)
   $("decision").textContent = latest?.action || (running(s) ? "Siguiendo la corrida" : "Listo para coordinar")
   $("why").textContent = latest?.why || (running(s) ? "" : "Elegí el objetivo o invitá a otra Mac.")
+  const recovered = (s.history || []).findLast(h => h.reassigned > 0 && h.samples === 160)
+  const receipt = $("recovery")
+  receipt.hidden = !recovered
+  if (recovered) {
+    const elapsed = recovered.recoverySeconds
+    const wait = elapsed > 0 ? " "+elapsed.toLocaleString("es-AR",{maximumFractionDigits:1})+" s después de la última señal" : ""
+    const action = recovered.reassigned === 1 ? "Reasigné un lote"+wait : "Reasigné trabajo "+recovered.reassigned+" veces"
+    receipt.textContent = "Ronda "+recovered.round+" · "+action+". Completé los 160 ejemplos sin duplicados."
+  } else receipt.textContent = ""
   $("decisions").hidden = actions.length < 2
   $("log").replaceChildren(...actions.slice(0,-1).reverse().map(action => {
     const li = element("li")

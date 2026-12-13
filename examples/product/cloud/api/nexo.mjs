@@ -3,8 +3,9 @@ import {Coordinator, ProtocolError} from "../coordinator.mjs"
 
 // A single private object is the transaction boundary for one trusted team.
 // Always read from the origin and guard every replacement with its prior ETag.
-const path = "nexo/team-v1.json"
-const storage = {
+// Tests exercise the very same service, in their own object. Never take
+// a pathname from a caller. Both spaces require normal authentication.
+const storageFor = path => ({
   async load() {
     // Compressed responses carry a weak ETag which cannot guard a write.
     // Use the canonical representation even after the object grows past 1 KiB.
@@ -28,7 +29,7 @@ const storage = {
       throw error
     }
   }
-}
+})
 
 export default async function handler(req,res) {
   res.setHeader("Cache-Control","private, no-store")
@@ -43,16 +44,24 @@ export default async function handler(req,res) {
     const auth = /^Bearer (nx[ow]_[A-Za-z0-9_-]{43})$/.exec(req.headers.authorization || "")
     if(!auth) throw new ProtocolError(401)
     const key=Buffer.from(process.env.NEXO_COORDINATOR_KEY || "","base64url")
+    const scope=req.headers["x-nexo-validation"]
+    if (scope!==undefined && scope!=="1") throw new ProtocolError(400)
+    const validation=scope==="1"
+    const storage=storageFor(validation ? "nexo/validation-v1.json" : "nexo/team-v1.json")
     const service=new Coordinator(storage,key)
     const body=req.body
     if(!body || typeof body!=="object" || JSON.stringify(body).length>355000)
       throw new ProtocolError(400)
+    // If a proxy drops the validation header, never let the test harness
+    // mutate the ordinary team. Its guarded writes require both markers.
+    if(body.validation===true && !validation) throw new ProtocolError(400)
     const result=await service.request(auth[1],body)
     if(Buffer.isBuffer(result)) {
       res.setHeader("Content-Type","application/octet-stream")
       res.setHeader("Content-Disposition",'attachment; filename="nexo-lora.f32"')
       return res.status(200).end(result)
     }
+    if (validation && body.op==="state") result.validation=true
     return res.status(200).json(result)
   } catch (error) {
     // Do not log request data, authorization material, or provider responses.

@@ -1,7 +1,7 @@
 """One invited Mac for a Nexo run. Only synthetic examples from this checkout."""
 import argparse
 import base64
-from contextlib import suppress
+from contextlib import contextmanager, suppress
 import getpass
 import hashlib
 import json
@@ -10,6 +10,7 @@ import os
 import re
 import secrets
 import sys
+from threading import Event, Thread
 import time
 import warnings
 
@@ -135,7 +136,7 @@ def _post(client, body, timeout):
         code = response.status_code
         if body["op"] == "leave":
             return
-        if code == 409 and body["op"] == "result":
+        if code == 409 and body["op"] in ("result", "heartbeat"):
             return None
         if code in (401, 403):
             raise NodeError("La invitación no es válida o venció. Pedí otra a quien coordina.")
@@ -151,34 +152,80 @@ def _post(client, body, timeout):
             raw.extend(chunk)
         try:
             data = json.loads(raw.decode("utf-8"))
-            if not isinstance(data, dict):
+            if not isinstance(data, dict) or (body["op"] == "heartbeat" and data.get("accepted") is not True):
                 raise ValueError
             return data
         except (ValueError, RecursionError):
             raise NodeError("No se pudo leer la respuesta de Nexo.") from None
 
 
-def _send(client, body, deadline):
+@contextmanager
+def _heartbeat(client, node, job, deadline):
+    """Renew only the assigned lease. Heartbeats never extend our own deadline."""
+    if not isinstance(job, dict) or "pulse" not in job:
+        yield None
+        return
+    pulse, lease = job["pulse"], job.get("lease")
+    if (type(pulse) is not int or not 3 <= pulse <= 15
+            or not isinstance(lease, str) or not re.fullmatch("[a-f0-9]{32}", lease)):
+        raise NodeError("Nexo devolvió una reserva de trabajo inválida.")
+    stop, expired = Event(), Event()
+    message = dict(op="heartbeat", id=node, lease=lease)
+
+    def renew():
+        next_tick = time.monotonic() + pulse
+        while next_tick < deadline:
+            if stop.wait(max(0, next_tick - time.monotonic())):
+                return
+            now = time.monotonic()
+            if now >= deadline or stop.is_set():
+                return
+            next_tick = now + pulse
+            try:
+                # One bounded request per tick. Never retry a missed heartbeat
+                # immediately or block the foreground result upload on it.
+                if _post(client, message, min(2, deadline - now)) is None:
+                    expired.set()
+                    return
+            except (NodeError, httpx.HTTPError, OSError):
+                continue
+
+    thread = Thread(target=renew, name="nexo-cloud-heartbeat", daemon=True)
+    thread.start()
+    try:
+        yield expired
+    finally:
+        stop.set()
+        thread.join()
+
+
+def _send(client, body, deadline, expired=None):
     # Resend the same result for this lease after a transient failure. A 409
     # can also mean that the server accepted the previous attempt.
     for attempt in range(3):
         remaining = deadline - time.monotonic()
-        if remaining <= 0:
+        if remaining <= 0 or (expired is not None and expired.is_set()):
             return None
         try:
             return _post(client, body, min(15, remaining))
         except httpx.TransportError:
+            if time.monotonic() >= deadline or (expired is not None and expired.is_set()):
+                return None
             if attempt == 2:
                 raise NodeError("Se perdió la conexión. Revisá Internet y volvé a abrir Nexo.") from None
             _say("Se interrumpió la conexión. Reintentando…")
-            time.sleep(max(0, min(2**attempt, deadline - time.monotonic())))
+            delay = max(0, min(2**attempt, deadline - time.monotonic()))
+            if expired is None:
+                time.sleep(delay)
+            elif expired.wait(delay):
+                return None
 
 
 def run(client, model, train, evaluation, *, idle_timeout=300):
     if not 0 < idle_timeout < math.inf:
         raise NodeError("El tiempo de espera debe ser positivo.")
     node = secrets.token_hex(16)
-    poll = dict(op="poll", id=node, revision=weights.REVISION)
+    poll = dict(op="poll", id=node, revision=weights.REVISION, heartbeat=True)
     deadline = time.monotonic() + idle_timeout
     waiting = False
     try:
@@ -203,8 +250,9 @@ def run(client, model, train, evaluation, *, idle_timeout=300):
                 time.sleep(max(0, min(max(.5, delay), 10, deadline - time.monotonic())))
                 continue
             expires = time.monotonic() + _LEASE_SECONDS
-            result = compute(model, train, evaluation, received["job"])
-            answer = _send(client, dict(result, id=node), expires)
+            with _heartbeat(client, node, received["job"], expires) as expired:
+                result = compute(model, train, evaluation, received["job"])
+                answer = _send(client, dict(result, id=node), expires, expired)
             if answer is None:
                 _say("La tarea se cerró. Consultando si hay más trabajo…")
             elif answer.get("accepted") is True:
@@ -228,10 +276,12 @@ def main(argv=None):
     _say("Nexo · Aportar mi Mac. Usá Ctrl+C para salir.")
     _say("Los ejemplos ficticios quedan en tu Mac. Se envían los ajustes y las métricas a Nexo.")
     code = _invitation()
+    headers = {"Authorization": f"Bearer {code}", "Accept-Encoding": "identity"}
+    if os.environ.pop("NEXO_VERIFY_TEAM", "") == "1":
+        headers["X-Nexo-Validation"] = "1"
     _say("Verificando los ejemplos y cargando Qwen en esta Mac…")
     model, train, evaluation = _prepare()
-    with httpx.Client(headers={"Authorization": f"Bearer {code}", "Accept-Encoding": "identity"},
-                      trust_env=False, follow_redirects=False, timeout=15) as client:
+    with httpx.Client(headers=headers, trust_env=False, follow_redirects=False, timeout=15) as client:
         return run(client, model, train, evaluation, idle_timeout=args.idle_timeout)
 
 

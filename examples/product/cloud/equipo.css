@@ -66,6 +66,7 @@ header .wrap{min-height:70px;font-size:14px;font-weight:510}
 #log li{border-top:1px solid #cfdff1;margin-top:10px;padding-top:9px}
 #log time{font:12px var(--mono);color:#42566f;margin-right:10px}
 #log p{font-size:13px}
+#recovery{color:var(--green);margin-top:6px;font-weight:530}
 #forecast{grid-column:1/-1;border-top:1px solid #cfdff1;padding-top:14px;display:grid;grid-template-columns:1.15fr 1fr auto;align-items:center;gap:10px 24px}
 #forecast small,#comparison{font-size:13px;color:#405166}
 #interrupted{font-size:12px;color:#884307;margin-left:5px}
