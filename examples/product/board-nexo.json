@@ -1,0 +1,21 @@
+{
+  "channel": "nexo",
+  "tasks": [
+    {
+      "title": "Martín · Verificar Play y la vuelta al proveedor",
+      "body": "En la rama de producto, analizar el ejemplo desde GitHub, comparar el plan del grupo con la ejecución y probar la reversión. Registrar el SHA, el motor, cuántos ejemplos se resolvieron bien, duración y alcance de la prueba. Separar el proveedor simulado de cualquier resultado con tráfico real."
+    },
+    {
+      "title": "Max · Verificar el relevo del grupo durante Play",
+      "body": "Integrar el módulo de producto. Con tres Mac autorizadas, retirar un nodo en la ronda 4 y comprobar que se completan las 8 rondas con 160 ejemplos únicos en cada una. Probar el reinicio desde el último punto guardado. Compartir SHA, pruebas y bloqueo pendiente, sin credenciales ni direcciones."
+    },
+    {
+      "title": "Luciano · Verificar la elección del motor por capas",
+      "body": "Declarar solo etapas disponibles y comunicar la verificación de paridad, el entorno, el tiempo total y los ejemplos procesados. Comparar con la referencia y repetir dos veces en el mismo grupo. Informar SHA, memoria pico, transferencia y si se usaron procesos locales o equipos físicos."
+    },
+    {
+      "title": "Equipo · Probar una revisión común en las tres Mac",
+      "body": "Cuando estén los tres resultados, acordar un SHA para la prueba, usar un proceso por Mac y comparar los dos motores con la misma tarea. Verificar que no haya dos corridas simultáneas y que se pueda volver al proveedor. Dejar evidencia de límites y resultados antes de publicar cualquier cambio."
+    }
+  ]
+}

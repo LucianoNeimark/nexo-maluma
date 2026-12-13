@@ -9,7 +9,7 @@ from starlette.routing import Mount
 
 from nexo.weights import ROOT
 
-from . import datasets, economics, evaluation
+from . import datasets, economics, evaluation, planner
 from .guard import local_app
 from .scan import scan_files
 from .source import inspect_source
@@ -47,7 +47,7 @@ def analyze(request: Source):
             candidate["priority"] = -1
     confidence = {"high": 0, "medium": 1, "low": 2}
     result["candidates"].sort(key=lambda c: (-c["priority"], confidence.get(c["confidence"], 3)))
-    return dict(result, kind=request.kind)
+    return dict(result, kind=request.kind, planner=True)
 
 
 def install(admin: FastAPI, *, runs: Path) -> None:
@@ -60,6 +60,7 @@ def install(admin: FastAPI, *, runs: Path) -> None:
     app.include_router(datasets.router(Path(runs)))
     app.include_router(economics.router())
     app.include_router(evaluation.router(admin, Path(runs)))
+    app.include_router(planner.router(admin, Path(runs)))
     # Mount ahead of the catch-all even when a v1 dev launcher has already added it.
     routes = admin.router.routes
     index = next((i for i, item in enumerate(routes) if isinstance(item, Mount) and item.path == ""), len(routes))

@@ -1,0 +1,29 @@
+#strategy {
+  margin-top:14px; padding:16px 0 14px; border-block:1px solid var(--line,#dedfe3);
+  font-size:13px; line-height:1.5; overflow-wrap:anywhere;
+}
+#strategy .strategy-head, #strategy-choices>div {
+  display:flex;align-items:baseline;justify-content:space-between;gap:10px;flex-wrap:wrap;
+}
+#strategy-title {font-size:15px;letter-spacing:-.02em}
+#strategy-count, #strategy-summary, .sim-result {
+  font-variant-numeric:tabular-nums; color:var(--muted,#595c65);font-size:12px;
+}
+#strategy-count {font-family:ui-monospace,monospace}
+#strategy-why {margin:6px 0 4px}
+#strategy details {margin-top:12px}
+#strategy summary {font-size:13px}
+#strategy-choices {margin:12px 0}
+#strategy-choices>div {padding:7px 0;border-top:1px solid var(--line,#dedfe3)}
+#strategy-choices span {color:var(--muted,#595c65)}
+.sim-title {margin-bottom:9px;font-weight:600}
+.sim-compare {display:grid;grid-template-columns:1fr 1fr;gap:12px;font-size:12px}
+.sim-sequence,.sim-batch {display:flex;gap:4px;align-items:center;flex-wrap:wrap}
+.sim-sequence {margin:8px 0}
+.sim-chunk {
+  display:grid;place-items:center;min-width:21px;height:24px;font-size:11px;
+  background:#daeee7;color:#12563c;border:1px solid #a9d2c4;border-radius:4px;
+}
+.sim-batch:not(:first-child) .sim-chunk {background:#fff1d8;color:#7f4705;border-color:#e2b874}
+#strategy-sim p {font-size:12px;color:var(--muted,#595c65)}
+@media(max-width:360px){.sim-compare{grid-template-columns:1fr}}
