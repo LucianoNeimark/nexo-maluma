@@ -1,0 +1,20 @@
+Qwen2.5-0.5B-Instruct
+Copyright 2024 Alibaba Cloud
+
+Modelo y tokenizador originales del equipo Qwen
+https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct
+
+La aplicación para macOS incluye los pesos, la configuración y el
+tokenizador publicados por MLX Community. El equipo de MLX Community
+convirtió el modelo al formato MLX y lo cuantizó a 4 bits con mlx-lm 0.18.1.
+https://huggingface.co/mlx-community/Qwen2.5-0.5B-Instruct-4bit/tree/a5339a4131f135d0fdc6a5c8b5bbed2753bbe0f3
+
+SHA-256 de model.safetensors
+ddffab9cbc7bf6dde941c6724841eeca8981fcfa81ca20ff8efff1396326d153
+
+Nexo conserva los archivos de esa revisión sin modificaciones y entrena
+adaptadores LoRA por separado para clasificar consultas de soporte.
+
+El modelo se distribuye bajo Apache License, Version 2.0. La licencia
+original se incluye en Qwen-LICENSE.txt.
+https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct/blob/7ae557604adf67be50417f59c2c2f167def9a775/LICENSE

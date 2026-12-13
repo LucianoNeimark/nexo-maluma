@@ -1,0 +1,326 @@
+{
+  "run": "61d7766f50b752e38ef05791eff563d8",
+  "threshold": 0.9,
+  "queries": [
+    {
+      "ms": 18.268833868205547,
+      "label": "pagos",
+      "predicted": "pagos",
+      "route": "local",
+      "score": 0.9931858777999878,
+      "batch_score": 0.9932984709739685
+    },
+    {
+      "ms": 12.456874828785658,
+      "label": "cuenta",
+      "predicted": "cuenta",
+      "route": "local",
+      "score": 0.9798671007156372,
+      "batch_score": 0.979154646396637
+    },
+    {
+      "ms": 16.172875184565783,
+      "label": "devoluciones",
+      "predicted": "devoluciones",
+      "route": "local",
+      "score": 0.999988317489624,
+      "batch_score": 0.9999881982803345
+    },
+    {
+      "ms": 13.386750128120184,
+      "label": "pagos",
+      "predicted": "envios",
+      "route": "local",
+      "score": 0.9746596217155457,
+      "batch_score": 0.9745501279830933
+    },
+    {
+      "ms": 13.110707979649305,
+      "label": "envios",
+      "predicted": "envios",
+      "route": "local",
+      "score": 0.9996359348297119,
+      "batch_score": 0.9996347427368164
+    },
+    {
+      "ms": 15.220250003039837,
+      "label": "cuenta",
+      "predicted": "cuenta",
+      "route": "local",
+      "score": 0.9331809282302856,
+      "batch_score": 0.9319936037063599
+    },
+    {
+      "ms": 13.043041806668043,
+      "label": "cuenta",
+      "predicted": "cuenta",
+      "route": "local",
+      "score": 0.979759156703949,
+      "batch_score": 0.9787507057189941
+    },
+    {
+      "ms": 14.96658381074667,
+      "label": "cuenta",
+      "predicted": "cuenta",
+      "route": "local",
+      "score": 0.9947458505630493,
+      "batch_score": 0.9945907592773438
+    },
+    {
+      "ms": 14.849292114377022,
+      "label": "envios",
+      "predicted": "envios",
+      "route": "local",
+      "score": 0.998195230960846,
+      "batch_score": 0.9982265830039978
+    },
+    {
+      "ms": 16.73779170960188,
+      "label": "pagos",
+      "predicted": "pagos",
+      "route": "local",
+      "score": 0.9774256348609924,
+      "batch_score": 0.9769238829612732
+    },
+    {
+      "ms": 16.128375194966793,
+      "label": "envios",
+      "predicted": "envios",
+      "route": "local",
+      "score": 0.9976992011070251,
+      "batch_score": 0.9977297186851501
+    },
+    {
+      "ms": 16.225249972194433,
+      "label": "devoluciones",
+      "predicted": "devoluciones",
+      "route": "local",
+      "score": 0.9992859959602356,
+      "batch_score": 0.9992758631706238
+    },
+    {
+      "ms": 12.421708088368177,
+      "label": "devoluciones",
+      "predicted": "devoluciones",
+      "route": "local",
+      "score": 0.9999227523803711,
+      "batch_score": 0.9999209642410278
+    },
+    {
+      "ms": 12.906290590763092,
+      "label": "envios",
+      "predicted": "envios",
+      "route": "local",
+      "score": 0.9899579882621765,
+      "batch_score": 0.9899730682373047
+    },
+    {
+      "ms": 15.581250190734863,
+      "label": "pagos",
+      "predicted": "pagos",
+      "route": "local",
+      "score": 0.9764553904533386,
+      "batch_score": 0.9759923219680786
+    },
+    {
+      "ms": 9.588584303855896,
+      "label": "devoluciones",
+      "predicted": "devoluciones",
+      "route": "local",
+      "score": 0.9307082295417786,
+      "batch_score": 0.9314185380935669
+    },
+    {
+      "ms": 10.15004189684987,
+      "label": "pagos",
+      "predicted": "pagos",
+      "route": "local",
+      "score": 0.9997410178184509,
+      "batch_score": 0.9997377991676331
+    },
+    {
+      "ms": 11.648542247712612,
+      "label": "pagos",
+      "predicted": "pagos",
+      "route": "local",
+      "score": 0.9641231298446655,
+      "batch_score": 0.9630324840545654
+    },
+    {
+      "ms": 12.796207796782255,
+      "label": "devoluciones",
+      "predicted": "devoluciones",
+      "route": "local",
+      "score": 0.9954798221588135,
+      "batch_score": 0.9954571723937988
+    },
+    {
+      "ms": 12.830667197704315,
+      "label": "envios",
+      "predicted": "envios",
+      "route": "local",
+      "score": 0.998389720916748,
+      "batch_score": 0.9983288645744324
+    },
+    {
+      "ms": 13.041624799370766,
+      "label": "envios",
+      "predicted": null,
+      "route": "fallback",
+      "score": 0.49959883093833923,
+      "batch_score": 0.49959781765937805
+    },
+    {
+      "ms": 12.643625028431416,
+      "label": "cuenta",
+      "predicted": "pagos",
+      "route": "local",
+      "score": 0.9048973321914673,
+      "batch_score": 0.9062448143959045
+    },
+    {
+      "ms": 12.838541995733976,
+      "label": "devoluciones",
+      "predicted": "devoluciones",
+      "route": "local",
+      "score": 0.9414816498756409,
+      "batch_score": 0.9404804706573486
+    },
+    {
+      "ms": 14.107459224760532,
+      "label": "pagos",
+      "predicted": "pagos",
+      "route": "local",
+      "score": 0.9920503497123718,
+      "batch_score": 0.9920935034751892
+    },
+    {
+      "ms": 16.040625050663948,
+      "label": "cuenta",
+      "predicted": "cuenta",
+      "route": "local",
+      "score": 0.9999129772186279,
+      "batch_score": 0.9999083280563354
+    },
+    {
+      "ms": 13.004458043724298,
+      "label": "cuenta",
+      "predicted": null,
+      "route": "fallback",
+      "score": 0.7631031274795532,
+      "batch_score": 0.7698534727096558
+    },
+    {
+      "ms": 12.480167206376791,
+      "label": "envios",
+      "predicted": "envios",
+      "route": "local",
+      "score": 0.9470245242118835,
+      "batch_score": 0.9451895356178284
+    },
+    {
+      "ms": 16.1507916636765,
+      "label": "devoluciones",
+      "predicted": "devoluciones",
+      "route": "local",
+      "score": 0.9973190426826477,
+      "batch_score": 0.9973093271255493
+    },
+    {
+      "ms": 9.94954165071249,
+      "label": "cuenta",
+      "predicted": "cuenta",
+      "route": "local",
+      "score": 0.9999802112579346,
+      "batch_score": 0.9999798536300659
+    },
+    {
+      "ms": 15.46070771291852,
+      "label": "pagos",
+      "predicted": "pagos",
+      "route": "local",
+      "score": 0.9914153218269348,
+      "batch_score": 0.9912165403366089
+    },
+    {
+      "ms": 15.623250044882298,
+      "label": "envios",
+      "predicted": "envios",
+      "route": "local",
+      "score": 0.9210007190704346,
+      "batch_score": 0.9212915897369385
+    },
+    {
+      "ms": 16.321292147040367,
+      "label": "devoluciones",
+      "predicted": "devoluciones",
+      "route": "local",
+      "score": 0.9994314312934875,
+      "batch_score": 0.9994383454322815
+    },
+    {
+      "ms": 12.706208974123001,
+      "label": "envios",
+      "predicted": null,
+      "route": "fallback",
+      "score": 0.6844105124473572,
+      "batch_score": 0.6841923594474792
+    },
+    {
+      "ms": 9.497249964624643,
+      "label": "pagos",
+      "predicted": "pagos",
+      "route": "local",
+      "score": 0.998810887336731,
+      "batch_score": 0.9988013505935669
+    },
+    {
+      "ms": 12.77441717684269,
+      "label": "devoluciones",
+      "predicted": "devoluciones",
+      "route": "local",
+      "score": 0.9561780095100403,
+      "batch_score": 0.9554105997085571
+    },
+    {
+      "ms": 9.562540799379349,
+      "label": "cuenta",
+      "predicted": "cuenta",
+      "route": "local",
+      "score": 0.9466932415962219,
+      "batch_score": 0.9459006190299988
+    },
+    {
+      "ms": 11.957208625972271,
+      "label": "devoluciones",
+      "predicted": null,
+      "route": "fallback",
+      "score": 0.7049246430397034,
+      "batch_score": 0.7130223512649536
+    },
+    {
+      "ms": 9.690916165709496,
+      "label": "pagos",
+      "predicted": "pagos",
+      "route": "local",
+      "score": 0.9990143775939941,
+      "batch_score": 0.9989497065544128
+    },
+    {
+      "ms": 12.579041998833418,
+      "label": "cuenta",
+      "predicted": "cuenta",
+      "route": "local",
+      "score": 0.994662344455719,
+      "batch_score": 0.9946948885917664
+    },
+    {
+      "ms": 9.654541965574026,
+      "label": "envios",
+      "predicted": "envios",
+      "route": "local",
+      "score": 0.9982091188430786,
+      "batch_score": 0.9982280135154724
+    }
+  ]
+}

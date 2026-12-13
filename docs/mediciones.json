@@ -1,0 +1,1108 @@
+{
+  "61d7766f50b752e38ef05791eff563d8": {
+    "seconds": 12.498079041019082,
+    "samples": 160,
+    "shards": [
+      54,
+      53,
+      53
+    ],
+    "revision": "a5339a4131f135d0fdc6a5c8b5bbed2753bbe0f3",
+    "history": [
+      {
+        "round": 0,
+        "loss": 1.4030481338500977,
+        "accuracy": 0.325,
+        "total": 40,
+        "correct": 13
+      },
+      {
+        "round": 1,
+        "loss": 1.32058527469635,
+        "accuracy": 0.475,
+        "total": 40,
+        "correct": 19
+      },
+      {
+        "round": 2,
+        "loss": 0.8517825722694397,
+        "accuracy": 0.725,
+        "total": 40,
+        "correct": 29
+      },
+      {
+        "round": 3,
+        "loss": 0.5098497986793518,
+        "accuracy": 0.875,
+        "total": 40,
+        "correct": 35
+      },
+      {
+        "round": 4,
+        "loss": 0.4359433174133301,
+        "accuracy": 0.85,
+        "total": 40,
+        "correct": 34
+      },
+      {
+        "round": 5,
+        "loss": 0.3735741153359413,
+        "accuracy": 0.9,
+        "total": 40,
+        "correct": 36
+      },
+      {
+        "round": 6,
+        "loss": 0.35695594549179077,
+        "accuracy": 0.875,
+        "total": 40,
+        "correct": 35
+      },
+      {
+        "round": 7,
+        "loss": 0.46930755153298376,
+        "accuracy": 0.85,
+        "total": 40,
+        "correct": 34
+      },
+      {
+        "round": 8,
+        "loss": 0.3056828550994396,
+        "accuracy": 0.925,
+        "total": 40,
+        "correct": 37
+      }
+    ],
+    "evaluation": [
+      {
+        "confidence": 0.9932984709739685,
+        "correct": true,
+        "tokens": 73
+      },
+      {
+        "confidence": 0.979154646396637,
+        "correct": true,
+        "tokens": 74
+      },
+      {
+        "confidence": 0.9999881982803345,
+        "correct": true,
+        "tokens": 74
+      },
+      {
+        "confidence": 0.9745501279830933,
+        "correct": false,
+        "tokens": 73
+      },
+      {
+        "confidence": 0.9996347427368164,
+        "correct": true,
+        "tokens": 72
+      },
+      {
+        "confidence": 0.9319936037063599,
+        "correct": true,
+        "tokens": 72
+      },
+      {
+        "confidence": 0.9787507057189941,
+        "correct": true,
+        "tokens": 74
+      },
+      {
+        "confidence": 0.9945907592773438,
+        "correct": true,
+        "tokens": 70
+      },
+      {
+        "confidence": 0.9982265830039978,
+        "correct": true,
+        "tokens": 71
+      },
+      {
+        "confidence": 0.9769238829612732,
+        "correct": true,
+        "tokens": 74
+      },
+      {
+        "confidence": 0.9977297186851501,
+        "correct": true,
+        "tokens": 70
+      },
+      {
+        "confidence": 0.9992758631706238,
+        "correct": true,
+        "tokens": 74
+      },
+      {
+        "confidence": 0.9999209642410278,
+        "correct": true,
+        "tokens": 74
+      },
+      {
+        "confidence": 0.9899730682373047,
+        "correct": true,
+        "tokens": 74
+      },
+      {
+        "confidence": 0.9759923219680786,
+        "correct": true,
+        "tokens": 71
+      },
+      {
+        "confidence": 0.9314185380935669,
+        "correct": true,
+        "tokens": 72
+      },
+      {
+        "confidence": 0.9997377991676331,
+        "correct": true,
+        "tokens": 78
+      },
+      {
+        "confidence": 0.9630324840545654,
+        "correct": true,
+        "tokens": 73
+      },
+      {
+        "confidence": 0.9954571723937988,
+        "correct": true,
+        "tokens": 77
+      },
+      {
+        "confidence": 0.9983288645744324,
+        "correct": true,
+        "tokens": 74
+      },
+      {
+        "confidence": 0.49959781765937805,
+        "correct": true,
+        "tokens": 75
+      },
+      {
+        "confidence": 0.9062448143959045,
+        "correct": false,
+        "tokens": 71
+      },
+      {
+        "confidence": 0.9404804706573486,
+        "correct": true,
+        "tokens": 74
+      },
+      {
+        "confidence": 0.9920935034751892,
+        "correct": true,
+        "tokens": 75
+      },
+      {
+        "confidence": 0.9999083280563354,
+        "correct": true,
+        "tokens": 69
+      },
+      {
+        "confidence": 0.7698534727096558,
+        "correct": true,
+        "tokens": 77
+      },
+      {
+        "confidence": 0.9451895356178284,
+        "correct": true,
+        "tokens": 74
+      },
+      {
+        "confidence": 0.9973093271255493,
+        "correct": true,
+        "tokens": 80
+      },
+      {
+        "confidence": 0.9999798536300659,
+        "correct": true,
+        "tokens": 70
+      },
+      {
+        "confidence": 0.9912165403366089,
+        "correct": true,
+        "tokens": 74
+      },
+      {
+        "confidence": 0.9212915897369385,
+        "correct": true,
+        "tokens": 73
+      },
+      {
+        "confidence": 0.9994383454322815,
+        "correct": true,
+        "tokens": 78
+      },
+      {
+        "confidence": 0.6841923594474792,
+        "correct": false,
+        "tokens": 78
+      },
+      {
+        "confidence": 0.9988013505935669,
+        "correct": true,
+        "tokens": 71
+      },
+      {
+        "confidence": 0.9554105997085571,
+        "correct": true,
+        "tokens": 76
+      },
+      {
+        "confidence": 0.9459006190299988,
+        "correct": true,
+        "tokens": 69
+      },
+      {
+        "confidence": 0.7130223512649536,
+        "correct": true,
+        "tokens": 74
+      },
+      {
+        "confidence": 0.9989497065544128,
+        "correct": true,
+        "tokens": 75
+      },
+      {
+        "confidence": 0.9946948885917664,
+        "correct": true,
+        "tokens": 75
+      },
+      {
+        "confidence": 0.9982280135154724,
+        "correct": true,
+        "tokens": 74
+      }
+    ]
+  },
+  "9206b533adbfed5e961a3a2cb148ba29": {
+    "seconds": 12.603626708034426,
+    "samples": 160,
+    "shards": [
+      54,
+      53,
+      53
+    ],
+    "revision": "a5339a4131f135d0fdc6a5c8b5bbed2753bbe0f3",
+    "history": [
+      {
+        "round": 0,
+        "loss": 1.4030481338500977,
+        "accuracy": 0.325,
+        "total": 40,
+        "correct": 13
+      },
+      {
+        "round": 1,
+        "loss": 1.32058527469635,
+        "accuracy": 0.475,
+        "total": 40,
+        "correct": 19
+      },
+      {
+        "round": 2,
+        "loss": 0.8517825722694397,
+        "accuracy": 0.725,
+        "total": 40,
+        "correct": 29
+      },
+      {
+        "round": 3,
+        "loss": 0.5098497986793518,
+        "accuracy": 0.875,
+        "total": 40,
+        "correct": 35
+      },
+      {
+        "round": 4,
+        "loss": 0.4359433174133301,
+        "accuracy": 0.85,
+        "total": 40,
+        "correct": 34
+      },
+      {
+        "round": 5,
+        "loss": 0.3735741153359413,
+        "accuracy": 0.9,
+        "total": 40,
+        "correct": 36
+      },
+      {
+        "round": 6,
+        "loss": 0.35695594549179077,
+        "accuracy": 0.875,
+        "total": 40,
+        "correct": 35
+      },
+      {
+        "round": 7,
+        "loss": 0.46930755153298376,
+        "accuracy": 0.85,
+        "total": 40,
+        "correct": 34
+      },
+      {
+        "round": 8,
+        "loss": 0.3056828550994396,
+        "accuracy": 0.925,
+        "total": 40,
+        "correct": 37
+      }
+    ],
+    "evaluation": [
+      {
+        "confidence": 0.9932984709739685,
+        "correct": true,
+        "tokens": 73
+      },
+      {
+        "confidence": 0.979154646396637,
+        "correct": true,
+        "tokens": 74
+      },
+      {
+        "confidence": 0.9999881982803345,
+        "correct": true,
+        "tokens": 74
+      },
+      {
+        "confidence": 0.9745501279830933,
+        "correct": false,
+        "tokens": 73
+      },
+      {
+        "confidence": 0.9996347427368164,
+        "correct": true,
+        "tokens": 72
+      },
+      {
+        "confidence": 0.9319936037063599,
+        "correct": true,
+        "tokens": 72
+      },
+      {
+        "confidence": 0.9787507057189941,
+        "correct": true,
+        "tokens": 74
+      },
+      {
+        "confidence": 0.9945907592773438,
+        "correct": true,
+        "tokens": 70
+      },
+      {
+        "confidence": 0.9982265830039978,
+        "correct": true,
+        "tokens": 71
+      },
+      {
+        "confidence": 0.9769238829612732,
+        "correct": true,
+        "tokens": 74
+      },
+      {
+        "confidence": 0.9977297186851501,
+        "correct": true,
+        "tokens": 70
+      },
+      {
+        "confidence": 0.9992758631706238,
+        "correct": true,
+        "tokens": 74
+      },
+      {
+        "confidence": 0.9999209642410278,
+        "correct": true,
+        "tokens": 74
+      },
+      {
+        "confidence": 0.9899730682373047,
+        "correct": true,
+        "tokens": 74
+      },
+      {
+        "confidence": 0.9759923219680786,
+        "correct": true,
+        "tokens": 71
+      },
+      {
+        "confidence": 0.9314185380935669,
+        "correct": true,
+        "tokens": 72
+      },
+      {
+        "confidence": 0.9997377991676331,
+        "correct": true,
+        "tokens": 78
+      },
+      {
+        "confidence": 0.9630324840545654,
+        "correct": true,
+        "tokens": 73
+      },
+      {
+        "confidence": 0.9954571723937988,
+        "correct": true,
+        "tokens": 77
+      },
+      {
+        "confidence": 0.9983288645744324,
+        "correct": true,
+        "tokens": 74
+      },
+      {
+        "confidence": 0.49959781765937805,
+        "correct": true,
+        "tokens": 75
+      },
+      {
+        "confidence": 0.9062448143959045,
+        "correct": false,
+        "tokens": 71
+      },
+      {
+        "confidence": 0.9404804706573486,
+        "correct": true,
+        "tokens": 74
+      },
+      {
+        "confidence": 0.9920935034751892,
+        "correct": true,
+        "tokens": 75
+      },
+      {
+        "confidence": 0.9999083280563354,
+        "correct": true,
+        "tokens": 69
+      },
+      {
+        "confidence": 0.7698534727096558,
+        "correct": true,
+        "tokens": 77
+      },
+      {
+        "confidence": 0.9451895356178284,
+        "correct": true,
+        "tokens": 74
+      },
+      {
+        "confidence": 0.9973093271255493,
+        "correct": true,
+        "tokens": 80
+      },
+      {
+        "confidence": 0.9999798536300659,
+        "correct": true,
+        "tokens": 70
+      },
+      {
+        "confidence": 0.9912165403366089,
+        "correct": true,
+        "tokens": 74
+      },
+      {
+        "confidence": 0.9212915897369385,
+        "correct": true,
+        "tokens": 73
+      },
+      {
+        "confidence": 0.9994383454322815,
+        "correct": true,
+        "tokens": 78
+      },
+      {
+        "confidence": 0.6841923594474792,
+        "correct": false,
+        "tokens": 78
+      },
+      {
+        "confidence": 0.9988013505935669,
+        "correct": true,
+        "tokens": 71
+      },
+      {
+        "confidence": 0.9554105997085571,
+        "correct": true,
+        "tokens": 76
+      },
+      {
+        "confidence": 0.9459006190299988,
+        "correct": true,
+        "tokens": 69
+      },
+      {
+        "confidence": 0.7130223512649536,
+        "correct": true,
+        "tokens": 74
+      },
+      {
+        "confidence": 0.9989497065544128,
+        "correct": true,
+        "tokens": 75
+      },
+      {
+        "confidence": 0.9946948885917664,
+        "correct": true,
+        "tokens": 75
+      },
+      {
+        "confidence": 0.9982280135154724,
+        "correct": true,
+        "tokens": 74
+      }
+    ]
+  },
+  "bc2c95e02805f542a32bc2d55ce0621f": {
+    "seconds": 194.47649241704494,
+    "samples": 160,
+    "shards": [
+      54,
+      53,
+      53
+    ],
+    "revision": "a5339a4131f135d0fdc6a5c8b5bbed2753bbe0f3",
+    "history": [
+      {
+        "round": 0,
+        "loss": 1.4030481338500977,
+        "accuracy": 0.325,
+        "total": 40,
+        "correct": 13
+      },
+      {
+        "round": 1,
+        "loss": 1.32058527469635,
+        "accuracy": 0.475,
+        "total": 40,
+        "correct": 19
+      },
+      {
+        "round": 2,
+        "loss": 0.8517825722694397,
+        "accuracy": 0.725,
+        "total": 40,
+        "correct": 29
+      },
+      {
+        "round": 3,
+        "loss": 0.5098497986793518,
+        "accuracy": 0.875,
+        "total": 40,
+        "correct": 35
+      },
+      {
+        "round": 4,
+        "loss": 0.4359433174133301,
+        "accuracy": 0.85,
+        "total": 40,
+        "correct": 34
+      },
+      {
+        "round": 5,
+        "loss": 0.3735741153359413,
+        "accuracy": 0.9,
+        "total": 40,
+        "correct": 36
+      },
+      {
+        "round": 6,
+        "loss": 0.35695594549179077,
+        "accuracy": 0.875,
+        "total": 40,
+        "correct": 35
+      },
+      {
+        "round": 7,
+        "loss": 0.46930755153298376,
+        "accuracy": 0.85,
+        "total": 40,
+        "correct": 34
+      },
+      {
+        "round": 8,
+        "loss": 0.3056828550994396,
+        "accuracy": 0.925,
+        "total": 40,
+        "correct": 37
+      }
+    ],
+    "evaluation": [
+      {
+        "confidence": 0.9932984709739685,
+        "correct": true,
+        "tokens": 73
+      },
+      {
+        "confidence": 0.979154646396637,
+        "correct": true,
+        "tokens": 74
+      },
+      {
+        "confidence": 0.9999881982803345,
+        "correct": true,
+        "tokens": 74
+      },
+      {
+        "confidence": 0.9745501279830933,
+        "correct": false,
+        "tokens": 73
+      },
+      {
+        "confidence": 0.9996347427368164,
+        "correct": true,
+        "tokens": 72
+      },
+      {
+        "confidence": 0.9319936037063599,
+        "correct": true,
+        "tokens": 72
+      },
+      {
+        "confidence": 0.9787507057189941,
+        "correct": true,
+        "tokens": 74
+      },
+      {
+        "confidence": 0.9945907592773438,
+        "correct": true,
+        "tokens": 70
+      },
+      {
+        "confidence": 0.9982265830039978,
+        "correct": true,
+        "tokens": 71
+      },
+      {
+        "confidence": 0.9769238829612732,
+        "correct": true,
+        "tokens": 74
+      },
+      {
+        "confidence": 0.9977297186851501,
+        "correct": true,
+        "tokens": 70
+      },
+      {
+        "confidence": 0.9992758631706238,
+        "correct": true,
+        "tokens": 74
+      },
+      {
+        "confidence": 0.9999209642410278,
+        "correct": true,
+        "tokens": 74
+      },
+      {
+        "confidence": 0.9899730682373047,
+        "correct": true,
+        "tokens": 74
+      },
+      {
+        "confidence": 0.9759923219680786,
+        "correct": true,
+        "tokens": 71
+      },
+      {
+        "confidence": 0.9314185380935669,
+        "correct": true,
+        "tokens": 72
+      },
+      {
+        "confidence": 0.9997377991676331,
+        "correct": true,
+        "tokens": 78
+      },
+      {
+        "confidence": 0.9630324840545654,
+        "correct": true,
+        "tokens": 73
+      },
+      {
+        "confidence": 0.9954571723937988,
+        "correct": true,
+        "tokens": 77
+      },
+      {
+        "confidence": 0.9983288645744324,
+        "correct": true,
+        "tokens": 74
+      },
+      {
+        "confidence": 0.49959781765937805,
+        "correct": true,
+        "tokens": 75
+      },
+      {
+        "confidence": 0.9062448143959045,
+        "correct": false,
+        "tokens": 71
+      },
+      {
+        "confidence": 0.9404804706573486,
+        "correct": true,
+        "tokens": 74
+      },
+      {
+        "confidence": 0.9920935034751892,
+        "correct": true,
+        "tokens": 75
+      },
+      {
+        "confidence": 0.9999083280563354,
+        "correct": true,
+        "tokens": 69
+      },
+      {
+        "confidence": 0.7698534727096558,
+        "correct": true,
+        "tokens": 77
+      },
+      {
+        "confidence": 0.9451895356178284,
+        "correct": true,
+        "tokens": 74
+      },
+      {
+        "confidence": 0.9973093271255493,
+        "correct": true,
+        "tokens": 80
+      },
+      {
+        "confidence": 0.9999798536300659,
+        "correct": true,
+        "tokens": 70
+      },
+      {
+        "confidence": 0.9912165403366089,
+        "correct": true,
+        "tokens": 74
+      },
+      {
+        "confidence": 0.9212915897369385,
+        "correct": true,
+        "tokens": 73
+      },
+      {
+        "confidence": 0.9994383454322815,
+        "correct": true,
+        "tokens": 78
+      },
+      {
+        "confidence": 0.6841923594474792,
+        "correct": false,
+        "tokens": 78
+      },
+      {
+        "confidence": 0.9988013505935669,
+        "correct": true,
+        "tokens": 71
+      },
+      {
+        "confidence": 0.9554105997085571,
+        "correct": true,
+        "tokens": 76
+      },
+      {
+        "confidence": 0.9459006190299988,
+        "correct": true,
+        "tokens": 69
+      },
+      {
+        "confidence": 0.7130223512649536,
+        "correct": true,
+        "tokens": 74
+      },
+      {
+        "confidence": 0.9989497065544128,
+        "correct": true,
+        "tokens": 75
+      },
+      {
+        "confidence": 0.9946948885917664,
+        "correct": true,
+        "tokens": 75
+      },
+      {
+        "confidence": 0.9982280135154724,
+        "correct": true,
+        "tokens": 74
+      }
+    ]
+  },
+  "3cb9ffe489566bf2f346b8ad4ebe6b61": {
+    "seconds": 14.967756624799222,
+    "samples": 160,
+    "shards": [
+      160
+    ],
+    "revision": "a5339a4131f135d0fdc6a5c8b5bbed2753bbe0f3",
+    "history": [
+      {
+        "round": 0,
+        "loss": 1.4030481338500977,
+        "accuracy": 0.325,
+        "total": 40,
+        "correct": 13
+      },
+      {
+        "round": 1,
+        "loss": 1.1479968309402466,
+        "accuracy": 0.4,
+        "total": 40,
+        "correct": 16
+      },
+      {
+        "round": 2,
+        "loss": 0.8945440888404846,
+        "accuracy": 0.625,
+        "total": 40,
+        "correct": 25
+      },
+      {
+        "round": 3,
+        "loss": 0.806372320652008,
+        "accuracy": 0.675,
+        "total": 40,
+        "correct": 27
+      },
+      {
+        "round": 4,
+        "loss": 0.6977678537368774,
+        "accuracy": 0.625,
+        "total": 40,
+        "correct": 25
+      },
+      {
+        "round": 5,
+        "loss": 0.6320366203784943,
+        "accuracy": 0.8,
+        "total": 40,
+        "correct": 32
+      },
+      {
+        "round": 6,
+        "loss": 0.5652147769927979,
+        "accuracy": 0.8,
+        "total": 40,
+        "correct": 32
+      },
+      {
+        "round": 7,
+        "loss": 0.9388330429792404,
+        "accuracy": 0.775,
+        "total": 40,
+        "correct": 31
+      },
+      {
+        "round": 8,
+        "loss": 0.37012304961681364,
+        "accuracy": 0.9,
+        "total": 40,
+        "correct": 36
+      }
+    ],
+    "evaluation": [
+      {
+        "confidence": 0.9452027082443237,
+        "correct": true,
+        "tokens": 73
+      },
+      {
+        "confidence": 0.6712302565574646,
+        "correct": false,
+        "tokens": 74
+      },
+      {
+        "confidence": 0.9999372959136963,
+        "correct": true,
+        "tokens": 74
+      },
+      {
+        "confidence": 0.6648313403129578,
+        "correct": false,
+        "tokens": 73
+      },
+      {
+        "confidence": 0.9989550113677979,
+        "correct": true,
+        "tokens": 72
+      },
+      {
+        "confidence": 0.9944270849227905,
+        "correct": true,
+        "tokens": 72
+      },
+      {
+        "confidence": 0.8919740319252014,
+        "correct": true,
+        "tokens": 74
+      },
+      {
+        "confidence": 0.9994383454322815,
+        "correct": true,
+        "tokens": 70
+      },
+      {
+        "confidence": 0.6858393549919128,
+        "correct": true,
+        "tokens": 71
+      },
+      {
+        "confidence": 0.9965894222259521,
+        "correct": true,
+        "tokens": 74
+      },
+      {
+        "confidence": 0.8019022345542908,
+        "correct": true,
+        "tokens": 70
+      },
+      {
+        "confidence": 0.9996416568756104,
+        "correct": true,
+        "tokens": 74
+      },
+      {
+        "confidence": 0.9937790036201477,
+        "correct": true,
+        "tokens": 74
+      },
+      {
+        "confidence": 0.6747265458106995,
+        "correct": true,
+        "tokens": 74
+      },
+      {
+        "confidence": 0.9780617952346802,
+        "correct": true,
+        "tokens": 71
+      },
+      {
+        "confidence": 0.8163658976554871,
+        "correct": true,
+        "tokens": 72
+      },
+      {
+        "confidence": 0.9723778963088989,
+        "correct": true,
+        "tokens": 78
+      },
+      {
+        "confidence": 0.6258226633071899,
+        "correct": true,
+        "tokens": 73
+      },
+      {
+        "confidence": 0.9944179058074951,
+        "correct": true,
+        "tokens": 77
+      },
+      {
+        "confidence": 0.9247022867202759,
+        "correct": true,
+        "tokens": 74
+      },
+      {
+        "confidence": 0.9051051735877991,
+        "correct": true,
+        "tokens": 75
+      },
+      {
+        "confidence": 0.5797564387321472,
+        "correct": true,
+        "tokens": 71
+      },
+      {
+        "confidence": 0.740488588809967,
+        "correct": true,
+        "tokens": 74
+      },
+      {
+        "confidence": 0.9808995723724365,
+        "correct": true,
+        "tokens": 75
+      },
+      {
+        "confidence": 0.9992896318435669,
+        "correct": true,
+        "tokens": 69
+      },
+      {
+        "confidence": 0.5501281023025513,
+        "correct": false,
+        "tokens": 77
+      },
+      {
+        "confidence": 0.7187833786010742,
+        "correct": true,
+        "tokens": 74
+      },
+      {
+        "confidence": 0.9968980550765991,
+        "correct": true,
+        "tokens": 80
+      },
+      {
+        "confidence": 0.9983548521995544,
+        "correct": true,
+        "tokens": 70
+      },
+      {
+        "confidence": 0.9998371601104736,
+        "correct": true,
+        "tokens": 74
+      },
+      {
+        "confidence": 0.9809589982032776,
+        "correct": true,
+        "tokens": 73
+      },
+      {
+        "confidence": 0.9961395859718323,
+        "correct": true,
+        "tokens": 78
+      },
+      {
+        "confidence": 0.8740515112876892,
+        "correct": true,
+        "tokens": 78
+      },
+      {
+        "confidence": 0.7225894331932068,
+        "correct": true,
+        "tokens": 71
+      },
+      {
+        "confidence": 0.9780561923980713,
+        "correct": true,
+        "tokens": 76
+      },
+      {
+        "confidence": 0.8460440635681152,
+        "correct": false,
+        "tokens": 69
+      },
+      {
+        "confidence": 0.9969856142997742,
+        "correct": true,
+        "tokens": 74
+      },
+      {
+        "confidence": 0.9993108510971069,
+        "correct": true,
+        "tokens": 75
+      },
+      {
+        "confidence": 0.5371984839439392,
+        "correct": true,
+        "tokens": 75
+      },
+      {
+        "confidence": 0.5619442462921143,
+        "correct": true,
+        "tokens": 74
+      }
+    ]
+  }
+}

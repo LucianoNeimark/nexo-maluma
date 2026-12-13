@@ -1,0 +1,160 @@
+{"text": "El equipo vino roto, ¿puedo pedir un reemplazo?", "label": "devoluciones"}
+{"text": "Necesito agregar el piso y el departamento al domicilio de esta entrega.", "label": "envios"}
+{"text": "No entiendo por qué me descontaron plata si la operación dio error.", "label": "pagos"}
+{"text": "El enlace para restablecer la contraseña me aparece vencido.", "label": "cuenta"}
+{"text": "El correo no reconoce la guía que generaron para mi devolución.", "label": "devoluciones"}
+{"text": "No puedo acceder desde la computadora aunque en el celular entro bien.", "label": "cuenta"}
+{"text": "No me toma la tarjeta de débito y tiene saldo suficiente.", "label": "pagos"}
+{"text": "Me robaron el celular y necesito bloquear el acceso a mi perfil.", "label": "cuenta"}
+{"text": "El vendedor rechazó mi solicitud de devolución sin explicarme por qué.", "label": "devoluciones"}
+{"text": "Quiero dejar de recibir notificaciones de ofertas por correo.", "label": "cuenta"}
+{"text": "¿Cómo hago para poner una foto distinta en mi perfil?", "label": "cuenta"}
+{"text": "¿A qué dirección tengo que enviar el artículo que quiero devolver?", "label": "devoluciones"}
+{"text": "¿Hasta cuándo puedo devolver algo que compré en oferta?", "label": "devoluciones"}
+{"text": "¿Puedo pagar con una tarjeta prepaga aunque no tenga cuenta bancaria?", "label": "pagos"}
+{"text": "Se rompió la licuadora al segundo uso y necesito hacer valer la garantía.", "label": "devoluciones"}
+{"text": "Esta mañana el correo marcó mi domicilio como inaccesible.", "label": "envios"}
+{"text": "La campera era un regalo y necesito cambiarla sin el ticket.", "label": "devoluciones"}
+{"text": "Hice una transferencia y todavía no se acreditó el dinero.", "label": "pagos"}
+{"text": "Cargué dinero en la billetera y sigo viendo el saldo en cero.", "label": "pagos"}
+{"text": "El transportista avisó que estaba en la puerta equivocada y se fue.", "label": "envios"}
+{"text": "Quiero adelantar el pago de las cuotas que me faltan.", "label": "pagos"}
+{"text": "¿Puede mi hermana recibir la encomienda si yo no estoy?", "label": "envios"}
+{"text": "Quiero cambiar la forma de pago antes de confirmar el carrito.", "label": "pagos"}
+{"text": "¿Por qué el plazo de entrega cambió justo después de comprar?", "label": "envios"}
+{"text": "La tienda me pide volver a pagar algo que ya aboné.", "label": "pagos"}
+{"text": "No puedo terminar el pago porque dice que superé el límite diario.", "label": "pagos"}
+{"text": "Estoy tratando de registrarme y dice que mi correo ya existe.", "label": "cuenta"}
+{"text": "Ya no tengo acceso al correo que usé para registrarme.", "label": "cuenta"}
+{"text": "¿Se puede abonar una parte con la billetera y el resto en efectivo?", "label": "pagos"}
+{"text": "¿Dónde puedo cambiar el número de teléfono de mi perfil?", "label": "cuenta"}
+{"text": "Quiero dar de baja mi cuenta de forma definitiva.", "label": "cuenta"}
+{"text": "Estoy intentando habilitar la huella digital para entrar a la app.", "label": "cuenta"}
+{"text": "¿Dónde actualizo mi domicilio predeterminado en la libreta de direcciones?", "label": "cuenta"}
+{"text": "En el mapa el camión se está alejando de mi casa.", "label": "envios"}
+{"text": "Quiero usar el saldo a favor para abonar este pedido.", "label": "pagos"}
+{"text": "Mandé de vuelta el celular hace días y sigo esperando el reembolso.", "label": "devoluciones"}
+{"text": "El producto era usado y decía nuevo, quiero mi dinero de vuelta.", "label": "devoluciones"}
+{"text": "Ya no necesito el escritorio, ¿cómo hago para regresarlo?", "label": "devoluciones"}
+{"text": "Quiero quitar una dirección vieja que quedó guardada en el perfil.", "label": "cuenta"}
+{"text": "Me gustaría recibir el pedido el sábado, ¿puedo elegir el día?", "label": "envios"}
+{"text": "Cambié de celular y perdí la aplicación que genera los códigos de acceso.", "label": "cuenta"}
+{"text": "La sesión se vence cada cinco minutos y me obliga a identificarme.", "label": "cuenta"}
+{"text": "El libro llegó con páginas en blanco, ¿me mandan otro en buen estado?", "label": "devoluciones"}
+{"text": "Mañana viajo y necesito adelantar la entrega de las valijas.", "label": "envios"}
+{"text": "¿Hasta cuándo tengo tiempo de pagar la orden antes de que caduque?", "label": "pagos"}
+{"text": "¿Cómo cambio mi perfil personal a uno de empresa?", "label": "cuenta"}
+{"text": "Necesito cerrar todas las sesiones abiertas en otras computadoras.", "label": "cuenta"}
+{"text": "El cajero me pide una referencia para hacer el depósito del pedido.", "label": "pagos"}
+{"text": "Quiero cerrar el reclamo porque el vendedor ya me dio un reemplazo.", "label": "devoluciones"}
+{"text": "¿El repartidor llama por teléfono antes de llegar?", "label": "envios"}
+{"text": "Las zapatillas me quedan chicas y quiero cambiarlas por un talle más.", "label": "devoluciones"}
+{"text": "La verificación de identidad está pendiente desde la semana pasada.", "label": "cuenta"}
+{"text": "¿Me pasás el número de seguimiento de mi pedido?", "label": "envios"}
+{"text": "¿Qué cotización del dólar usan para cobrar las compras en el exterior?", "label": "pagos"}
+{"text": "¿Aceptan devoluciones de ropa sin la etiqueta puesta?", "label": "devoluciones"}
+{"text": "Se venció el cupón para pagar en efectivo, ¿pueden generar otro?", "label": "pagos"}
+{"text": "¿Cómo hago para pagar en seis cuotas sin interés?", "label": "pagos"}
+{"text": "La página dice que mi zona está fuera del área de reparto.", "label": "envios"}
+{"text": "No me llegó el aviso para ir a buscar el pedido.", "label": "envios"}
+{"text": "Me gustaría recuperar mi usuario anterior en vez de crear otro.", "label": "cuenta"}
+{"text": "¿Hay alguna opción de entrega rápida para recibirlo hoy?", "label": "envios"}
+{"text": "Ya pagué en el kiosco y me sigue llegando el pedido de pago.", "label": "pagos"}
+{"text": "Mi envío internacional lleva una semana retenido en aduana.", "label": "envios"}
+{"text": "Abrí un reclamo por una pieza faltante y quiero seguir el caso.", "label": "devoluciones"}
+{"text": "La tienda no acepta cambios y el producto vino fallado.", "label": "devoluciones"}
+{"text": "Mi paquete está dando vueltas por otra provincia, ¿qué hago?", "label": "envios"}
+{"text": "Me cobraron dos veces la misma compra en la tarjeta de crédito.", "label": "pagos"}
+{"text": "El correo pasó cuando estaba trabajando, ¿vuelven a intentar la entrega?", "label": "envios"}
+{"text": "Puse mal el código postal en el pedido que acabo de hacer.", "label": "envios"}
+{"text": "¿Quién se hace cargo del costo de mandar de vuelta el producto?", "label": "devoluciones"}
+{"text": "No puedo terminar el registro porque mi documento ya está asociado a otro perfil.", "label": "cuenta"}
+{"text": "La compra tenía que llegar ayer y sigo esperando al repartidor.", "label": "envios"}
+{"text": "Me equivoqué al detallar el motivo de la devolución y necesito corregirlo.", "label": "devoluciones"}
+{"text": "El código para abrir el casillero de retiro me da error.", "label": "envios"}
+{"text": "El reembolso fue por una parte del precio, falta el resto.", "label": "devoluciones"}
+{"text": "¿Llevan el sillón hasta el departamento o lo dejan en planta baja?", "label": "envios"}
+{"text": "Me aparece un cargo de verificación cuando intento usar la tarjeta nueva.", "label": "pagos"}
+{"text": "El seguimiento dice que rechazaron la entrega y nadie vino.", "label": "envios"}
+{"text": "No encuentro dónde se retira la compra que hice con entrega en tienda.", "label": "envios"}
+{"text": "Necesito descargar el comprobante del pago que hice ayer.", "label": "pagos"}
+{"text": "El correo perdió el paquete en tránsito y necesito que lo localicen.", "label": "envios"}
+{"text": "Necesito subir fotos del daño para reclamar un cambio, ¿dónde lo hago?", "label": "devoluciones"}
+{"text": "La aplicación me pide una foto del documento cada vez que ingreso.", "label": "cuenta"}
+{"text": "¿Pueden pasar a buscar el lavarropas que voy a devolver?", "label": "devoluciones"}
+{"text": "La pantalla para autorizar el débito queda en blanco.", "label": "pagos"}
+{"text": "No encuentro el botón para arrepentirme y anular el pedido.", "label": "devoluciones"}
+{"text": "Necesito corregir mi apellido porque lo escribí mal al crear el usuario.", "label": "cuenta"}
+{"text": "Quiero actualizar mi fecha de nacimiento en los datos del usuario.", "label": "cuenta"}
+{"text": "¿Cuánto sale el envío de una heladera hasta Córdoba?", "label": "envios"}
+{"text": "No recibí el mail de activación de mi cuenta nueva.", "label": "cuenta"}
+{"text": "¿Dónde veo el historial de movimientos de mi billetera virtual?", "label": "pagos"}
+{"text": "Intento validar mi identidad pero no reconoce mi cara.", "label": "cuenta"}
+{"text": "Pedí varios productos juntos, ¿van a venir en una sola caja?", "label": "envios"}
+{"text": "Mi orden sigue en preparación, ¿cuándo la pasan a mensajería?", "label": "envios"}
+{"text": "Me aplicaron un recargo que no aparecía al elegir las cuotas.", "label": "pagos"}
+{"text": "Intenté abonar desde la app y el dinero quedó retenido.", "label": "pagos"}
+{"text": "Compré por error dos unidades, ¿puedo cancelar una?", "label": "devoluciones"}
+{"text": "Me mandaron una factura con el monto equivocado, ¿cómo se corrige?", "label": "pagos"}
+{"text": "Necesito cancelar la compra porque elegí el modelo equivocado.", "label": "devoluciones"}
+{"text": "Quiero saber si ya salió el reintegro de mi compra cancelada.", "label": "devoluciones"}
+{"text": "¿Puedo combinar dos tarjetas para pagar un mismo producto?", "label": "pagos"}
+{"text": "¿Cómo activo la autenticación en dos pasos para mi usuario?", "label": "cuenta"}
+{"text": "Recibieron mi devolución pero sigue figurando en revisión.", "label": "devoluciones"}
+{"text": "El código de verificación nunca me llega por mensaje de texto.", "label": "cuenta"}
+{"text": "No me deja iniciar sesión después de aceptar las condiciones de uso.", "label": "cuenta"}
+{"text": "Figura como entregado pero acá nadie recibió nada.", "label": "envios"}
+{"text": "Cuando confirmo la compra me sale que el medio de pago fue rechazado.", "label": "pagos"}
+{"text": "Me llegó un frasco abierto y quiero iniciar la devolución.", "label": "devoluciones"}
+{"text": "¿Dónde cargo los datos fiscales para que emitan la factura de esta compra?", "label": "pagos"}
+{"text": "¿Dónde veo qué aplicaciones tienen permiso para usar mis datos?", "label": "cuenta"}
+{"text": "¿Hacen envíos a pueblos del interior o solo a capitales?", "label": "envios"}
+{"text": "Compré hace tres días y el vendedor todavía no despachó la caja.", "label": "envios"}
+{"text": "Necesito una constancia de que el cadete entregó el sobre.", "label": "envios"}
+{"text": "¿Qué accesorios tengo que incluir al devolver la consola?", "label": "devoluciones"}
+{"text": "¿Cómo consulto cuánto me queda por pagar de la financiación?", "label": "pagos"}
+{"text": "Quiero saber qué empresa de paquetería trae mi compra.", "label": "envios"}
+{"text": "El banco autorizó la operación pero el pedido figura pendiente de pago.", "label": "pagos"}
+{"text": "¿Cómo sé si mi compra quedó en un pago o en tres?", "label": "pagos"}
+{"text": "La mesa no entra por la puerta, ¿la puedo cambiar por otra?", "label": "devoluciones"}
+{"text": "El técnico confirmó la falla, ¿cuánto tarda el reemplazo por garantía?", "label": "devoluciones"}
+{"text": "La promoción de mi banco no se aplicó al pagar.", "label": "pagos"}
+{"text": "Me olvidé la contraseña y no logro entrar a mi cuenta.", "label": "cuenta"}
+{"text": "Todavía no sé qué día llega la bicicleta que compré.", "label": "envios"}
+{"text": "Alguien modificó mis datos personales sin permiso, necesito ayuda.", "label": "cuenta"}
+{"text": "¿Puedo cambiar el nombre que se muestra en mis publicaciones?", "label": "cuenta"}
+{"text": "Al iniciar sesión me dice que la clave es incorrecta.", "label": "cuenta"}
+{"text": "Mi cuenta quedó bloqueada por demasiados intentos de acceso.", "label": "cuenta"}
+{"text": "El reintegro aparece aprobado pero no lo veo en mi tarjeta.", "label": "devoluciones"}
+{"text": "El comercio dice que aún no recibió la transferencia que le envié.", "label": "pagos"}
+{"text": "Me suspendieron el usuario y quiero saber cómo recuperarlo.", "label": "cuenta"}
+{"text": "Necesito desvincular mi usuario de Google para ingresar con correo y clave.", "label": "cuenta"}
+{"text": "Me pide una clave de seguridad que nunca configuré.", "label": "cuenta"}
+{"text": "Quisiera anular solo un artículo de la compra y conservar los demás.", "label": "devoluciones"}
+{"text": "Mi perfil quedó en otro país, ¿puedo corregirlo sin perder mis datos?", "label": "cuenta"}
+{"text": "Mi tarjeta vence este mes, ¿igual sirve para financiar la compra?", "label": "pagos"}
+{"text": "Necesito saber cuánto me van a cobrar de impuestos en esta operación.", "label": "pagos"}
+{"text": "¿Puedo pedir que me reintegren en la billetera en lugar de la tarjeta?", "label": "devoluciones"}
+{"text": "¿Hasta qué hora puedo retirar en la sucursal del correo?", "label": "envios"}
+{"text": "¿Dónde imprimo la etiqueta para devolver un producto?", "label": "devoluciones"}
+{"text": "Me llegó un aviso de acceso desde un dispositivo que no conozco.", "label": "cuenta"}
+{"text": "¿Cuánto tengo que comprar para que el envío sea gratis?", "label": "envios"}
+{"text": "El enlace de cobro que me pasó el vendedor ya no funciona.", "label": "pagos"}
+{"text": "Se venció el tiempo para buscar mi paquete en el punto de retiro.", "label": "envios"}
+{"text": "¿Cómo devuelvo unos auriculares que no son compatibles con mi teléfono?", "label": "devoluciones"}
+{"text": "Quiero que me manden el paquete a la oficina en vez de a casa.", "label": "envios"}
+{"text": "Solicité un cambio de tamaño y ahora prefiero que me reembolsen.", "label": "devoluciones"}
+{"text": "¿Aceptan tarjetas de crédito emitidas en otro país?", "label": "pagos"}
+{"text": "El rastreo quedó clavado en el centro de distribución desde el martes.", "label": "envios"}
+{"text": "¿Puedo pasar a recoger la caja directamente por el depósito?", "label": "envios"}
+{"text": "Me dieron un plazo para despachar la devolución y ya se venció.", "label": "devoluciones"}
+{"text": "El resumen muestra un importe mayor al total del carrito.", "label": "pagos"}
+{"text": "Me llegó otro color y quiero que me lo cambien.", "label": "devoluciones"}
+{"text": "Tengo dos guías de envío y solo una muestra movimiento.", "label": "envios"}
+{"text": "Mi débito automático de este mes no se ejecutó.", "label": "pagos"}
+{"text": "¿Me devuelven la plata si el vendedor cancela mi orden?", "label": "devoluciones"}
+{"text": "La app se cierra apenas intento ingresar con mi usuario.", "label": "cuenta"}
+{"text": "¿Puedo devolver la cafetera aunque haya tirado la caja original?", "label": "devoluciones"}
+{"text": "Quise pagar con QR y el lector se queda cargando.", "label": "pagos"}
+{"text": "Quiero descargar una copia de mis datos personales.", "label": "cuenta"}
+{"text": "El mensajero necesita indicaciones para llegar al barrio, ¿cómo lo contacto?", "label": "envios"}

@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="es-AR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f7f8fb">
+  <title>Nexo · Entrenamiento distribuido</title>
+  <link rel="icon" href="/logo.svg">
+  <link rel="preload" href="/dm-sans.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <a class="skip" href="#contenido">Ir al contenido</a>
+  <header>
+    <div class="bar wrap">
+      <a class="brand" href="#entrenamiento" translate="no"><img src="/logo.svg" width="34" height="34" alt="">Nexo</a>
+      <nav aria-label="Principal">
+        <a href="#entrenamiento"><i data-icon="Network"></i>Entrenamiento</a>
+        <a href="#probar"><i data-icon="FlaskConical"></i>Probar modelo</a>
+        <a href="#costos"><i data-icon="ChartNoAxesCombined"></i>Costos</a>
+      </nav>
+      <div class="topright">
+        <span class="connection" id="connection"><span class="dot"></span><span id="mode">Conectando…</span></span>
+        <button id="help" class="bare" aria-label="Abrir guía de la demo" title="Guía de la demo"><i data-icon="CircleHelp"></i></button>
+      </div>
+    </div>
+  </header>
+  <main id="contenido" class="wrap">
+    <div id="error" role="alert" hidden></div>
+    <section id="entrenamiento">
+      <div class="intro">
+        <div>
+          <div class="titleline"><h1>Entrenamiento distribuido</h1><span id="status" role="status" class="pill">En espera</span></div>
+          <div class="subline"><span><i data-icon="Boxes"></i>Qwen2.5 0.5B Instruct</span><b>·</b><span>4 bits · LoRA</span><b>·</b><span><i data-icon="Database"></i>Soporte e-commerce</span></div>
+        </div>
+        <div class="actions">
+          <a class="btn" id="download" href="/api/adapter" download hidden><i data-icon="Download"></i>Adaptador</a>
+          <button id="configure" class="primary" disabled><i data-icon="Play"></i><span>Entrenar</span></button>
+        </div>
+      </div>
+      <div id="overview" class="panel metrics"></div>
+      <div class="dual">
+        <section class="panel topology">
+          <div class="phead"><h2>Red de cómputo</h2><button id="join" class="subtle"><i data-icon="Plus"></i>Conectar nodo</button></div>
+          <div id="map"></div>
+          <div class="mapfoot" id="mapfoot"></div>
+        </section>
+        <section class="panel chartpanel">
+          <div class="phead">
+            <h2>Evaluación por ronda</h2>
+            <div class="switch" role="group" aria-label="Métrica de evaluación">
+              <button data-series="accuracy" aria-pressed="true">Exactitud</button>
+              <button data-series="loss" aria-pressed="false">Pérdida</button>
+            </div>
+          </div>
+          <div id="chart"></div>
+          <div id="chartfoot"></div>
+        </section>
+      </div>
+      <section class="panel nodes">
+        <div class="phead"><h2>Nodos de entrenamiento</h2><span id="nodeSummary"></span></div>
+        <div class="scrolltable">
+          <table>
+            <thead><tr><th>Nodo</th><th>Procesador</th><th>Estado</th><th>Ejemplos por ronda</th><th>Tiempo de ronda</th><th>Pérdida local</th></tr></thead>
+            <tbody id="roster"></tbody>
+          </table>
+        </div>
+      </section>
+    </section>
+    <section id="probar" hidden>
+      <div class="intro"><div><h1>Probar modelo</h1><p>Compará cómo clasifican el mismo mensaje Qwen base y tu último ajuste.</p></div></div>
+      <div class="pair">
+        <form class="panel pad" id="predict">
+          <h2>Consulta de soporte</h2>
+          <label for="message">Mensaje del cliente</label>
+          <textarea name="text" id="message" required maxlength="300" autocomplete="off" rows="4" placeholder="Escribí una consulta de compra…">Me cobraron el pedido por duplicado, ¿pueden revisar el débito?</textarea>
+          <div class="choices" id="examples"></div>
+          <button class="primary" id="test" type="submit"><i data-icon="Play"></i><span>Clasificar consulta</span></button>
+          <p class="footnote"><i data-icon="ShieldCheck"></i>El mensaje se procesa en esta Mac.</p>
+        </form>
+        <section class="panel pad">
+          <h2>Comparación de resultados</h2>
+          <div id="predictions" aria-live="polite"></div>
+          <p class="footnote">Los porcentajes son puntajes relativos entre las cuatro categorías. Una consulta fuera de tema también puede recibir un puntaje alto.</p>
+        </section>
+      </div>
+    </section>
+    <section id="costos" hidden>
+      <div class="intro"><div><h1>Estimador de costos</h1><p>Proyectá el gasto de clasificar mensajes usando el último entrenamiento completo.</p></div></div>
+      <div class="pair">
+        <form class="panel pad" id="rates">
+          <h2>Supuestos mensuales</h2>
+          <p class="muted">Valores ilustrativos. Podés reemplazarlos por los de tu contrato.</p>
+          <label for="volume">Consultas de clasificación</label>
+          <input id="volume" name="volume" type="number" value="1000000" min="1" max="10000000000" required autocomplete="off">
+          <div class="prices">
+            <div><label for="inputRate">USD por 1 M de tokens de entrada</label><input id="inputRate" name="inputRate" type="number" min="0" step="any" value="1" required autocomplete="off"></div>
+            <div><label for="outputRate">USD por 1 M de tokens de salida</label><input id="outputRate" name="outputRate" type="number" min="0" step="any" value="4" required autocomplete="off"></div>
+          </div>
+          <label for="localCost">Costo local total en USD por mes</label>
+          <input id="localCost" name="localCost" type="number" min="0" step="any" value="20" required autocomplete="off">
+          <label for="threshold" class="split">Puntaje mínimo para clasificar en local <output id="confidence" for="threshold">90%</output></label>
+          <input id="threshold" name="threshold" type="range" min="25" max="100" value="90">
+          <p class="footnote">El resto se derivaría a la API. Esta demo no hace llamadas pagas.</p>
+        </form>
+        <section class="panel pad"><h2>Escenario mensual</h2><div id="simulation" aria-live="polite"></div></section>
+      </div>
+    </section>
+    <footer><span>Nexo · MLX + FedAvg</span><button id="guide" class="subtle">Cómo funciona <i data-icon="ArrowUpRight"></i></button></footer>
+  </main>
+  <dialog id="modal" aria-labelledby="modalTitle">
+    <div class="phead"><h2 id="modalTitle"></h2><button class="bare" aria-label="Cerrar" id="close"><i data-icon="X"></i></button></div>
+    <div id="modalBody"></div>
+  </dialog>
+</body>
+</html>
