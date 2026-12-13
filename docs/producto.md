@@ -2,6 +2,35 @@
 
 Nexo fine-tunes a LoRA adapter for 4-bit Qwen2.5-0.5B-Instruct using MLX. The demo routes support messages through a disposable copy of [support.py](../examples/product/sample/support.py). A [keyword simulator](../examples/product/sample/mock_provider.py) stands in for the original provider. No API key is required.
 
+## Train with a changing group of Macs
+
+Nexo Swarm splits the 24 transformer layers across a coordinator and one or two workers per step. Each Mac needs Apple Silicon, macOS 14 or later, and MLX. Use trusted participants, since workers receive training inputs or intermediate tensors and can hold a checkpoint replica. The built-in task uses synthetic messages.
+
+**Try a failure on one Mac.** From the repository root, run the following command. The first launch can download dependencies and weights.
+
+```sh
+./examples/product/Nexo-Swarm.command demo
+```
+
+The four-step demo interrupts a worker after a forward pass in step 2, recovers from the last verified checkpoint and brings in a replacement worker. Check the comparison with the single-stage reference. This exercises local processes on one Mac. Cross-device parity and speed need a separate measurement.
+
+**Run with teammates.** Use the same checkout on every Mac or run `./examples/product/Preparar-Swarm.command` once. Share `dist/Nexo-Swarm/Nexo-Swarm.zip` and its SHA-256 privately. Verify the ZIP before extracting it. The kit includes the runtime, model and launchers for each role.
+
+1. Connect each Mac to Tailscale. Accept the coordinator’s private Tailscale invitation if needed and verify access to that Mac.
+2. Start the coordinator first. Keep it awake and online through training and distribution. Send the Swarm invitation privately to each worker.
+3. On each worker, run the join command and paste the invitation only at the Terminal prompt. Keep secrets out of commands, URLs and logs.
+
+```sh
+# Coordinator
+./examples/product/Nexo-Swarm.command host --min-peers 2 --steps 20 --quantum 2
+# Each worker, in its own Terminal
+./examples/product/Nexo-Swarm.command join
+```
+
+In the extracted kit, use `./Coordinar.command` with the same host flags and `./Aportar.command` on volunteers. Optionally set `--max-layers` per Mac. The selected group must fit all 24 layers. Two measured workers are required to start this example. The coordinator reassesses placement every two steps and when membership changes. It can continue with one worker if capacity permits. Cuts depend on measurements and participation history.
+
+**Verify the result.** The coordinator schedules training, routes tensors and confirms checkpoints. Peer-to-peer transfer applies to the finished adapter. Workers can exchange 64 KiB pieces directly, and the coordinator supplies missing pieces. Each piece and the assembled file are SHA-256 verified. In the coordinator’s run directory, compare `shasum -a 256 adapter.safetensors` with `adapter_sha256` in `report.json`. This Nexo adapter contains the trained LoRA B matrices. Keep the checkpoint to retain Adam state.
+
 ## Start the dashboard
 
 Use an Apple Silicon Mac with native Python 3.12. Run one of the following from the repository root. On integrated `main`, setup installs all modules and downloads the model.
@@ -99,8 +128,6 @@ To build the hosted site, run `python3 examples/product/cloud/build.py /absolute
 One production browser check ran eight rounds on three processes on one M1 Pro in 22.39 seconds, with 37/40 correct on validation. The adapter downloaded from the linked browser matched the saved adapter byte for byte. A Spanish payment message returned Payments. This exercised the same-Mac path. The separate-device transport was tested with a simulated tunnel.
 
 ## Explore a round forecast
-
-[Open the recorded Spanish replay](https://nexo-rondas.vercel.app/rondas/) without a coordinator. Select a trial and a round, then use **Copiar enlace**. [Trial B, round 8](https://nexo-rondas.vercel.app/rondas/#b8-real) opens with the result visible. This separate page contains only aggregate numbers from recorded synthetic trials.
 
 Both dashboards show **World model** only when a real forecast is available. Use **Usar mis propios datos** → **Scan code** → **Use my cluster** and repeat comparable local FedAvg jobs with **Auto** and **Play**. After two matching runs, the next run can show a forecast at each saved round. The outcome remains pending until the next checkpoint.
 

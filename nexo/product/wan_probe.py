@@ -1,5 +1,6 @@
 """Bounded, pre-training measurements on the existing authenticated worker channel."""
 import math
+import re
 import secrets
 from statistics import median
 from time import perf_counter
@@ -15,9 +16,13 @@ _FIELDS = {"name", "first_capacity", "capacity", "forward_ms", "backward_ms",
            "coordinator", "peak_mib", "ram_mib", "protocol"}
 
 
+def _worker(name):
+    return isinstance(name, str) and re.fullmatch(r"A|C|N-[0-9a-f]{8}", name) is not None
+
+
 def _profile(data):
     # Keep host names, addresses, credentials and arbitrary metadata off this channel.
-    if not isinstance(data, dict) or not data.keys() <= _FIELDS or data.get("name") not in ("A", "C"):
+    if not isinstance(data, dict) or not data.keys() <= _FIELDS or not _worker(data.get("name")):
         raise ValueError("Invalid probe profile")
     for key, value in data.items():
         if key in ("name", "protocol"):
@@ -67,8 +72,8 @@ async def measure(hub, name, samples=5):
     separate. Otherwise use the full payload cycle for conservative goodput.
     This is a short transfer test, not a sustained line-rate measurement.
     """
-    if name not in ("A", "C") or type(samples) is not int or not 1 <= samples <= 20:
-        raise ValueError("Expected worker A or C and 1–20 samples")
+    if not _worker(name) or type(samples) is not int or not 1 <= samples <= 20:
+        raise ValueError("Expected a Lab or Swarm worker and 1–20 samples")
     meta = dict(run=secrets.token_hex(16), attempt=secrets.token_hex(16),
                 stage=0, step=0, op="probe")
     profile = None
