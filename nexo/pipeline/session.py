@@ -11,9 +11,10 @@ import numpy as np
 
 from . import checkpoint, manifest
 from .encoding import encode
-from .runtime import WIDTH, require, tensor
+from .profile import MVP, profile
+from .runtime import require, tensor
 from .tasks import LABELS
-from .transport import MAX_FRAME, pack, unpack
+from .transport import MAX_FRAME, machine_id, pack, unpack
 
 
 def batch(rows):
@@ -72,6 +73,7 @@ class Pipeline:
     def __init__(self, cuts, *, run=None, saved=None, hub=None, nodes=None,
                  replicas=Path("runs/pipeline-replica"), timeout=60):
         self.cuts = cuts
+        self.layout = profile(cuts)
         self.size = len(cuts) - 1
         self.run = run or secrets.token_hex(16)
         self.attempt = secrets.token_hex(16)
@@ -96,7 +98,15 @@ class Pipeline:
         return sum(p.bytes for p in self.local if p) + remote
 
     async def __aenter__(self):
-        self.manifest = await asyncio.to_thread(manifest.build, self.cuts)
+        build = manifest.build
+        if self.layout != MVP:
+            from .large import build
+            # No local emulation or collocating two full-size shards.
+            peers = self.hub.nodes() if self.hub else {}
+            ids = [peers.get(n, {}).get("machine") if n else machine_id() for n in self.nodes]
+            require(self.nodes[1] is None and None not in ids and "0" * 32 not in ids
+                    and len(set(ids)) == self.size)
+        self.manifest = await asyncio.to_thread(build, self.cuts)
         self.base = checkpoint.fingerprint(self.manifest)
         if self.saved:
             require(self.run == self.saved.plan["run"] and self.base == self.saved.plan["base"])
@@ -105,7 +115,8 @@ class Pipeline:
             if self.local[i]:
                 await self.local[i].start(self.replicas)
             await self.call(i, "init", self.saved.states[i] if self.saved else {},
-                            cuts=self.cuts, base=self.base)
+                            cuts=self.cuts, base=self.base,
+                            timeout=300 if self.layout != MVP else self.timeout)
             self.stats[i]["status"] = "ready"
 
         try:
@@ -151,11 +162,12 @@ class Pipeline:
     async def forward(self, inputs, micro=None):
         x, last, targets = inputs
         b, t = x.shape
+        require(b <= self.layout.max_batch and t <= self.layout.max_tokens)
         for i in range(self.size):
             _, out = await self.call(i, "forward", dict(x=x, last=last, targets=targets),
                                      train=micro is not None, micro=micro)
             final = i == self.size - 1
-            x = tensor(out["y"], np.float32, (b, 4) if final else (b, t, WIDTH))
+            x = tensor(out["y"], np.float32, (b, 4) if final else (b, t, self.layout.hidden))
             if not final:
                 self.boundary_bytes += x.nbytes
         return x
@@ -168,7 +180,7 @@ class Pipeline:
                 loss = info["loss"]
                 require(type(loss) is float and np.isfinite(loss) and loss >= 0)
             if i:
-                dx = tensor(result["dx"], np.float32, (*shape, WIDTH))
+                dx = tensor(result["dx"], np.float32, (*shape, self.layout.hidden))
                 self.boundary_bytes += dx.nbytes
                 arrays = {"dy": dx}
             else:
@@ -178,7 +190,7 @@ class Pipeline:
     async def train_step(self, rows, trace=False):
         """Flush all microbatches under the same version before the Adam barrier."""
         require(1 <= len(rows) <= 8)
-        width = 2 if len(rows) % 2 == 0 else 1
+        width = 2 if self.layout == MVP and len(rows) % 2 == 0 else 1
         micros = [batch(rows[j:j + width]) for j in range(0, len(rows), width)]
         logits = await together(self.forward(data, j) for j, data in enumerate(micros))
         losses = await together(self._backward(j, data[0].shape) for j, data in enumerate(micros))
@@ -191,7 +203,7 @@ class Pipeline:
         if trace:
             for name in ("grad", "adapter"):
                 result[name] = np.concatenate([
-                    tensor(values[name], np.float32, (8192 * (self.cuts[i + 1] - self.cuts[i]),))
+                    tensor(values[name], np.float32, (self.layout.adapter_per_layer * (self.cuts[i + 1] - self.cuts[i]),))
                     for i, (_, values) in enumerate(updates)])
         return result
 

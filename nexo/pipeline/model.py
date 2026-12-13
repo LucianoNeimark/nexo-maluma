@@ -13,6 +13,8 @@ from .manifest import HEAD_IDS, RANK, RATE, SCALE, SEED, build, verify_config
 
 
 def _cpu(x):
+    if x.dtype == mx.bfloat16:
+        x = x.astype(mx.float32)  # NumPy cannot import the BF16 buffer protocol.
     values = np.array(x, dtype=np.float32)
     if not np.isfinite(values).all():
         raise FloatingPointError("Tensor no finito")
@@ -29,26 +31,54 @@ def _embedding(store, only_head=False):
 
 
 class Stage:
-    """Construct assigned blocks only. The final stage needs just four tied rows."""
+    """Construct assigned blocks only. The final stage needs just four output rows."""
 
     def __init__(self, cuts: list[int], index: int):
         if type(index) is not int or not 0 <= index < len(cuts) - 1:
             raise ValueError("Índice de etapa inválido")
-        self.manifest = build(cuts)
+        if cuts[-1] == 48:
+            from .large import build as build_large, reader
+
+            self.manifest = build_large(cuts)
+            config = self.manifest["config"]
+            source = reader(self.manifest, index)
+        else:
+            self.manifest = build(cuts)
+            config = verify_config()
+            source = safe_open(WEIGHTS / "model.safetensors", framework="numpy")
         self.first, self.final = index == 0, index == len(cuts) - 2
         self.layers, self.projections = [], []
         self.quant = self.manifest["quantization"]
-        args = ModelArgs.from_dict(verify_config())
+        args = ModelArgs.from_dict(config)
+        self.width, self.vocab = args.hidden_size, args.vocab_size
+        self.dtype = mx.float16 if self.quant else mx.bfloat16
         mx.set_cache_limit(64 * 1024 * 1024)
-        with safe_open(WEIGHTS / "model.safetensors", framework="numpy") as store:
+        with source as store:
+            def read(key):
+                value = store.get_tensor(key)
+                if self.quant:
+                    return mx.array(value)
+                # The BF16 reader returns MLX arrays. Never copy large tensors
+                # through NumPy or upcast the frozen layers.
+                if value.dtype != mx.bfloat16:
+                    raise ValueError("Se requieren pesos BF16")
+                return value
+
             if self.first:
-                self.embedding = _embedding(store)
+                if self.quant:
+                    self.embedding = _embedding(store)
+                else:
+                    self.embedding = read("model.embed_tokens.weight")
+                    if self.embedding.shape != (self.vocab, self.width):
+                        raise ValueError("Tabla de entrada incompatible")
+                    mx.eval(self.embedding)
             for i in range(cuts[index], cuts[index + 1]):
                 block = TransformerBlock(args)
-                nn.quantize(block, **self.quant)
+                if self.quant:
+                    nn.quantize(block, **self.quant)
                 prefix = f"model.layers.{i}."
                 block.load_weights([
-                    (k[len(prefix):], mx.array(store.get_tensor(k)))
+                    (k[len(prefix):], read(k))
                     for k, spec in self.manifest["tensors"].items()
                     if spec["stage"] == index and k.startswith(prefix)
                 ])
@@ -66,13 +96,19 @@ class Stage:
                 self.layers.append(block)
                 mx.eval(block.parameters())
             if self.final:
-                if self.first:
-                    tied = [t[mx.array(HEAD_IDS)] for t in self.embedding]
+                if args.tie_word_embeddings:
+                    if self.first:
+                        tied = [t[mx.array(HEAD_IDS)] for t in self.embedding]
+                    else:
+                        tied = _embedding(store, only_head=True)
+                    head = mx.dequantize(*tied, **self.quant)
                 else:
-                    tied = _embedding(store, only_head=True)
-                self.head = mx.dequantize(*tied, **self.quant).astype(mx.float32)
+                    head = read("lm_head.weight")
+                if head.shape != (len(HEAD_IDS), self.width):
+                    raise ValueError("Cabeza de clasificación incompatible")
+                self.head = head.astype(mx.float32)
                 self.norm = nn.RMSNorm(args.hidden_size, eps=args.rms_norm_eps)
-                self.norm.weight = mx.array(store.get_tensor("model.norm.weight"))
+                self.norm.weight = read("model.norm.weight")
                 self.norm.freeze()
                 mx.eval(self.head, self.norm.weight)
         self.b = mx.zeros((sum(p.lora_b.size for p in self.projections),))
@@ -83,13 +119,15 @@ class Stage:
 
     def _input(self, x):
         if self.first:
-            if x.dtype != np.int32 or x.ndim != 2 or x.min() < 0 or x.max() >= self.embedding[0].shape[0]:
+            if x.dtype != np.int32 or x.ndim != 2 or x.min() < 0 or x.max() >= self.vocab:
                 raise ValueError("Tokens inválidos")
             ids = mx.array(x)
+            if not self.quant:
+                return self.embedding[ids]
             return mx.dequantize(*(t[ids] for t in self.embedding), **self.quant)
-        if x.dtype != np.float32 or x.ndim != 3 or x.shape[2] != 896 or not np.isfinite(x).all():
+        if x.dtype != np.float32 or x.ndim != 3 or x.shape[2] != self.width or not np.isfinite(x).all():
             raise ValueError("Activaciones inválidas")
-        return mx.array(x, dtype=mx.float16)
+        return mx.array(x, dtype=self.dtype)
 
     def _bind(self, b):
         start = 0
@@ -125,7 +163,7 @@ class Stage:
         else:
             if dy is None or dy.dtype != np.float32 or dy.shape != hidden.shape or not np.isfinite(dy).all():
                 raise ValueError("Gradiente entrante inválido")
-            cotangent = mx.array(dy, dtype=mx.float16)
+            cotangent = mx.array(dy, dtype=self.dtype)
 
         def objective(b, h):
             y = self._run(b, h, last)

@@ -1,19 +1,13 @@
 """Static memory accounting for Nexo's Qwen2 stage layout. Never runs the model."""
 import argparse
-import hashlib
 import json
 import subprocess
 from pathlib import Path
 
-from nexo.pipeline.manifest import HEAD_IDS, RANK, build, verify_config
+from nexo.pipeline import large
+from nexo.pipeline.manifest import HEAD_IDS, build, verify_config
 
 MIB = 1 << 20
-QWEN14 = {
-    "model": "Qwen/Qwen2.5-14B-Instruct",
-    "revision": "cf98f3b3bbb457ad9e2bb7baf9a0125b6b88caa8",
-    "config_sha256": "0f2085dbbe2ee251bd6a6a0797d84a6ce34436044d629aa3cba793b43d311a9e",
-    "index_sha256": "46627f7a9e851d9cede6a7a4c49999082148ced9c22d2b9cfaaa5ba8b65dc68f",
-}
 
 
 def local_budget():
@@ -57,9 +51,6 @@ def inventory(depth):
 
 def _layout(config, embedding, norm, block, *, kind, source, head_rows=0):
     hidden = config["hidden_size"]
-    kv = hidden // config["num_attention_heads"] * config["num_key_value_heads"]
-    frozen_a = 2 * hidden * RANK * 4
-    trainable_b = (hidden + kv) * RANK * 4
     return {
         "schema": "nexo.capacity.v1",
         "kind": kind, "source": source, "config": config,
@@ -70,57 +61,23 @@ def _layout(config, embedding, norm, block, *, kind, source, head_rows=0):
         "untied_head_rows_bytes": head_rows,
         "weights_bytes": embedding + norm + config["num_hidden_layers"] * block + head_rows,
         # Q/V projections, float32 A + B + gradient + both Adam moments.
-        "lora_grad_adam_per_block_bytes": frozen_a + 4 * trainable_b,
+        "lora_grad_adam_per_block_bytes": large.optimizer_bytes(config),
     }
-
-
-def _verified_json(path, expected):
-    with Path(path).open("rb") as stream:
-        raw = stream.read(1 << 20)
-    if hashlib.sha256(raw).hexdigest() != expected:
-        raise ValueError("Los metadatos no corresponden a la revisión fijada de Qwen 14B.")
-    return json.loads(raw)
 
 
 def qwen14(config_path, index_path):
     """Check published metadata only. Never fetch or deserialize any 14B shard."""
-    config = _verified_json(config_path, QWEN14["config_sha256"])
-    index = _verified_json(index_path, QWEN14["index_sha256"])
-    return _qwen14_layout(config, index)
+    return _qwen14_layout(*large.metadata(config_path, index_path))
 
 
 def _qwen14_layout(config, index):
-    if config["torch_dtype"] != "bfloat16" or config["tie_word_embeddings"]:
-        raise ValueError("Se esperaba Qwen 14B BF16 con cabeza independiente.")
-    hidden = config["hidden_size"]
-    kv = hidden // config["num_attention_heads"] * config["num_key_value_heads"]
-    inner = config["intermediate_size"]
-    depth = config["num_hidden_layers"]
-    embedding = hidden * config["vocab_size"] * 2
-    norm = hidden * 2
-    elements = {
-        "input_layernorm.weight": hidden, "post_attention_layernorm.weight": hidden,
-        "self_attn.q_proj.weight": hidden * hidden, "self_attn.q_proj.bias": hidden,
-        "self_attn.k_proj.weight": hidden * kv, "self_attn.k_proj.bias": kv,
-        "self_attn.v_proj.weight": hidden * kv, "self_attn.v_proj.bias": kv,
-        "self_attn.o_proj.weight": hidden * hidden,
-        "mlp.gate_proj.weight": hidden * inner, "mlp.up_proj.weight": hidden * inner,
-        "mlp.down_proj.weight": hidden * inner,
-    }
-    block = 2 * sum(elements.values())
-    names = {f"model.layers.{i}.{k}" for i in range(depth) for k in elements}
-    names.update(("model.embed_tokens.weight", "model.norm.weight", "lm_head.weight"))
-    shards = {f"model-{i:05d}-of-00008.safetensors" for i in range(1, 9)}
-    mapped = index["weight_map"]
-    total = 2 * embedding + norm + depth * block
-    if (mapped.keys() != names or set(mapped.values()) != shards
-            or index["metadata"]["total_size"] != total):
-        raise ValueError("El mapa o el tamaño del índice no coincide con la arquitectura.")
+    embedding, norm, block = large.geometry(config, index)
     # Keep the full input embedding. Classification only needs four BF16 rows
     # of lm_head. The training plan budgets those same rows in float32 instead.
     result = _layout(config, embedding, norm, block, kind="verified_metadata",
-                     source=QWEN14, head_rows=hidden * len(HEAD_IDS) * 2)
-    result.update(index_total_bytes=total, tensors=len(names), shards=len(shards))
+                     source=large.QWEN14, head_rows=config["hidden_size"] * len(HEAD_IDS) * 2)
+    result.update(index_total_bytes=index["metadata"]["total_size"],
+                  tensors=len(index["weight_map"]), shards=len(large.SHARDS))
     return result
 
 

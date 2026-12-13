@@ -6,11 +6,10 @@ from pathlib import Path
 
 import numpy as np
 
+from .profile import MVP, profile
 from .transport import MAX_FRAME, identity, pack, unpack
 
 MAX_MICROS = 8
-MAX_TOKENS = 1536
-WIDTH = 896
 
 
 def require(ok):
@@ -24,15 +23,15 @@ def tensor(value, dtype, shape):
     return value
 
 
-def validate_batch(index, x, last, targets):
+def validate_batch(index, x, last, targets, layout=MVP):
     require(x.ndim == (3 if index else 2))
     batch, width = x.shape[:2]
-    require(1 <= batch <= 4 and 1 <= width <= MAX_TOKENS)
+    require(1 <= batch <= layout.max_batch and 1 <= width <= layout.max_tokens)
     tensor(last, np.int32, (batch,))
     tensor(targets, np.int32, (batch,))
     require(last.min() >= 0 and last.max() < width and targets.min() >= 0 and targets.max() < 4)
     if index:
-        tensor(x, np.float32, (batch, width, WIDTH))
+        tensor(x, np.float32, (batch, width, layout.hidden))
     else:
         tensor(x, np.int32, (batch, width))
         require(x.min() >= 0 and x.max() < 151936)
@@ -70,6 +69,7 @@ class Handler:
             self.count = 0
             self.step = meta["step"]
             self.cuts = meta["cuts"]
+            self.layout = profile(self.cuts)
             require(0 <= index < len(self.cuts) - 1)
             self.final = index == len(self.cuts) - 2
             model = Stage(self.cuts, index)
@@ -91,7 +91,7 @@ class Handler:
         if op == "forward":
             require(arrays.keys() == {"x", "last", "targets"})
             args = tuple(arrays[k] for k in ("x", "last", "targets"))
-            validate_batch(index, *args)
+            validate_batch(index, *args, layout=self.layout)
             require(type(meta["train"]) is bool)
             if meta["train"]:
                 micro = meta["micro"]
@@ -108,7 +108,7 @@ class Handler:
             args = self.pending.pop(micro)
             require(arrays.keys() == (set() if self.final else {"dy"}))
             if not self.final:
-                tensor(arrays["dy"], np.float32, (*args[0].shape[:2], WIDTH))
+                tensor(arrays["dy"], np.float32, (*args[0].shape[:2], self.layout.hidden))
             dx, loss = self.model.backward(*args, arrays.get("dy"))
             self.count += 1
             result = {} if index == 0 else {"dx": dx}

@@ -9,7 +9,7 @@ from pathlib import Path
 
 import numpy as np
 
-from nexo.weights import REVISION
+from .profile import profile
 from .manifest import RATE, SEED
 from .runtime import require, tensor
 from .transport import MAX_FRAME, pack, unpack
@@ -24,7 +24,7 @@ def fingerprint(manifest):
 
 
 def validate_state(state, cuts, stage, step):
-    width = 8192 * (cuts[stage + 1] - cuts[stage])
+    width = profile(cuts).adapter_per_layer * (cuts[stage + 1] - cuts[stage])
     require(state.keys() == {"b", "m", "v", "step", "seed", "lr"})
     for name in ("b", "m", "v"):
         tensor(state[name], np.float32, (width,))
@@ -64,9 +64,8 @@ def decode(body, key, owner=None, step=None):
     require(meta["schema"] == "nexo.checkpoint.v1")
     p, manifest = meta["plan"], meta["manifest"]
     cuts = p["cuts"]
-    require(manifest["revision"] == REVISION and manifest["cuts"] == cuts
+    require(manifest["revision"] == profile(cuts).revision and manifest["cuts"] == cuts
             and fingerprint(manifest) == p["base"])
-    require(2 <= len(cuts) <= 4 and cuts == sorted(set(cuts)) and cuts[0] == 0 and cuts[-1] == 24)
     require(re.fullmatch("[0-9a-f]{32}", p["run"]) and re.fullmatch("[0-9a-f]{32}", p["attempt"]))
     require(len(meta["history"]) == p["round"] and 0 <= p["round"] <= p["rounds"]
             and p["step"] > 0 and 0 <= p["cursor"] < p["rows"])

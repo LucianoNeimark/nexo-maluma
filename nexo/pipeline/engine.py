@@ -19,8 +19,9 @@ def probabilities(logits):
 
 async def evaluate(pipe, rows):
     correct, total_loss = 0, 0.
-    for start in range(0, len(rows), 4):
-        inputs = batch(rows[start:start + 4])
+    width = pipe.layout.max_batch
+    for start in range(0, len(rows), width):
+        inputs = batch(rows[start:start + width])
         targets = inputs[2]
         logits = await pipe.forward(inputs)
         correct += int((logits.argmax(axis=1) == targets).sum())
@@ -38,6 +39,11 @@ def topology():
             or any(not NAME.fullmatch(n) for n in remote)
             or (remote and (nodes[len(nodes) // 2] or len(remote) != len(nodes) - 1))):
         raise ValueError("Topología inválida. Usá local, A,local o A,local,C.")
+    if os.getenv("NEXO_SPLIT_14B"):
+        from .large import CUTS
+        if len(nodes) != 3 or len(remote) != 2 or os.getenv("NEXO_SPLIT_CUTS"):
+            raise ValueError("Qwen 14B requiere tres Mac y los cortes de capacidad predeterminados.")
+        return nodes, CUTS.copy()
     cuts = list(range(0, 25, 24 // len(nodes)))
     if raw := os.getenv("NEXO_SPLIT_CUTS"):
         cuts = [int(c) for c in raw.split(",")]
@@ -110,11 +116,18 @@ class Engine:
         peers = self.hub.nodes()
         if any(name and name not in peers for name in self.nodes):
             raise RuntimeError("Falta una etapa. Conectá los nodos antes de iniciar.")
-        if mode(self.nodes, peers) is None:
+        detected = mode(self.nodes, peers)
+        if detected is None or (self.cuts[-1] == 48 and detected != "physical_macs"):
             raise RuntimeError("No se pudo verificar la distribución de equipos.")
 
     def _start(self, data, rounds, saved=None):
         self._ready()
+        if self.cuts[-1] == 48:
+            from .encoding import encode
+            for rows in (data.train, data.eval, data.test):
+                for j in range(0, len(rows), 160):
+                    if max(map(len, encode([row["text"] for row in rows[j:j+160]]))) > 128:
+                        raise ValueError("Qwen 14B admite hasta 128 tokens por ejemplo.")
         self._reset(saved)
         self.data, self.task_id = data, data.task_id
         self.run = self.run or secrets.token_hex(16)
