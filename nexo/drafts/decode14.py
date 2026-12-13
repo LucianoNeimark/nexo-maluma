@@ -56,7 +56,7 @@ def _budget(requested):
     cuts = shard14.CUTS
     block = shard14.stage_bytes(shard14.WEIGHTS, 1) // (cuts[2] - cuts[1])
     # Projection follows layer release. Allow for the input words, BF16 and FP32 copies.
-    resident = max(GROUP * block, 8 * min(PROJECTION_ROWS, shard14.VOCAB) * shard14.WIDTH)
+    resident = max(block + (128 << 20), 8 * min(PROJECTION_ROWS, shard14.VOCAB) * shard14.WIDTH)
     if int(mx.get_active_memory()) + resident > budget:
         raise MemoryError("Memoria insuficiente para decodificar en la etapa C.")
     return budget
@@ -184,13 +184,15 @@ def _decode(hidden, raw, budget, count):
                                          for v in params.values())):
         raise ValueError("Tensores LoRA inválidos.")
     _check_peak(budget)
-    x, = shard14.blocked_forward(shard14.WEIGHTS, 2, [hidden], GROUP, stop=start)
+    block = shard14.stage_bytes(shard14.WEIGHTS, 1) // (shard14.CUTS[2] - shard14.CUTS[1])
+    size = GROUP if budget >= GROUP * block + (128 << 20) else 1
+    x, = shard14.blocked_forward(shard14.WEIGHTS, 2, [hidden], size, stop=start)
     _check_peak(budget)
     if (not isinstance(x, np.ndarray) or x.shape != hidden.shape or x.dtype != np.float32
             or not np.isfinite(x).all()):
         raise ValueError("Activaciones intermedias inválidas.")
-    for lo in range(start, end - 1, GROUP):
-        x = _adapted_group(x, params, lo, min(lo + GROUP, end - 1), budget)
+    for lo in range(start, end - 1, size):
+        x = _adapted_group(x, params, lo, min(lo + size, end - 1), budget)
         _check_peak(budget)
         gc.collect()
         mx.clear_cache()

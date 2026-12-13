@@ -258,6 +258,6 @@ def test_reserve_uses_available_memory_and_only_two_blocks(monkeypatch):
     monkeypatch.setattr(mx, "device_info", lambda: dict(memory_size=16 << 30, max_recommended_working_set_size=12 << 30))
     monkeypatch.setattr(shard14, "stage_bytes", lambda *_: 4 * block)
     assert decode14._budget(5 << 30) == (2400 - 1024) << 20
-    monkeypatch.setattr(decode14.stream14, "_memory", lambda: (2 * block + train14.RESERVE - 1, 0))
+    monkeypatch.setattr(decode14.stream14, "_memory", lambda: (block + train14.RESERVE + (128 << 20) - 1, 0))
     with pytest.raises(MemoryError):
         decode14._budget(5 << 30)

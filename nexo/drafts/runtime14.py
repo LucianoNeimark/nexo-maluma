@@ -20,7 +20,7 @@ def choose(memory, compact, *, wait=240):
                 minimum = min(s[0] for s in samples)
                 if minimum >= memory["resident_bytes"] + memory["reserve_bytes"] + (256 << 20):
                     return False
-                if compact and minimum >= compact["resident_bytes"] + compact["reserve_bytes"]:
+                if compact and minimum >= compact["resident_bytes"] + compact["reserve_bytes"] + (128 << 20):
                     return True
         except MemoryError:
             samples.clear()
@@ -31,12 +31,17 @@ def choose(memory, compact, *, wait=240):
 
 def tune(train, valid, steps, output, budget_bytes, report=None, *, block_layers=4):
     memory = train14.limits(budget_bytes, block_layers=block_layers)
-    compact = lowmem14.limits(budget_bytes, block_layers=2)
+    compact = lowmem14.limits(budget_bytes, block_layers=1)
     method = train14.tune
-    if choose(memory, compact):
+    reduced = choose(memory, compact)
+    if reduced:
         method = lowmem14.tune
         memory = compact
     free, _ = stream14._memory()
+    if reduced:
+        pair = lowmem14.limits(budget_bytes, block_layers=2)
+        if free >= pair["resident_bytes"] + pair["reserve_bytes"] + (128 << 20):
+            memory = pair
     if free < memory["resident_bytes"] + memory["reserve_bytes"]:
         raise MemoryError("La memoria disponible cambió antes del ajuste.")
     # Keep room for the OS and temporary file-backed pages even when the

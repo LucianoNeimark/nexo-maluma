@@ -67,11 +67,11 @@ def test_memory_policy_waits_for_three_stable_samples(monkeypatch):
         runtime14.choose(m, reduced, wait=0)
 
 
-@pytest.mark.parametrize("free_mib,selected", [(5400, 4), (2800, 2), (1900, None)])
+@pytest.mark.parametrize("free_mib,selected", [(5400, 4), (2800, 2), (1900, 1), (1480, None)])
 def test_local_tuning_mode_rechecks_ram_after_prefix(monkeypatch, tmp_path, free_mib, selected):
     calls = []
     def limits(budget, block_layers):
-        return dict(resident_bytes=(3650 if block_layers == 4 else 1051) << 20, reserve_bytes=1024 << 20,
+        return dict(resident_bytes=(3650 if block_layers == 4 else 1051 if block_layers == 2 else 526) << 20, reserve_bytes=1024 << 20,
                     budget_bytes=budget, block_layers=block_layers)
     def fit(train, valid, steps, output, budget, *, report, block_layers):
         calls.append((block_layers, budget))
