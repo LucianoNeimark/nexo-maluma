@@ -164,7 +164,7 @@ function display(s) {
   if(s.run) rows.push(metric("Run",String(s.run).slice(0,12)))
   if(s.history?.length) rows.push(metric("Validation accuracy",s.history.at(-1)?.accuracy == null ? "—" : pct(s.history.at(-1).accuracy)))
   if(pipeline) {
-    rows.push(metric("Environment",m.mode === "physical_macs" ? "Physical Macs (reported by the engine)" :
+    rows.push(metric("Environment",m.mode === "physical_macs" ? "Physical nodes (reported by the engine)" :
       m.mode === "local_processes" ? "Local processes" : "Unverified"))
     for(const t of s.stages || []) {
       rows.push(metric("Stage "+(t.index ?? "—")+" · layers "+(t.from ?? "—")+"–"+(t.to ?? "—"),

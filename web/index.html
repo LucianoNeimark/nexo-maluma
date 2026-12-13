@@ -11,6 +11,7 @@
   <link rel="stylesheet" href="/style.css">
   <link rel="stylesheet" href="/product.css">
   <link rel="stylesheet" href="/board.css">
+  <link rel="stylesheet" href="/places.css">
   <script type="module" src="/app.js"></script>
 </head>
 <body>
@@ -36,17 +37,17 @@
     <section id="inicio" hidden>
       <div class="hero frame">
         <div class="pitch">
-          <div class="eyebrow"><i data-icon="Layers3"></i> Fine-tuning on Apple silicon</div>
-          <h1>Many Macs.<br>One AI lab.</h1>
-          <p>Turn a group of Macs into a training cluster. Find an API call in your code, fine-tune a model and test it side by side.</p>
+          <div class="eyebrow"><i data-icon="Layers3"></i> Distributed fine-tuning</div>
+          <h1>One model.<br>Many nodes.</h1>
+          <p>Pool your team’s compute to fine-tune a model. Compare it with the API your code uses before you switch.</p>
           <div class="actions">
             <a class="primary" href="#entrenamiento" id="home-start"><span>View cluster</span><i data-icon="ArrowRight"></i></a>
             <a class="btn" id="home-engines" href="#entrenamiento" hidden><i data-icon="Network"></i>View cluster</a>
           </div>
         </div>
         <figure class="network-art">
-          <canvas id="globe" width="560" height="560" role="img" aria-label="Illustration of a network connecting Macs around the world"></canvas>
-          <figcaption>Fig. 01 &nbsp;/&nbsp; Network illustration</figcaption>
+          <canvas id="globe" width="560" height="560" role="img" aria-label="Illustration of a network connecting nodes around the world"></canvas>
+          <figcaption id="map-caption">Fig. 01 &nbsp;/&nbsp; Network illustration</figcaption>
         </figure>
         <span class="cross end-top" aria-hidden="true"></span><span class="cross end-bottom" aria-hidden="true"></span>
       </div>
@@ -99,7 +100,7 @@
               <p class="muted" id="source-info">Explore how a store routes support tickets using OpenAI. No API key or billing required.</p>
               <button class="primary wide" id="scan-submit"><i data-icon="Workflow"></i>Scan code</button>
             </form>
-            <p class="footnote">Nexo reads Python and TypeScript files without running them. The code stays on this Mac.</p>
+            <p class="footnote">Nexo reads Python and TypeScript files without running them. Your code stays on the coordinator.</p>
           </section>
           <section class="panel calls">
             <div class="phead"><h2 id="calls-title">Example call</h2><span id="scan-meta" class="mono"></span></div>
@@ -129,11 +130,11 @@
                 <label for="upload-train">Training</label><input type="file" id="upload-train" accept=".jsonl,.ndjson">
                 <label for="upload-eval">Calibration</label><input type="file" id="upload-eval" accept=".jsonl,.ndjson">
                 <label for="upload-test">Final test</label><input type="file" id="upload-test" accept=".jsonl,.ndjson">
-                <label class="consent"><input type="checkbox" id="data-consent">I have permission to process this data and share training examples with the connected Macs.</label>
+                <label class="consent"><input type="checkbox" id="data-consent">I have permission to process this data and share training examples with the connected nodes.</label>
               </div>
               <label for="engine">Training engine</label>
               <select id="engine"><option value="fedavg">Data parallel · FedAvg</option><option value="pipeline" disabled>Pipeline · Layer split</option></select>
-              <p class="footnote">Connected Macs receive training examples and parameters. We hold back the other splits for calibration and testing. Check for sensitive data before importing.</p>
+              <p class="footnote">Connected nodes receive training examples and parameters. We hold back the other splits for calibration and testing. Check for sensitive data before importing.</p>
               <div class="actions run-actions">
                 <button class="primary" id="flow-play" disabled><i data-icon="Play"></i>Play · 8 rounds</button>
                 <button class="btn" id="flow-stop" hidden>Stop</button>
@@ -249,7 +250,7 @@
           <textarea name="text" id="message" required maxlength="300" autocomplete="off" rows="4" placeholder="Enter a shopping question…">Me cobraron el pedido por duplicado, ¿pueden revisar el débito?</textarea>
           <div class="choices" id="examples"></div>
           <button class="primary" id="test" type="submit"><i data-icon="Play"></i><span>Classify message</span></button>
-          <p class="footnote"><i data-icon="ShieldCheck"></i>This Mac processes the message locally.</p>
+          <p class="footnote"><i data-icon="ShieldCheck"></i>The coordinator processes this message locally.</p>
         </form>
         <section class="panel pad">
           <h2>Results</h2>
@@ -279,7 +280,7 @@
         <section class="panel pad"><h2>Monthly estimate</h2><div id="simulation" aria-live="polite"></div></section>
       </div>
     </section>
-    <footer><span>Nexo &nbsp; / &nbsp; Apple Silicon + MLX</span><button id="guide" class="subtle">How it works <i data-icon="ArrowUpRight"></i></button></footer>
+    <footer><span>Nexo &nbsp; / &nbsp; Distributed training</span><button id="guide" class="subtle">How it works <i data-icon="ArrowUpRight"></i></button></footer>
   </main>
   <dialog id="modal" aria-labelledby="modalTitle">
     <div class="phead"><h2 id="modalTitle"></h2><button class="bare" aria-label="Close" id="close"><i data-icon="X"></i></button></div>

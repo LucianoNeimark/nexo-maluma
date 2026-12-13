@@ -1,15 +1,16 @@
 // Orthographic view of Natural Earth land. See earth-LICENSE.txt for the sample grid.
-const DEG = Math.PI / 180, TILT = 6 * DEG, CENTER = 250, RADIUS = 220
+const DEG = Math.PI / 180, CENTER = 250, RADIUS = 220
 const BLUE = "#0070f3", GRID = "#e6e8ef"
 
-function project(lon, lat) {
-  const phi = lat * DEG, lambda = (lon + 37) * DEG
+function project(lon, lat, view) {
+  const azimuth = view?.lon ?? -37, tilt = (view?.lat ?? 6) * DEG
+  const phi = lat * DEG, lambda = (lon - azimuth) * DEG
   const east = Math.cos(phi) * Math.sin(lambda)
   const north = Math.sin(phi), front = Math.cos(phi) * Math.cos(lambda)
   return [
     CENTER + RADIUS * east,
-    CENTER - RADIUS * (north * Math.cos(TILT) - front * Math.sin(TILT)),
-    north * Math.sin(TILT) + front * Math.cos(TILT),
+    CENTER - RADIUS * (north * Math.cos(tilt) - front * Math.sin(tilt)),
+    north * Math.sin(tilt) + front * Math.cos(tilt),
   ]
 }
 
@@ -29,12 +30,12 @@ function circle(ctx, x, y, radius, color) {
   ctx.fill()
 }
 
-function grid(ctx) {
+function grid(ctx, view) {
   ctx.beginPath()
   function trace(coords) {
     let drawing = false
     for (let i = -180; i <= 180; i++) {
-      const [x, y, depth] = project(...coords(i))
+      const [x, y, depth] = project(...coords(i), view)
       if (depth >= 0) {
         if (drawing) ctx.lineTo(x, y)
         else ctx.moveTo(x, y)
@@ -49,17 +50,18 @@ function grid(ctx) {
   ctx.stroke()
 }
 
-function paintMap(ctx, rows) {
+function paintMap(ctx, rows, view) {
   circle(ctx, CENTER, CENTER, RADIUS, "#fff")
   ctx.strokeStyle = "#dce0e8"
   ctx.lineWidth = 1
   ctx.stroke()
   ctx.save()
   ctx.clip()
-  grid(ctx)
+  grid(ctx, view)
   for (const [row, count, ...cols] of rows) {
     for (const col of cols) {
-      const [x, y, depth] = project(-37 + col * 360 / count, row * 180 / 138)
+      const [x, y, depth] = project(-37 + col * 360 / count, row * 180 / 138, view)
+      if (depth <= 0) continue
       // Taper dots near the limb where the projected spacing shrinks.
       ctx.globalAlpha = .52 + .48 * depth
       circle(ctx, x, y, 1.05 * Math.min(1, Math.sqrt(1.65 * depth)), "#10131a")
@@ -67,6 +69,7 @@ function paintMap(ctx, rows) {
   }
   ctx.restore()
 
+  if (view) return
   for (const [a, b, c, d] of paths) {
     ctx.beginPath()
     ctx.moveTo(a[0], a[1])
@@ -98,19 +101,57 @@ function pulse(ctx, [a, b, c, d], t) {
   circle(ctx, x, y, 1.2, "#fff")
 }
 
+// Live view uses reported cities only. No route or traffic is inferred from geography.
+function paintLocations(ctx, points, progress) {
+  const focus = points[0]
+  const markers = points.map(p=>project(p.lon,p.lat,focus))
+  for (let i = points.length - 1; i >= 0; i--) {
+    const [x, y, depth] = markers[i]
+    if (depth <= 0) continue
+    const color = points[i].active ? BLUE : "#7a7a7a"
+    if (points[i].training) {
+      ctx.globalAlpha = (1-progress)*.4
+      circle(ctx,x,y,9+progress*26,color)
+      ctx.globalAlpha = 1
+    }
+    circle(ctx,x,y,12,"rgba(0,112,243,.12)")
+    circle(ctx,x,y,7,"#fff")
+    circle(ctx,x,y,4.5,color)
+  }
+  const [x, y] = markers[0]
+  const label = focus.name + (focus.total>1 ? "  ×" + focus.total : "")
+  ctx.save()
+  ctx.font = "520 16px Geist, system-ui, sans-serif"
+  ctx.textAlign = "center"
+  ctx.textBaseline = "middle"
+  const width = Math.min(ctx.measureText(label).width,320) + 30
+  ctx.fillStyle = "#111"
+  ctx.beginPath()
+  ctx.roundRect(x-width/2,y-58,width,34,7)
+  ctx.fill()
+  ctx.fillStyle = "#fff"
+  ctx.fillText(label,x,y-40,width-24)
+  ctx.restore()
+}
+
 export function setupGlobe(canvas) {
   const ctx = canvas?.getContext("2d")
   if (!ctx) return
   const map = document.createElement("canvas")
   const motion = window.matchMedia("(prefers-reduced-motion: reduce)")
   const controller = new AbortController()
-  let rows, inView = false, frame, timer
+  let rows, inView = false, frame, timer, painted
+  let points = []
 
   function draw(time) {
     ctx.clearRect(0, 0, CENTER * 2, CENTER * 2)
     ctx.drawImage(map, 0, 0, CENTER * 2, CENTER * 2)
+    if (points.length) {
+      paintLocations(ctx, points, motion.matches ? 0 : (time % 1800) / 1800)
+      if (!points.some(p=>p.training)) return
+    }
     if (motion.matches) return
-    paths.forEach((path, i) => pulse(ctx, path, (time / (6900 + 820*i) + .31*i) % 1))
+    if (!points.length) paths.forEach((path, i) => pulse(ctx, path, (time / (6900 + 820*i) + .31*i) % 1))
     timer = setTimeout(() => { frame = requestAnimationFrame(draw) }, 28)
   }
 
@@ -120,13 +161,15 @@ export function setupGlobe(canvas) {
     if (!inView || document.hidden || !rows) return
     const size = Math.round(canvas.clientWidth * Math.min(window.devicePixelRatio || 1, 2))
     if (!size) return
-    if (canvas.width !== size || map.width !== size || map.height !== size) {
+    const center = points.length ? points[0].lon + "/" + points[0].lat : "overview"
+    if (canvas.width !== size || map.width !== size || map.height !== size || painted !== center) {
+      painted = center
       canvas.width = canvas.height = map.width = map.height = size
       const scale = size / (CENTER * 2)
       const base = map.getContext("2d")
       base.scale(scale, scale)
       ctx.scale(scale, scale)
-      paintMap(base, rows)
+      paintMap(base, rows, points[0])
     }
     draw(performance.now())
   }
@@ -148,7 +191,13 @@ export function setupGlobe(canvas) {
     .then(data => { rows = data; update() })
     .catch(error => { if (!controller.signal.aborted) console.warn(error.message) })
 
+  function locate(event) {
+    points = event.detail
+    update()
+  }
+  canvas.addEventListener("locations", locate)
   return () => {
+    canvas.removeEventListener("locations", locate)
     controller.abort()
     bounds.disconnect()
     visibility.disconnect()

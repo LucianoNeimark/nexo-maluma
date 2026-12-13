@@ -45,7 +45,7 @@ export function mount(product) {
     const ongoing = state && running === state.run && active(state)
     const nodes = ongoing && choice?.engine === "fedavg"
       ? (state.workers || []).filter(w=>w.status !== "offline" && w.enabled !== false).length : plan.workers
-    byId("strategy-count").textContent = label(nodes,"node") + (local ? " · 1 Mac" : " · VPN")
+    byId("strategy-count").textContent = label(nodes,"node") + (local ? " · 1 machine" : " · VPN")
     byId("strategy-title").textContent = choice ? (ongoing ? "Running · " : "Plan · ")+names[choice.engine] : "Waiting"
     byId("strategy-why").textContent = nodes !== plan.workers
       ? "The cluster changed during this run. The initial plan used "+label(plan.workers,"node")+"."
@@ -70,7 +70,7 @@ export function mount(product) {
     byId("strategy-sim").innerHTML = a ?
       '<div class="sim-title">Data parallel · '+label(a.partitions,"batch","batches")+' per round</div>'+
       '<div class="sim-compare"><div><b>Current cluster</b>'+scenario(a)+'</div><div><b>If a node leaves</b>'+scenario(b)+'</div></div>'+
-      '<p>Both scenarios use the same batches. '+(local ? "Processes on this Mac share one GPU. " : "")+
+      '<p>Both scenarios use the same batches. '+(local ? "Local nodes share one GPU. " : "")+
       (a.payload_bytes == null ? "" : num(a.payload_bytes/1048576,1)+" MiB of adapter data over "+label(plan.rounds,"round")+
         ", excluding text and retries.")+'</p>' : ""
   }

@@ -1,0 +1,40 @@
+#places-dialog {
+  width:min(450px,94vw);max-height:92dvh;overflow:auto;
+  color:var(--ink);padding:20px 22px 12px;border:1px solid var(--line);border-radius:16px;
+}
+#places-dialog .places-head,#places-dialog .places-summary,#places-results button {
+  display:flex;align-items:center;justify-content:space-between;gap:12px
+}
+#places-dialog h2,#places-dialog .places-summary span {overflow-wrap:anywhere}
+#places-dialog .bare {flex:none}
+#places-hint {margin:4px 0 14px;color:var(--muted);font-size:13px}
+#places-dialog .places-summary {
+  padding:10px 0;border-block:1px solid var(--line);min-height:42px;font-size:14px;font-weight:540
+}
+#places-remove,#places-custom {color:var(--accent);font-weight:530;min-height:36px;font-size:13px;flex:none}
+#places-remove:hover,#places-custom:hover {text-decoration:underline}
+#places-custom {width:100%;justify-content:center;margin-top:8px}
+#places-dialog label {color:var(--ink);font-size:13px;font-weight:520;margin:14px 0 6px}
+#places-dialog input {font-size:16px;color:var(--ink);padding:10px 12px}
+#places-dialog input:focus {outline:2px solid var(--accent);outline-offset:1px}
+#places-count {font:12px/1.5 var(--mono);margin:13px 0 6px;color:var(--muted)}
+#places-results {
+  border-block:1px solid var(--line);overflow-y:auto;overscroll-behavior:contain;
+  height:clamp(100px,33dvh,270px);scrollbar-width:thin
+}
+#places-results button {
+  font-size:14px;font-weight:510;line-height:1.3;text-align:left;
+  width:100%;padding:10px 9px;min-height:44px;border-radius:6px;
+}
+#places-results button span {color:var(--muted);font-size:13px;text-align:right;font-weight:420}
+#places-results button[aria-current] {color:var(--accent);background:#edf6ff}
+#places-results button:hover,#places-results button:focus-visible {background:#f6f6f6}
+#places-results button:focus-visible {outline:2px solid var(--accent);outline-offset:-2px}
+#places-dialog .places-coords {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+#places-dialog form input {margin-top:6px}
+#places-dialog .primary {margin-top:12px}
+@media(max-width:420px) {
+  #places-dialog {padding:14px 16px 8px}
+  #places-dialog h2 {font-size:17px}
+  #places-results {height:clamp(98px,30dvh,210px)}
+}

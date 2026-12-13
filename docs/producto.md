@@ -19,6 +19,10 @@ uv pip install --python .venv/bin/python -r nexo/product/requirements.txt
 NEXO_RUNS="$PWD/runs/product-demo" HF_HUB_OFFLINE=1 .venv/bin/python -m examples.product.serve --nodes 3 --port 8876
 ```
 
+## Locate nodes
+
+In **Overview → Nodes**, select **Set location** to choose a city or enter its center coordinates. Selecting a saved city centers the globe on it. The settings icon lets you edit or remove it. This optional label stays in the current browser tab, without GPS or IP lookups. Local processes share one machine and one city. VPN nodes can have separate labels. The example routes disappear as soon as the map has a reported location.
+
 ## Run the demo and roll back
 
 1. Open [Overview](http://127.0.0.1:8876/#inicio) → [Repository](http://127.0.0.1:8876/#producto). Select **Customer support example** → **Scan code** → **Set up fine-tuning**.
