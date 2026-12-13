@@ -19,7 +19,7 @@ function navigate() {
     if (link.hash === page) link.setAttribute("aria-current","page")
     else link.removeAttribute("aria-current")
   }
-  document.title = page === "#inicio" ? "Nexo · Your distributed AI lab" : "Nexo · " + $(page+" h1").textContent
+  document.title = page === "#inicio" ? "Nexo · One model. Many nodes." : "Nexo · " + $(page+" h1").textContent
   window.scrollTo(0,0)
 }
 $(".skip").onclick = event => {
@@ -117,7 +117,7 @@ function dialog(title,body){
   modal.showModal()
 }
 $("#guide").onclick=$("#help").onclick=()=>dialog("Demo guide",`
-  <h3>1 · Distribute training</h3><p>Each node fine-tunes Qwen with LoRA on a share of 160 synthetic messages. In local mode, all nodes run on the same Mac. Select “Connect node” to add another Mac.</p>
+  <h3>1 · Distribute training</h3><p>Each node fine-tunes Qwen with LoRA on a share of 160 synthetic messages. In local mode, all nodes run on one machine. Select “Connect node” to add a remote node.</p>
   <h3>2 · Read the chart</h3><p>After each round, the coordinator averages the updates, weighting each node by its number of examples. It measures accuracy and loss on 40 separate messages. “pp” stands for percentage points.</p>
   <h3>3 · Test the model and estimate costs</h3><p>Classify a new message. In Costs, set the threshold for sending messages to the API and check how many local predictions would be wrong.</p>
   <a class="btn primary jump" href="#probar">Test model ${icon("ArrowRight")}</a>`)
@@ -125,11 +125,11 @@ modal.addEventListener("click",e=>{if(e.target.closest(".jump")) modal.close()})
 $("#join").onclick=()=>{
   const url=state?.vpn_url
   const address=url?.replace("http://","").replace(/:8766$/,"")
-  dialog("Connect another Mac",`
-    <p>Connect both Macs to the same private VPN. Use trusted Macs with Apple silicon and macOS 14 or later.</p>
-    <h3>1 · On this Mac</h3>
-    ${url?`<p>The node port is open. Share this address and the session key shown in Terminal with the other Mac.</p><pre>${esc(address)}</pre>`:`<p>Open <code>Nexo Coordinador.command</code> and enter this Mac’s IPv4 address on the VPN. Use the new dashboard on port 8775. The session key appears in Terminal.</p>`}
-    <h3>2 · On the other Mac</h3>
+  dialog("Connect a node",`
+    <p>Connect both machines to the same private VPN. This demo requires trusted Apple silicon Macs running macOS 14 or later.</p>
+    <h3>1 · On the coordinator</h3>
+    ${url?`<p>The node port is open. Share this address and the session key shown in Terminal with the new node.</p><pre>${esc(address)}</pre>`:`<p>Open <code>Nexo Coordinador.command</code> and enter the coordinator’s IPv4 address on the VPN. Use the new dashboard on port 8775. The session key appears in Terminal.</p>`}
+    <h3>2 · On the remote node</h3>
     <p>Unzip the archive and open <strong>Nexo Nodo.app</strong>. Enter the coordinator’s IP address and session key, connect the node and wait until it’s ready to train.</p>
     <p>The node will join the next training run. Keep the app open and the VPN connected.</p>`)
 }

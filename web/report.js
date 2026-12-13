@@ -15,7 +15,7 @@ export function overview(s) {
   const first = s.history[0], last = s.history.at(-1)
   const diff = last ? (last.accuracy-first.accuracy)*100 : 0
   const items = [
-    ["Laptop", "Active nodes", online(s).length, `<span class="live"><span class="dot"></span>${s.mode==="vpn" ? "Private network" : "1 local Mac"}</span>`],
+    ["Laptop", "Active nodes", online(s).length, `<span class="live"><span class="dot"></span>${s.mode==="vpn" ? "Private network" : "1 machine"}</span>`],
     ["Layers3", "Rounds", `${s.round} <small>/ ${s.rounds}</small>`,
      `<span class="steps">${Array.from({length:s.rounds}, (_,i)=>`<b class="${i < s.history.length-1 ? 'filled' : ''}"></b>`).join("")}</span>`],
     ["Target","Accuracy",last ? pct(last.accuracy) : "—", !last ? "" :

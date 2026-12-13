@@ -11,7 +11,7 @@ https://www.naturalearthdata.com/downloads/110m-physical-vectors/110m-land/
 https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson/ne_110m_land.geojson
 SHA-256 9e0729ee253ca7d7a5c4ae9395fb1902264c5377c52e224d13dd85010e2835d9
 
-earth-dots.json contains 4,278 land samples from these polygons.
+earth-dots.json contains 6,974 land samples from these polygons.
 Each row stores [latitude index, samples per parallel, ...longitude indices].
 Latitude is index × 180° / 138. Longitude is −37° + index × 360° / samples.
-Only land facing the observer at 37° W, 6° N is included.
+Both hemispheres are included so the view can center on any reported city.

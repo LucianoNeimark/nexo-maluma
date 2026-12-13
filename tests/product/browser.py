@@ -20,7 +20,7 @@ CONFLICT = "El checkpoint cambió. Actualizá la corrida."
 STATIC = {"/", "/index.html", "/app.js", "/product.js", "/report.js", "/review.js",
           "/style.css", "/product.css", "/dm-sans.woff2", "/icons.svg",
           "/geist.woff2", "/geist-mono.woff2", "/board.css", "/board.js",
-          "/globe.js", "/earth-dots.json",
+          "/globe.js", "/earth-dots.json", "/places.css", "/places.js",
           "/logo.svg", "/hub.svg", "/laptop.svg", "/favicon.ico"}
 
 
@@ -154,6 +154,41 @@ def landing(page: Page, api: Coordinator):
     page.locator(".brand").click()
     page.locator("#home-start").click()
     expect(page.locator("#producto")).to_be_visible()
+    assert not api.posts
+
+
+def locations(page: Page, api: Coordinator):
+    page.emulate_media(reduced_motion="reduce")
+    api.main["workers"].append(dict(id="2", name="Mock B", chip="CPU", status="ready"))
+    page.goto(api.origin + "/")
+    board = page.locator("#board-feed")
+    caption = page.locator("#map-caption")
+    expect(board.locator("[data-place=set]")).to_have_count(2)
+    expect(caption).to_contain_text("illustration")
+    board.locator("[data-place=set]").first.click()
+    page.locator("#places-search").fill("Buenos Aires")
+    page.locator("#places-search").press("Enter")
+    expect(board.locator("[data-place=focus]")).to_have_count(2)
+    expect(caption).to_contain_text("Argentina")
+    expect(page.locator("#globe")).to_have_attribute("aria-label", re.compile(r"Buenos Aires, Argentina ×2"))
+    api.main["mode"] = "vpn"
+    page.reload()
+    expect(board.locator("[data-place=set]")).to_have_count(2)
+    expect(caption).to_contain_text("illustration")
+    for i, city in enumerate(["Córdoba", "Tokyo"]):
+        board.locator("[data-place=set]").nth(i).click()
+        page.locator("#places-search").fill("cordoba" if i == 0 else city)
+        page.locator("#places-results button").first.click()
+        expect(board.locator("[data-place=focus]").nth(i)).to_contain_text(city)
+    expect(caption).to_contain_text("Japan")
+    page.reload()
+    expect(board.locator("[data-place=focus]")).to_have_count(2)
+    board.locator("[data-place=focus]").last.click()
+    expect(caption).to_contain_text("Japan")
+    board.locator("[data-place=set]").last.click()
+    page.locator("#places-remove").click()
+    expect(caption).to_contain_text("Argentina")
+    expect(board.locator("[data-place=focus]")).to_have_count(1)
     assert not api.posts
 
 
@@ -301,7 +336,7 @@ def main():
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch(headless=True, executable_path=chromium_path())
         try:
-            for scenario in (landing, legacy, pipeline, review):
+            for scenario in (landing, locations, legacy, pipeline, review):
                 api = Coordinator(origin, product=scenario is not legacy)
                 page = browser.new_page(service_workers="block")
                 page.set_default_timeout(6000)
